@@ -1,0 +1,44 @@
+name: pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preparar o site
+        run: |
+          set -euo pipefail
+          mkdir -p _site
+          python3 - <<'PY'
+          import base64, pathlib, shutil
+          root = pathlib.Path('.')
+          site = pathlib.Path('_site')
+          for name in ['index.html', 'README.md', 'manifest.json', 'icon.svg', '.nojekyll']:
+              src = root / name
+              if src.exists():
+                  shutil.copy2(src, site / name)
+          for p in list(root.glob('*.png.b64')) + list((root / 'samples').glob('*.png.b64')):
+              dest = site / p.with_suffix('').relative_to(root)
+              dest.parent.mkdir(parents=True, exist_ok=True)
+              dest.write_bytes(base64.b64decode(p.read_text()))
+              print('png', dest, dest.stat().st_size)
+          PY
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
