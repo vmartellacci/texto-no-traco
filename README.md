@@ -27,6 +27,14 @@ Easter egg: digite `martela` na frase. Ou toque 5 vezes no nome lá em cima.
 - O texto é medido letra por letra, sem kerning entre pares. Em fontes serifadas muito apertadas, ajuste o espaçamento.
 - Ao trocar de formato, os traços ficam centralizados e sem esticar.
 
+
+## Publicação
+O endereço previsto é https://vmartellacci.github.io/texto-no-traco/
+
+Na primeira vez, ligue o GitHub Pages neste repositório: **Settings → Pages → Source: GitHub Actions**, e depois rode de novo o workflow `pages` (aba Actions). Sem esse passo, a URL responde 404. O conector usado para publicar não consegue ligar o Pages sozinho (não tem ferramenta de Pages nem chamada REST genérica), e o `GITHUB_TOKEN` do Actions também não tem permissão para criar o site na primeira vez.
+
+Como alternativa mais simples: **Settings → Pages → Deploy from a branch → main → / (root)**. O app abre, mas o ícone PNG de 180×180 da Tela de Início não entra nesse modo (o conector só envia arquivos de texto; os PNGs são gerados no workflow).
+
 ## Testes
 - `node --check` no script do `index.html`.
 - `node tests/geometry.test.js`: testa suavização, reamostragem e posicionamento das letras.
