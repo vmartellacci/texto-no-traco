@@ -30,6 +30,8 @@ for (const [nome, p] of [['TEST', TEST], ['MUSE_B', MUSE_B]]) {
   ok(p.includes('Grafite') && p.includes('Lima') && p.includes('Verde') && p.includes('Claro'), nome + ': pergunta a variante (Grafite, Lima, Verde, Claro)');
   ok(p.includes('Post 1080') && p.includes('Story 1080'), nome + ': pergunta o formato (Post, Story)');
   ok(/varie a cada post/i.test(p), nome + ': manda variar o visual quando ele não escolher');
+  ok(p.includes('nunca o mesmo tipo duas vezes seguidas'), nome + ': intercala o tipo — nunca o mesmo duas vezes seguidas');
+  ok(p.includes('carrossel → cartão → texto → carrossel'), nome + ': rotação carrossel → cartão → texto → carrossel');
   // Refinamento estético: as mesmas regras do guia de estilo e do renderizador
   ok(p.includes('combinar com a população do estudo'), nome + ': foto coerente com a população do estudo');
   ok(p.includes('rosto visível') && p.includes('segunda pessoa na borda'), nome + ': foto com sujeito no quadro e sem segunda pessoa na borda');
