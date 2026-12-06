@@ -1,4 +1,4 @@
-/* WebDiet posts v1.5 · seletor de tipo de post + interface do Post com cartão e do Carrossel científico.
+/* WebDiet posts v1.7 · seletor de tipo de post + interface do Post com cartão e do Carrossel científico.
    O renderizador é o gerador.js (window.WD). O editor "Texto no Traço" continua no script do index.html. */
 (function () {
 'use strict';
@@ -6,7 +6,7 @@ const $ = (s) => document.querySelector(s), $$ = (s) => Array.prototype.slice.ca
 const toast = (m, ms, err) => { if (window.TNT && window.TNT.toast) window.TNT.toast(m, ms, err); };
 const TYPES = ['texto', 'cartao', 'carrossel'];
 const TITLES = { texto: 'Texto no Traço', cartao: 'Post com cartão', carrossel: 'Carrossel científico' };
-const GKEY = 'tnt.gen.v1', LAST = 'tnt.lastType', VERSION = (window.TNT && window.TNT.VERSION) || (window.WD && window.WD.VERSION) || 'v1.6';
+const GKEY = 'tnt.gen.v1', LAST = 'tnt.lastType', VERSION = (window.TNT && window.TNT.VERSION) || (window.WD && window.WD.VERSION) || 'v1.7';
 const EXAMPLE = {"estilo": "ofit", "layout": "sobre", "swatch": "grafite", "handle": "@webdiet.com.br", "capa": {"tag": "Estudo · Nature Medicine 2026", "headline": "Tirzepatida emagrece. O *treino de força* protege o que fica", "sub": "Ensaio clínico com 120 adultos, 40 semanas", "rodape": "Arraste para o lado"}, "slides": [{"tipo": "texto", "tag": "O achado", "titulo": "Mesma perda de peso. *Menos* massa magra perdida", "corpo": "120 adultos com obesidade usaram tirzepatida por 40 semanas. Metade também fez treino de resistência três vezes por semana.\n\nO peso caiu igual nos dois grupos: *−22,6 kg* só com a medicação e *−22,3 kg* com treino. A diferença apareceu no que saiu junto com a gordura.", "foto": true}, {"tipo": "dado", "tag": "Os números", "numero": "1,09 kg", "rotulo": "de tecido magro a mais preservado com o treino", "barras": [{"rotulo": "Só tirzepatida", "valor": 4.67, "texto": "−4,67 kg"}, {"rotulo": "Tirzepatida + treino", "valor": 3.57, "texto": "−3,57 kg", "destaque": true}], "corpo": "Perda de tecido magro total (DXA). Diferença de 1,09 kg, IC 95% 0,43 a 1,75; P < 0,001."}, {"tipo": "dado", "tag": "Força", "numero": "+4,7 kg", "rotulo": "no supino com treino. Sem treino, *−4,1 kg*", "tabela": {"cols": ["Só medicação", "Com treino"], "linhas": [["Supino", "−4,1 kg", "+4,7 kg"], ["Puxada", "−4,4 kg", "+8,6 kg"], ["Extensão de joelho", "−4,4 kg", "+5,9 kg"]]}, "corpo": "O grupo do treino ganhou força mesmo emagrecendo 22 kg."}, {"tipo": "lista", "tag": "Na prática", "titulo": "O que levar pro *consultório*", "itens": ["Combine treino de resistência com o GLP-1 desde o início do tratamento.", "No estudo foram 3 sessões por semana, com 91% de adesão.", "Acompanhe força e função, não só o peso: a balança igualou os grupos.", "Proteína não foi testada aqui. Todos só foram orientados a manter a ingestão."]}, {"tipo": "fonte", "tag": "Fonte e limites", "titulo": "De onde vem *isso*", "citacao": "Green DJ, Haynes A, Underwood DR et al. Resistance exercise to attenuate lean mass loss during tirzepatide therapy for obesity: a randomized controlled trial. Nature Medicine, nov. 2026. doi:10.1038/s41591-026-04752-5", "limites": ["A DXA mede tecido magro, não só músculo.", "Estudo aberto, sem placebo e sem braço sem medicação.", "Adultos sedentários, sem diabetes: pode não valer para todos.", "Treino supervisionado em centro ainda é difícil na rotina."], "cta": "Salve e envie pra um colega"}], "miolo": "claro"};
 
 // ------------------------------------------------------------ gerador (cartão / carrossel)
@@ -96,6 +96,7 @@ const Gen = (function () {
   const SEGS = [['gLay', 'layout'], ['gSwatch', 'swatch'], ['gMiolo', 'miolo'], ['gFmt', 'formato'], ['gTxm', 'textoModo'], ['gPos2', 'posicao']];
   function syncUI() {
     const c = spec.capa || {};
+    applyMeta(); $$('#gTema button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === (spec.tema || 'webdiet')))); { const V = window.TNTVault, un = !!(V && V.isUnlocked()); $('#gVmLock').hidden = !un; $$('#gTema button').forEach((b) => { if (V && V.isLockable(b.dataset.v)) { const sm = b.querySelector('small'); if (sm) sm.textContent = un ? 'liberado neste aparelho' : 'protegido · senha'; } }); }
     const set = (id, v) => { const el = $('#' + id); if (el && document.activeElement !== el) el.value = v == null ? '' : v; };
     set('gTag', c.tag); set('gHead', c.headline); set('gSub', c.sub); set('gRod', c.rodape); set('gCred', spec.credito); set('gHandle', spec.handle);
     $('#gCredArte').checked = !!spec.creditoNaArte; $('#gAj').value = spec.ajusteY || 0; $('#gAjV').textContent = (spec.ajusteY || 0) + '%';
@@ -108,7 +109,7 @@ const Gen = (function () {
   }
   function readText() {
     spec.capa = { tag: $('#gTag').value, headline: $('#gHead').value, sub: $('#gSub').value, rodape: $('#gRod').value };
-    spec.credito = $('#gCred').value; spec.creditoNaArte = $('#gCredArte').checked; spec.handle = $('#gHandle').value || '@webdiet.com.br';
+    spec.credito = $('#gCred').value; spec.creditoNaArte = $('#gCredArte').checked; spec.handle = $('#gHandle').value || ((XT() && XT().meta && XT().meta.handle) || '@webdiet.com.br');
     spec.ajusteY = +$('#gAj').value; $('#gAjV').textContent = spec.ajusteY + '%';
   }
   function change(toCover) { if (toCover) cur = 0; schedule(); }
@@ -222,6 +223,7 @@ const Gen = (function () {
     if (!ready) return; const my = ++seq;
     try {
       const s = exportSpec(), sl = slidesOf(s); let ghost = false;
+      if (s.tema && !XTs()[s.tema]) { delete s.tema; if (s.layout === 'blocos') s.layout = 'tipografico'; askUnlock(); }
       if (!String(sl[0].headline || '').trim()) { sl[0].headline = SAMPLE_H; if (!sl[0].sub) sl[0].sub = SAMPLE_S; ghost = true; }
       if (cur >= sl.length) cur = sl.length - 1; if (cur < 0) cur = 0;
       await WD.loadFonts(); if (my !== seq) return;
@@ -308,6 +310,50 @@ const Gen = (function () {
 
   // ---- abas / eventos
   function showTab(n) { tab = n; $$('#gTabs .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.gtab === n))); ['foto', 'texto', 'slides', 'estilo'].forEach((x) => { $('#gp-' + x).hidden = x !== n; }); if (n === 'slides') { buildSlides(); jsonOut(); if (cur === 0 && spec.slides.length) { cur = 1; openIdx = 0; buildSlides(); schedule(); } } if (n === 'texto') { cur = 0; schedule(); } }
+  // ---- temas protegidos (cofre)
+  const SEG0 = {}; let themeFor = 'webdiet', asking = false;
+  const XTs = () => (window.WD && WD.themes) || {};
+  const XT = () => (spec && spec.tema && XTs()[spec.tema]) || null;
+  function onSeg(key, v) { spec[key] = key === 'posicao' && v === '' ? undefined : v; if (key === 'ajusteY') spec[key] = +spec[key]; syncUI(); change(true); if (key === 'miolo' && spec.slides.length && cur === 0) { cur = 1; schedule(); } }
+  function applyMeta() {
+    const X = XT(), id = X ? spec.tema : 'webdiet'; if (id === themeFor) return;
+    [['gLay', 'layout', 'layouts'], ['gSwatch', 'swatch', 'swatches'], ['gMiolo', 'miolo', 'miolo']].forEach(([el, key, k]) => {
+      const box = $('#' + el); if (!box) return; if (!(el in SEG0)) SEG0[el] = box.innerHTML;
+      if (X && X.meta && X.meta[k]) box.innerHTML = X.meta[k].map((o) => '<button data-v="' + o.v + '">' + (o.dot ? '<i class="dotc" style="background:' + o.dot + (o.border ? ';border:1px solid #bbb' : '') + '"></i>' : '') + o.label + '<small>' + (o.sub || '') + '</small></button>').join('');
+      else box.innerHTML = SEG0[el];
+      $$('#' + el + ' button').forEach((b) => { b.onclick = () => onSeg(key, b.dataset.v); });
+    });
+    themeFor = id;
+  }
+  function fixFor(X) { // valores que o tema não tem voltam ao padrão dele
+    const m = X && X.meta, d = defaults(type);
+    if (m) { [['layout', 'layouts'], ['swatch', 'swatches'], ['miolo', 'miolo']].forEach(([k, l]) => { if (m[l] && !m[l].some((o) => o.v === spec[k])) spec[k] = (m.defaults && m.defaults[k]) || (k === 'layout' ? m[l][0].v : m[l][0].v); }); }
+    else { if (spec.layout === 'blocos') spec.layout = d.layout; if (!['grafite', 'lima', 'verde', 'claro'].includes(spec.swatch)) spec.swatch = 'grafite'; if (!['claro', 'igual', 'grafite', 'verde'].includes(spec.miolo)) spec.miolo = 'claro'; }
+  }
+  async function setTema(id) {
+    const V = window.TNTVault;
+    if (id !== 'webdiet' && V && V.isLockable(id) && !XTs()[id]) { const ok = await V.ensure(id); if (!ok || !XTs()[id]) return; }
+    const prev = XT(), X = XTs()[id] || null, oldH = prev && prev.meta ? prev.meta.handle : '@webdiet.com.br';
+    spec.tema = X ? id : undefined; fixFor(X);
+    if (spec.handle === oldH) spec.handle = X && X.meta && X.meta.handle ? X.meta.handle : '@webdiet.com.br';
+    syncUI(); change(true);
+  }
+  function askUnlock() {
+    const V = window.TNTVault, id = spec && spec.tema; if (asking || !V || !id) return; asking = true;
+    V.ensure(id).then((ok) => { asking = false; if (!spec || spec.tema !== id) return; if (ok && XTs()[id]) fixFor(XTs()[id]); else { spec.tema = undefined; fixFor(null); } syncUI(); change(false); });
+  }
+  function revertLocked() { // "bloquear": projetos que usavam o tema voltam ao padrão (também os backups)
+    const V = window.TNTVault; if (!V) return;
+    const fix = (sp, t) => {
+      if (!sp || !sp.tema || !V.isLockable(sp.tema)) return; const X = XTs()[sp.tema], h = X && X.meta && X.meta.handle;
+      delete sp.tema; if (sp.layout === 'blocos') sp.layout = t === 'cartao' ? 'cartao' : 'sobre';
+      if (!['grafite', 'lima', 'verde', 'claro'].includes(sp.swatch)) sp.swatch = 'grafite'; if (!['claro', 'igual', 'grafite', 'verde'].includes(sp.miolo)) sp.miolo = 'claro';
+      if (h && sp.handle === h) sp.handle = '@webdiet.com.br';
+    };
+    if (spec) fix(spec, type);
+    try { Object.keys(store).forEach((t) => fix(store[t] && store[t].spec, t)); localStorage.setItem(GKEY, JSON.stringify(store)); } catch (e) {}
+    try { const b = readBak(); Object.keys(b).forEach((t) => fix(b[t] && b[t].spec, t)); localStorage.setItem(BKEY, JSON.stringify(b)); } catch (e) {}
+  }
   function init() {
     $$('#gTabs .tab').forEach((t) => { t.onclick = () => showTab(t.dataset.gtab); });
     ['gTag', 'gHead', 'gSub', 'gRod', 'gCred', 'gHandle', 'gAj'].forEach((id) => $('#' + id).addEventListener('input', () => { readText(); change(id !== 'gCred' && id !== 'gHandle' && id !== 'gAj' ? true : false); }));
@@ -322,6 +368,8 @@ const Gen = (function () {
     $('#gJsonApply').onclick = () => { try { const n = WDSpec.normalizeSpec(type, JSON.parse($('#gJson').value)); if (!n.ok) throw new Error(n.errors.join('; ')); saveStore(); stash(type); spec = Object.assign(defaults(type), n.spec); if (type === 'cartao') spec.slides = []; syncUI(); buildSlides(); cur = 0; schedule(); toast(n.warnings.length ? 'JSON aplicado. ' + n.warnings.length + ' ajuste(s): ' + n.warnings[0] : 'JSON aplicado', n.warnings.length ? 5000 : 1800); } catch (e) { toast('JSON inválido: ' + e.message, 4200, true); } };
     $('#gJsonCopy').onclick = () => { jsonOut(); try { navigator.clipboard.writeText($('#gJson').value); toast('JSON copiado', 1500); } catch (e) { $('#gJson').select(); } };
     $('#gExample').onclick = loadExample;
+    $$('#gTema button').forEach((b) => { b.onclick = () => setTema(b.dataset.v); });
+    $('#gVmLock').onclick = () => window.TNTVault && window.TNTVault.lock();
     $('#gNovo').onclick = () => { if (!livePristine()) { if (!confirm('Recomeçar do zero?\nA versão atual fica guardada: dá para restaurar na tela inicial.')) return; saveStore(); stash(type); } spec = defaults(type); photo = null; photoSrc = ''; savePhoto(); $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1; syncUI(); buildSlides(); saveStore(); showTab('texto'); };
     $$('[data-gnext]').forEach((b) => { b.onclick = () => { let n = b.dataset.gnext; if (n === 'NEXT') n = type === 'carrossel' ? 'slides' : 'estilo'; showTab(n); window.scrollTo(0, 0); }; });
     $('#gExport').onclick = exportAll; $('#gShare').onclick = share; $('#gSheetClose').onclick = closeSheet;
@@ -332,7 +380,7 @@ const Gen = (function () {
   function open(t) {
     if (!ready) { init(); ready = true; } else if (!skipSave) saveStore();
     type = t; const saved = store[t] && store[t].spec; spec = saved ? Object.assign(defaults(t), clone(saved)) : defaults(t);
-    if (t === 'cartao') spec.slides = []; if (!['cartao', 'sobre', 'faixa', 'tipografico'].includes(spec.layout)) spec.layout = defaults(t).layout;
+    if (t === 'cartao') spec.slides = []; if (!['cartao', 'sobre', 'faixa', 'tipografico', 'blocos'].includes(spec.layout)) spec.layout = defaults(t).layout;
     photo = null; photoSrc = '';
     try { const d = localStorage.getItem(GKEY + '.img.' + t); if (d) setPhoto(d, true); } catch (e) {}
     $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1;
@@ -340,7 +388,7 @@ const Gen = (function () {
     skipSave = false; syncUI(); showTab(t === 'carrossel' && tab === 'slides' ? 'slides' : (tab === 'slides' ? 'foto' : tab)); schedule(); hint();
   }
   function close() { if (ready && !skipSave) saveStore(); }
-  return { open, close, draw, exportAll, setPhoto, importSpec, restore, hasBackup, placeholders, defaults, state: () => ({ type, spec, hasPhoto: !!photo, cur }), exportSpec: () => exportSpec() };
+  return { open, close, draw, exportAll, setPhoto, importSpec, restore, hasBackup, placeholders, defaults, state: () => ({ type, spec, hasPhoto: !!photo, cur }), exportSpec: () => exportSpec(), setTema, revertLocked };
 })();
 
 // ------------------------------------------------------------ v1.6 · conectar com a IA (#conectar) e convite (#convite=<chave>)
@@ -480,17 +528,28 @@ const Shell = (function () {
       if (!t && rt.params.text) t = 'texto';
       if (!t) throw new Error('o link não diz o tipo: use #carrossel, #cartao ou #texto');
       if (obj && typeof obj === 'object' && !Array.isArray(obj) && obj.spec && typeof obj.spec === 'object' && !obj.capa && t !== 'texto') obj = Object.assign({}, obj.spec, { foto: obj.spec.foto || obj.foto });
+      let lockedOut = false;
+      { const o2 = obj && typeof obj === 'object' ? (obj.spec && typeof obj.spec === 'object' && t === 'texto' ? obj.spec : obj) : null;
+        const want = String(t === 'texto' ? ((o2 && o2.theme) || p.theme || '') : ((o2 && o2.tema) || rt.params.tema || '')).toLowerCase();
+        if (t !== 'texto' && o2 && rt.params.tema && !o2.tema) o2.tema = rt.params.tema; delete p.tema;
+        if (window.TNTVault && window.TNTVault.isLockable(want)) {
+          toast('Este link usa um tema protegido. Digite a senha para continuar.', 6000);
+          const ok = await window.TNTVault.ensure(want);
+          if (!ok) { lockedOut = true; if (t === 'texto') { p.theme = 'webdiet'; if (o2) o2.theme = 'webdiet'; } else if (o2) o2.tema = 'webdiet'; }
+        } }
       if (t === 'texto') {
         const n = WDSpec.normalizeTexto(Object.assign(p, obj && typeof obj === 'object' ? (obj.spec && typeof obj.spec === 'object' ? obj.spec : obj) : {}));
         if (!n.ok) throw new Error(n.errors.join('; '));
         const r = window.TNT.importTexto(n.opts); show('texto'); cleanUrl('texto');
         toast('Aberto do link.' + (r.backedUp ? ' Seu projeto anterior ficou guardado na tela inicial.' : '') + (n.warnings.length ? ' ' + n.warnings.length + ' ajuste(s): ' + n.warnings[0] : ''), 6000);
+        if (lockedOut) setTimeout(() => toast('Tema protegido não liberado: abri no WebDiet.', 6000), 3400);
         r.photo.then((ok) => { if (!ok) toast('A foto do link não carregou. Escolha uma na aba Fundo.', 5000, true); });
       } else {
         if (obj && !obj.foto && rt.params.foto) obj.foto = rt.params.foto;
         if (obj && rt.params.credito && !obj.credito) obj.credito = rt.params.credito;
         const n = WDSpec.normalizeSpec(t, obj); if (!n.ok) throw new Error(n.errors.join('; '));
         const r = await Gen.importSpec(t, n); show(t); cleanUrl(t);
+        if (lockedOut) setTimeout(() => toast('Tema protegido não liberado: abri no WebDiet.', 6000), 3400);
         toast('Aberto do link' + (n.warnings.length ? ' (' + n.warnings.length + ' ajuste' + (n.warnings.length > 1 ? 's' : '') + ')' : '') + '.', 3200);
       }
     } catch (e) {
@@ -510,5 +569,6 @@ const Shell = (function () {
 })();
 
 window.TNTShell = Shell; window.TNTGen = Gen;
+if (window.TNTVault) window.TNTVault.on('lock', () => Gen.revertLocked());
 if (window.WD) Shell.init(); else { document.getElementById('picker').hidden = false; }
 })();

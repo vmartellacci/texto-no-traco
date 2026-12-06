@@ -272,7 +272,7 @@ body.kb .gnav{display:none}
 <body>
 <header class="top">
   <div class="brand" id="brand"><span class="dot" id="logoDot" role="img" aria-label="WebDiet"></span><b>WebDiet<em>posts</em></b></div>
-  <div class="right"><button class="homebtn" id="homeBtn" type="button" hidden aria-label="Voltar à escolha do tipo de post">⌂ Início</button><span class="badge" id="badge">v1.6</span></div>
+  <div class="right"><button class="homebtn" id="homeBtn" type="button" hidden aria-label="Voltar à escolha do tipo de post">⌂ Início</button><span class="badge" id="badge">v1.7</span></div>
 </header>
 <nav class="typebar" id="typeBar" role="tablist" aria-label="Tipo de post" hidden>
   <button role="tab" data-type="texto" aria-selected="false">Texto no traço</button>
@@ -444,7 +444,9 @@ body.kb .gnav{display:none}
         <div class="seg" id="theme">
           <button data-t="webdiet">WebDiet<small>padrão · marca · logo · serifa</small></button>
           <button data-t="nanquim">Nanquim (Victor)<small>secundário · creme · tinta</small></button>
+          <button data-t="viviomed">VivioMed<small>protegido · senha</small></button>
         </div>
+        <button class="btn" id="vmLockT" type="button" hidden style="width:100%;margin-top:8px">Bloquear VivioMed neste aparelho</button>
         <p class="note">Tema = cores, fonte e logo. Projetos novos abrem em WebDiet; o Nanquim (Victor) segue aqui.</p>
       </div>
       <div class="card" id="wdCard" hidden>
@@ -464,7 +466,7 @@ body.kb .gnav{display:none}
           <button data-y="faixa">Faixa<small>bloco de cor</small></button>
           <button data-y="limpo">Tipográfico<small>cor da marca</small></button>
         </div>
-        <label class="toggle" style="margin-top:8px"><span>Logo da marca (canto superior direito)</span><input type="checkbox" id="logoOn"><i class="sl"></i></label>
+        <label class="toggle" style="margin-top:8px"><span id="logoLbl">Logo da marca (canto superior direito)</span><input type="checkbox" id="logoOn"><i class="sl"></i></label>
         <div class="seg" id="logoMode" style="margin-top:6px">
           <button data-l="white">Branco</button><button data-l="original">Original</button><button data-l="dark">Escuro</button>
         </div>
@@ -641,6 +643,14 @@ body.kb .gnav{display:none}
     </div>
 
     <div id="gp-estilo" hidden>
+      <div class="card" id="gTemaCard">
+        <h3>Tema</h3>
+        <div class="seg" id="gTema">
+          <button data-v="webdiet">WebDiet<small>padrão</small></button>
+          <button data-v="viviomed">VivioMed<small>protegido · senha</small></button>
+        </div>
+        <button class="btn" id="gVmLock" type="button" hidden style="width:100%;margin-top:8px">Bloquear VivioMed neste aparelho</button>
+      </div>
       <div class="card">
         <h3>Layout da capa</h3>
         <div class="seg" id="gLay">
@@ -713,10 +723,11 @@ body.kb .gnav{display:none}
 <div class="toast" id="toast" role="status"></div>
 <div class="egg" id="egg"></div>
 
+<script src="vault.js"></script>
 <script>
 (() => {
 'use strict';
-const VERSION = 'v1.6';
+const VERSION = 'v1.7';
 
 /* <geometry> */
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -1345,7 +1356,10 @@ const DEFAULTS = {
   amode: 'write', dur: 7, speed: 160, quality: '1080', strokes: [],
   theme: 'nanquim', wdVariant: 'grafite', layout: 'sobre', accent: '#DBE826', emAccent: true, logoOn: false, logoMode: 'white', handle: '', mode: 'curve', frame: false, bgStyle: 'plain', lh: 0.96, blockW: 78, acMargin: 30, tipo: 'texto',
 };
-const state = Object.assign({}, DEFAULTS, { strokes: [] }); // strokes: {raw, path}
+const state = Object.assign({}, DEFAULTS, { strokes: [] });
+const EXT = {};              // temas protegidos (cofre) registrados depois de destravar
+let pendingTheme = null;     // tema protegido pedido pelo projeto salvo, ainda trancado
+const isWD = () => state.theme === 'webdiet' || !!EXT[state.theme]; // strokes: {raw, path}
 let W = 1080, H = 1920;
 let workImg = null;          // canvas com a foto (≤ 2560 px)
 let drawing = null;          // traço em andamento
@@ -1589,10 +1603,12 @@ function layoutBlock(c, size, maxW, track) {
   while (lines.length > 1 && !lines[lines.length - 1].items.length) lines.pop();
   return { lines, count };
 }
-function wdLayout() { return state.theme === 'webdiet' && ['sobre', 'cartao', 'faixa', 'limpo'].includes(state.layout) ? state.layout : (state.theme === 'webdiet' ? 'sobre' : ''); }
+function wdLayout() { return isWD() && ['sobre', 'cartao', 'faixa', 'limpo'].includes(state.layout) ? state.layout : (isWD() ? 'sobre' : ''); }
+function xapi() { return { get W() { return W; }, get H() { return H; }, state, get workImg() { return workImg; }, meas, fontStr, fpx, boldW, layoutBlock, blockSrc, hexRgba, hexLum, rrect, clamp, ease, drawRun, hasLS, wdLayout, requestRender }; }
 function hexRgba(h, a) { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return `rgba(0,0,0,${a})`; const n = parseInt(m[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
 function rrect(c, x, y, w, h, r) { r = Math.max(0, Math.min(r, w / 2, h / 2)); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 function drawVeil(c) {
+  { const X = EXT[state.theme]; if (X) { if (X.drawVeil) X.drawVeil(c, xapi()); return; } }
   const L = wdLayout(); if (!L || !workImg) return;
   if (L === 'limpo') { c.fillStyle = hexRgba(state.bgColor, 0.66); c.fillRect(0, 0, W, H); return; }
   const lightTxt = hexLum(state.color) > 0.5, g = c.createLinearGradient(0, H * 0.28, 0, H);
@@ -1609,6 +1625,7 @@ function blockGeom() {
 }
 function drawBlock(c, o) {
   if (!blockSrc()) return;
+  { const X = EXT[state.theme]; if (X && X.drawBlock) return X.drawBlock(c, o, xapi()); }
   const size = state.size, G = blockGeom(), F = fpx(size), fs = F.fs, K = F.k, track = state.spacing / K, L = wdLayout();
   const boxed = L === 'cartao' || L === 'faixa', padX = boxed ? (G.padX || 0.055 * W) : 0, padY = boxed ? (G.padY || 0.05 * W) : 0;
   const LB = layoutBlock(meas, fs, (G.maxW - 2 * padX) / K, track), lhpx = fs * state.lh;
@@ -1663,6 +1680,7 @@ function brandGeom() { // logo no canto superior direito; arroba no topo nos lay
   return { lx: W - 0.09 * W - d, ly: cy - d / 2, d, hx: W / 2, hy: showH ? cy : -1 };
 }
 function drawBrand(c) {
+  { const X = EXT[state.theme]; if (X && X.drawBrand) return X.drawBrand(c, xapi()); }
   const G = brandGeom();
   if (state.handle && G.hy >= 0) {
     c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = state.color; c.globalAlpha = 0.92; c.font = `500 ${Math.round(W * 0.027)}px "DM Sans", system-ui, sans-serif`;
@@ -1879,7 +1897,7 @@ function syncUI() {
   $('#rowLh').hidden = !blk; $('#rowBw').hidden = !blk; $('#repeatLbl').hidden = blk; $('#blockNote').hidden = !blk;
   document.querySelectorAll('#theme button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === state.theme));
   document.querySelectorAll('#tmode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === state.mode));
-  $('#wdCard').hidden = state.theme !== 'webdiet'; $('#logoOn').checked = state.logoOn; $('#emAccent').checked = state.emAccent; if (document.activeElement !== $('#handle')) $('#handle').value = state.handle;
+  renderThemeCard(); $('#wdCard').hidden = !isWD(); { const X = EXT[state.theme]; $('#logoMode').hidden = !!X; $('#logoFile').parentElement.hidden = !!X; if (X) $('#bLogoReset').hidden = true; } $('#logoOn').checked = state.logoOn; $('#emAccent').checked = state.emAccent; if (document.activeElement !== $('#handle')) $('#handle').value = state.handle;
   document.querySelectorAll('#wdVar button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === state.wdVariant));
   document.querySelectorAll('#wdLay button').forEach(b => b.setAttribute('aria-pressed', b.dataset.y === (state.layout || 'sobre')));
   document.querySelectorAll('#logoMode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === state.logoMode));
@@ -1975,10 +1993,11 @@ function loadProject() {
     if (!FORMATS[state.format]) state.format = 'story';
     if (!FONTS.find(f => f.id === state.font)) state.font = DEFAULTS.font;
     if (!['curve', 'block'].includes(state.mode)) state.mode = 'curve';
-    if (!['nanquim', 'webdiet'].includes(state.theme)) state.theme = 'webdiet';
+    if (window.TNTVault && window.TNTVault.isLockable(state.theme) && !EXT[state.theme]) { pendingTheme = state.theme; state.theme = 'webdiet'; state.font = 'fraunces'; }
+    else if (!['nanquim', 'webdiet'].includes(state.theme) && !EXT[state.theme]) state.theme = 'webdiet';
     state.tipo = 'texto';
     if (!['sobre', 'cartao', 'faixa', 'limpo'].includes(state.layout)) state.layout = 'sobre';
-    if (state.theme === 'webdiet') { state.frame = false; if (state.bgStyle === 'grain') state.bgStyle = 'plain'; }
+    if (isWD()) { state.frame = false; if (state.bgStyle === 'grain') state.bgStyle = 'plain'; }
     if (Array.isArray(s.strokes)) state.strokes = s.strokes.map(a => Array.isArray(a) ? { p: a, s: 0 } : a).filter(a => a && Array.isArray(a.p) && a.p.length > 1).map(a => ({ raw: a.p.map(p => ({ x: +p[0], y: +p[1] })), path: null, shift: +a.s || 0, auto: !!(a.a && a.m), am: autoModelFromSaved(a.m) }));
   } catch (e) {}
   return loaded;
@@ -2145,27 +2164,62 @@ const THEMES = {
   webdiet: { font: 'fraunces', mode: 'block', size: 88, spacing: -2.6, offset: 0, shadow: false, signature: false, sigCorner: 'br', lh: 0.96, blockW: 78, repeat: false, logoOn: true, handle: '@webdiet.com.br', layout: 'sobre', frame: false, bgStyle: 'plain' },
 };
 function applyVariant(id, silent) {
-  const v = WD_VARIANTS[id]; if (!v) return;
+  const X = EXT[state.theme], v = (X ? X.variants : WD_VARIANTS)[id]; if (!v) return;
   Object.assign(state, { wdVariant: id, bgColor: v.bgColor, color: v.color, accent: v.accent, logoMode: v.logoMode, emAccent: v.emAccent, frame: false, bgStyle: 'plain' });
   rebuildBg(); syncUI(); saveProject(); requestRender();
-  if (!silent) toast('WebDiet · ' + v.label, 1600);
+  if (!silent) toast((X ? X.name : 'WebDiet') + ' · ' + v.label, 1600);
 }
 function applyLayout(id, silent) {
-  if (!WD_LAYOUTS[id]) return;
+  const X = EXT[state.theme]; if (!(X ? X.layouts : WD_LAYOUTS)[id]) return;
   state.layout = id;
   state.blockW = id === 'limpo' ? 56 : id === 'cartao' ? 70 : 78;
-  state.shadow = id === 'sobre';
+  state.shadow = id === 'sobre' && !X;
   state.offset = 0;
   rebuildBg(); syncUI(); saveProject(); requestRender();
-  if (!silent) toast('layout · ' + WD_LAYOUTS[id], 1400);
+  if (!silent) toast('layout · ' + (X ? X.layouts : WD_LAYOUTS)[id].label, 1400);
 }
-function applyTheme(id) {
-  const t = THEMES[id]; if (!t) return;
-  Object.assign(state, t); state.theme = id;
-  if (id === 'webdiet') { if (!WD_LAYOUTS[state.layout]) state.layout = 'sobre'; applyVariant(state.wdVariant in WD_VARIANTS ? state.wdVariant : 'grafite', true); }
+function applyTheme(id, keep) {
+  const X = EXT[id], t = X ? X.state : THEMES[id]; if (!t) return;
+  const old = keep ? { wdVariant: state.wdVariant, layout: state.layout, handle: state.handle } : null;
+  Object.assign(state, t); state.theme = id; if (old) Object.assign(state, old);
+  if (id === 'webdiet' || X) { if (!(X ? X.layouts : WD_LAYOUTS)[state.layout]) state.layout = 'sobre'; applyVariant(state.wdVariant in (X ? X.variants : WD_VARIANTS) ? state.wdVariant : 'grafite', true); }
   glyphCache.key = ''; rebuildBg(); syncUI(); saveProject(); requestRender();
   ensureFont().then(() => { glyphCache.key = ''; requestRender(); });
-  toast(id === 'webdiet' ? 'tema WebDiet' : 'tema Nanquim (Victor)', 1800);
+  toast(X ? 'tema ' + X.name : (id === 'webdiet' ? 'tema WebDiet' : 'tema Nanquim (Victor)'), 1800);
+}
+// ---- temas protegidos (cofre): registro, escolha com senha, painel de marca
+function registerTheme(X) {
+  EXT[X.id] = X; if (X.font && !FONTS.find(f => f.id === X.font.id)) FONTS.push(X.font);
+  try { buildFontUI(); } catch (e) {}
+  vaultUI(); syncUI();
+}
+function vaultUI() {
+  const V = window.TNTVault, un = !!(V && V.isUnlocked());
+  document.querySelectorAll('#theme button').forEach(b => { if (V && V.isLockable(b.dataset.t)) { const sm = b.querySelector('small'); if (sm) sm.textContent = un ? 'liberado neste aparelho' : 'protegido · senha'; } });
+  const lk = $('#vmLockT'); if (lk) lk.hidden = !un;
+}
+async function chooseTheme(id) {
+  const V = window.TNTVault;
+  if (V && V.isLockable(id) && !EXT[id]) { const ok = await V.ensure(id); if (!ok || !EXT[id]) return; }
+  applyTheme(id);
+}
+function resolvePending() {
+  const V = window.TNTVault, id = pendingTheme; if (!id || !V) return;
+  (async () => { const ok = await V.ensure(id); if (pendingTheme === id) { pendingTheme = null; if (ok && EXT[id]) applyTheme(id, true); } })();
+}
+let cardFor = 'webdiet'; const CARD0 = {};
+function renderThemeCard() {
+  const X = EXT[state.theme], id = X ? X.id : 'webdiet'; if (id === cardFor) return;
+  const vb = $('#wdVar'), lb = $('#wdLay'), h3 = document.querySelector('#wdCard h3'), lbl = $('#logoLbl');
+  if (!CARD0.v) { CARD0.v = vb.innerHTML; CARD0.l = lb.innerHTML; CARD0.h = h3.textContent; CARD0.g = lbl.textContent; }
+  if (X) {
+    vb.innerHTML = Object.keys(X.variants).map(k => { const v = X.variants[k]; return '<button data-v="' + k + '"><i class="dotc" style="background:' + (v.dot || v.bgColor) + (v.dotBorder ? ';border:1px solid #bbb' : '') + '"></i>' + v.label + '<small>' + (v.sub || '') + '</small></button>'; }).join('');
+    lb.innerHTML = Object.keys(X.layouts).map(k => { const v = X.layouts[k]; return '<button data-y="' + k + '">' + v.label + '<small>' + (v.sub || '') + '</small></button>'; }).join('');
+    h3.textContent = X.cardTitle || X.name; lbl.textContent = X.logoLabel || CARD0.g;
+  } else { vb.innerHTML = CARD0.v; lb.innerHTML = CARD0.l; h3.textContent = CARD0.h; lbl.textContent = CARD0.g; }
+  vb.querySelectorAll('button').forEach(b => b.onclick = () => applyVariant(b.dataset.v));
+  lb.querySelectorAll('button').forEach(b => b.onclick = () => applyLayout(b.dataset.y));
+  cardFor = id;
 }
 
 function loadLogoFile(file) {
@@ -2493,7 +2547,8 @@ function init() {
   document.querySelectorAll('#fmt button').forEach(b => b.onclick = () => { setFormat(b.dataset.f); syncUI(); saveProject(); });
   bindSeg('sigC', 'c', 'sigCorner');
   bindSeg('tmode', 'm', 'mode', () => { glyphCache.key = ''; });
-  document.querySelectorAll('#theme button').forEach(b => b.onclick = () => applyTheme(b.dataset.t));
+  document.querySelectorAll('#theme button').forEach(b => b.onclick = () => chooseTheme(b.dataset.t));
+  { const lk = $('#vmLockT'); if (lk) lk.onclick = () => window.TNTVault && window.TNTVault.lock(); if (window.TNTVault) { window.TNTVault.on('lock', () => { if (EXT[state.theme]) applyTheme('webdiet'); }); window.TNTVault.on('unlock', vaultUI); vaultUI(); } }
   document.querySelectorAll('#acShape button').forEach(b => b.onclick = () => autoSetShape(b.dataset.s));
   [['acPos', (v) => autoAdj('pos', v / 100)], ['acSize', (v) => autoAdj('sz', v / 100)], ['acSp', (v) => autoAdj('sp', v / 100)]].forEach(([id, fn]) => {
     $('#' + id).addEventListener('input', (e) => fn(+e.target.value));
@@ -2544,6 +2599,7 @@ function init() {
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { glyphCache.key = ''; requestRender(); });
 }
 init();
+resolvePending();
 
 function debugGlyphs() { const glyphs = scaledGlyphs(), out = []; for (const s of state.strokes) { const p = getPath(s); if (p) out.push({ total: p.total, glyphs: layoutGlyphs(p, glyphs, { repeat: state.repeat, spacing: state.spacing, shift: p.userShift || 0 }) }); } return out; }
 
@@ -2561,7 +2617,7 @@ function importTexto(o) {
   for (const k of Object.keys(DEFAULTS)) if (k !== 'strokes') state[k] = DEFAULTS[k];
   state.strokes = []; auto = null; if (typeof autoReset === 'function') autoReset();
   newWebdietProject(); state.tipo = 'texto';
-  if (o.theme === 'nanquim') applyTheme('nanquim'); else { applyTheme('webdiet'); applyVariant(o.variant, true); applyLayout(o.layout, true); }
+  if (o.theme === 'nanquim') applyTheme('nanquim'); else { applyTheme(EXT[o.theme] ? o.theme : 'webdiet'); applyVariant(o.variant, true); applyLayout(o.layout, true); }
   state.text = o.text; state.upper = !!o.upper; state.mode = o.mode; if (o.handle != null) state.handle = o.handle;
   workImg = null; $('#bNoImg').hidden = true; try { localStorage.removeItem(STORE + '.img'); } catch (e) {}
   setFormat(o.format); glyphCache.key = ''; rebuildBg(); syncUI(); showTab('texto'); saveProject(); requestRender();
@@ -2580,7 +2636,7 @@ function restoreTexto() { // troca o projeto atual pelo guardado (e guarda o atu
     return true;
   } catch (e) { return false; }
 }
-window.TNT = { VERSION, toast, WD_LOGO, importTexto, restoreTexto, focusText };
+window.TNT = Object.assign(window.TNT || {}, { VERSION, toast, WD_LOGO, importTexto, restoreTexto, focusText, registerTheme, refresh: () => requestRender() });
 window.__tnt = { debugGlyphs, state, applyTheme, applyVariant, applyLayout, autoRun, autoShow, autoBuild, autoCurve, autoHandleList, autoHit, autoDragStart, autoDragMove, autoDragEnd, autoAdj, autoReadjust, autoSetShape, curAm, autoUI, undo, getAuto: () => auto, layoutBlock, geometry: { filterPoints, chaikin, resample, buildPath, pointAt, layoutGlyphs, textPeriod, validateTrace }, renderPNG, drawScene, setFormat, ensureFont, syncUI, rebuildBg, requestRender, setWorkImage, pickMime, VERSION };
 })();
 </script>
