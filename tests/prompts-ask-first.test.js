@@ -1,6 +1,7 @@
-// v1.7: os prompts da tela Conectar perguntam tema + formato ANTES de gerar.
-// O TEST ("Teste agora") e o MUSE_B (plano B) não podem assumir WebDiet + carrossel:
-// foi assim que saiu o carrossel de creatina em WebDiet sem o Victor escolher.
+// v1.7: os prompts da tela Conectar perguntam o FORMATO antes de gerar; o tema é
+// VivioMed, sempre — só outro tema se o Victor pedir. O TEST ("Teste agora") e o
+// MUSE_B (plano B) não podem assumir carrossel: foi assim que saiu o carrossel de
+// creatina em WebDiet sem o Victor escolher.
 // node tests/prompts-ask-first.test.js
 const assert = require('assert');
 const fs = require('node:fs');
@@ -17,7 +18,8 @@ const [TEST, MUSE_B] = vm.runInNewContext(SRC.slice(start, end + endMarker.lengt
 
 for (const [nome, p] of [['TEST', TEST], ['MUSE_B', MUSE_B]]) {
   ok(p.includes('me pergunte'), nome + ': pede para perguntar antes de gerar');
-  ok(p.includes('WebDiet ou VivioMed'), nome + ': pergunta o tema (WebDiet ou VivioMed)');
+  ok(p.includes('VivioMed, sempre'), nome + ': tema é VivioMed, sempre');
+  ok(!p.includes('qual tema — WebDiet ou VivioMed'), nome + ': não pergunta o tema');
   ok(p.includes('carrossel'), nome + ': oferece carrossel');
   ok(p.includes('post com cartão'), nome + ': oferece post com cartão');
   ok(p.includes('texto no traço'), nome + ': oferece texto no traço');
@@ -38,10 +40,10 @@ for (const [nome, p] of [['TEST', TEST], ['MUSE_B', MUSE_B]]) {
 const car = JSON.parse(MUSE_B.match(/CARROSSEL:\n(\{[\s\S]*?\})\n\nCARTÃO/)[1]);
 const cartao = JSON.parse(MUSE_B.match(/CARTÃO \(só a capa, sem slides\):\n(\{[\s\S]*?\})\n\nTEXTO NO TRAÇO/)[1]);
 const texto = JSON.parse(MUSE_B.match(/TEXTO NO TRAÇO \(uma frase curta com o achado do artigo, sem números inventados\):\n(\{[\s\S]*?\})\n\nArtigo:/)[1]);
-ok(car.tipo === 'carrossel' && car.tema === 'webdiet' && Array.isArray(car.slides) && car.slides.length === 4, 'exemplo carrossel: tipo + tema webdiet + 4 slides');
-ok(cartao.tipo === 'cartao' && cartao.tema === 'webdiet' && cartao.layout === 'cartao' && !cartao.slides, 'exemplo cartão: tipo + tema webdiet + layout cartao, sem slides');
-ok(texto.tipo === 'texto' && texto.theme === 'webdiet' && typeof texto.text === 'string' && texto.mode === 'block', 'exemplo texto: tipo + theme webdiet + frase em bloco');
-ok(MUSE_B.includes('"tema" ou "theme"'), 'MUSE_B: diz para usar o tema escolhido no campo tema/theme');
+ok(car.tipo === 'carrossel' && car.tema === 'viviomed' && Array.isArray(car.slides) && car.slides.length === 4, 'exemplo carrossel: tipo + tema viviomed + 4 slides');
+ok(cartao.tipo === 'cartao' && cartao.tema === 'viviomed' && cartao.layout === 'cartao' && !cartao.slides, 'exemplo cartão: tipo + tema viviomed + layout cartao, sem slides');
+ok(texto.tipo === 'texto' && texto.theme === 'viviomed' && typeof texto.text === 'string' && texto.mode === 'block', 'exemplo texto: tipo + theme viviomed + frase em bloco');
+ok(MUSE_B.includes('"tema" ou "theme"'), 'MUSE_B: diz para usar viviomed no campo tema/theme');
 ok(TEST.includes('use o conector WebDiet'), 'TEST: "use o conector WebDiet" (o servidor, não o tema)');
 ok(!MUSE_B.includes('científico da WebDiet'), 'MUSE_B: não apresenta a WebDiet como única marca');
 ok(MUSE_B.includes('editor de posts científicos'), 'MUSE_B: abertura neutra quanto à marca');
