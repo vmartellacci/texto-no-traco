@@ -1,4 +1,4 @@
-/* WebDiet posts v1.4 · seletor de tipo de post + interface do Post com cartão e do Carrossel científico.
+/* WebDiet posts v1.5 · seletor de tipo de post + interface do Post com cartão e do Carrossel científico.
    O renderizador é o gerador.js (window.WD). O editor "Texto no Traço" continua no script do index.html. */
 (function () {
 'use strict';
@@ -6,7 +6,7 @@ const $ = (s) => document.querySelector(s), $$ = (s) => Array.prototype.slice.ca
 const toast = (m, ms, err) => { if (window.TNT && window.TNT.toast) window.TNT.toast(m, ms, err); };
 const TYPES = ['texto', 'cartao', 'carrossel'];
 const TITLES = { texto: 'Texto no Traço', cartao: 'Post com cartão', carrossel: 'Carrossel científico' };
-const GKEY = 'tnt.gen.v1', LAST = 'tnt.lastType', VERSION = (window.TNT && window.TNT.VERSION) || (window.WD && window.WD.VERSION) || 'v1.4';
+const GKEY = 'tnt.gen.v1', LAST = 'tnt.lastType', VERSION = (window.TNT && window.TNT.VERSION) || (window.WD && window.WD.VERSION) || 'v1.5';
 const EXAMPLE = {"estilo": "ofit", "layout": "sobre", "swatch": "grafite", "handle": "@webdiet.com.br", "capa": {"tag": "Estudo · Nature Medicine 2026", "headline": "Tirzepatida emagrece. O *treino de força* protege o que fica", "sub": "Ensaio clínico com 120 adultos, 40 semanas", "rodape": "Arraste para o lado"}, "slides": [{"tipo": "texto", "tag": "O achado", "titulo": "Mesma perda de peso. *Menos* massa magra perdida", "corpo": "120 adultos com obesidade usaram tirzepatida por 40 semanas. Metade também fez treino de resistência três vezes por semana.\n\nO peso caiu igual nos dois grupos: *−22,6 kg* só com a medicação e *−22,3 kg* com treino. A diferença apareceu no que saiu junto com a gordura.", "foto": true}, {"tipo": "dado", "tag": "Os números", "numero": "1,09 kg", "rotulo": "de tecido magro a mais preservado com o treino", "barras": [{"rotulo": "Só tirzepatida", "valor": 4.67, "texto": "−4,67 kg"}, {"rotulo": "Tirzepatida + treino", "valor": 3.57, "texto": "−3,57 kg", "destaque": true}], "corpo": "Perda de tecido magro total (DXA). Diferença de 1,09 kg, IC 95% 0,43 a 1,75; P < 0,001."}, {"tipo": "dado", "tag": "Força", "numero": "+4,7 kg", "rotulo": "no supino com treino. Sem treino, *−4,1 kg*", "tabela": {"cols": ["Só medicação", "Com treino"], "linhas": [["Supino", "−4,1 kg", "+4,7 kg"], ["Puxada", "−4,4 kg", "+8,6 kg"], ["Extensão de joelho", "−4,4 kg", "+5,9 kg"]]}, "corpo": "O grupo do treino ganhou força mesmo emagrecendo 22 kg."}, {"tipo": "lista", "tag": "Na prática", "titulo": "O que levar pro *consultório*", "itens": ["Combine treino de resistência com o GLP-1 desde o início do tratamento.", "No estudo foram 3 sessões por semana, com 91% de adesão.", "Acompanhe força e função, não só o peso: a balança igualou os grupos.", "Proteína não foi testada aqui. Todos só foram orientados a manter a ingestão."]}, {"tipo": "fonte", "tag": "Fonte e limites", "titulo": "De onde vem *isso*", "citacao": "Green DJ, Haynes A, Underwood DR et al. Resistance exercise to attenuate lean mass loss during tirzepatide therapy for obesity: a randomized controlled trial. Nature Medicine, nov. 2026. doi:10.1038/s41591-026-04752-5", "limites": ["A DXA mede tecido magro, não só músculo.", "Estudo aberto, sem placebo e sem braço sem medicação.", "Adultos sedentários, sem diabetes: pode não valer para todos.", "Treino supervisionado em centro ainda é difícil na rotina."], "cta": "Salve e envie pra um colega"}], "miolo": "claro"};
 
 // ------------------------------------------------------------ gerador (cartão / carrossel)
@@ -23,9 +23,10 @@ const Gen = (function () {
     fonte: { tipo: 'fonte', tag: 'Fonte e limites', titulo: 'De onde vem *isso*', citacao: '', limites: [], cta: 'Salve e envie pra um colega' },
   };
   const LABEL = { texto: 'Achado', dado: 'Números', lista: 'Na prática', fonte: 'Fonte e limites' };
+  const SAMPLE_H = 'Escreva sua *manchete* aqui', SAMPLE_S = 'Uma linha de apoio, se precisar';
   function defaults(t) {
     const base = { estilo: 'ofit', layout: t === 'cartao' ? 'cartao' : 'sobre', swatch: 'grafite', miolo: 'claro', formato: 'post', textoModo: 'auto', ajusteY: 0, handle: '@webdiet.com.br', credito: '', creditoNaArte: false };
-    if (t === 'cartao') return Object.assign(base, { capa: { tag: 'Nutrição', headline: 'Escreva sua *manchete* aqui', sub: 'Uma linha de apoio, se precisar', rodape: '' }, slides: [] });
+    if (t === 'cartao') return Object.assign(base, { capa: { tag: 'Nutrição', headline: '', sub: '', rodape: '' }, slides: [] });
     return Object.assign(base, {
       capa: { tag: 'Estudo · Revista 2026', headline: 'O achado do estudo em *uma frase*', sub: 'Quem foi estudado, quantos, por quanto tempo', rodape: 'Arraste para o lado' },
       slides: [
@@ -46,6 +47,49 @@ const Gen = (function () {
       localStorage.setItem(k, c.toDataURL('image/jpeg', 0.82));
     } catch (e) { try { localStorage.removeItem(k); } catch (_) {} }
   }
+  // ---- versão anterior (backup) e projeto "intocado"
+  const BKEY = GKEY + '.bak';
+  const readBak = () => { try { return JSON.parse(localStorage.getItem(BKEY) || '{}') || {}; } catch (e) { return {}; } };
+  const hasPhotoStored = (t) => { try { return !!localStorage.getItem(GKEY + '.img.' + t); } catch (e) { return false; } };
+  function isPristine(t, sp) { try { return JSON.stringify(sp) === JSON.stringify(defaults(t)) && !hasPhotoStored(t); } catch (e) { return false; } }
+  function stash(t) { // guarda o projeto atual de t (se tiver conteúdo) como "versão anterior"
+    const cur = store[t] && store[t].spec; if (!cur || isPristine(t, Object.assign(defaults(t), cur))) return false;
+    try {
+      const b = readBak(); b[t] = { t: Date.now(), spec: cur }; localStorage.setItem(BKEY, JSON.stringify(b));
+      const im = localStorage.getItem(GKEY + '.img.' + t); if (im) localStorage.setItem(BKEY + '.img.' + t, im); else localStorage.removeItem(BKEY + '.img.' + t);
+      return true;
+    } catch (e) { return false; }
+  }
+  function hasBackup(t) { return !!readBak()[t]; }
+  function restore(t) { // troca o atual pela versão anterior (o atual vira a "anterior")
+    const b = readBak(); if (!b[t]) return false;
+    try {
+      const curSpec = store[t] && store[t].spec, curImg = localStorage.getItem(GKEY + '.img.' + t), bakImg = localStorage.getItem(BKEY + '.img.' + t);
+      store[t] = { tipo: t, v: VERSION, spec: b[t].spec }; localStorage.setItem(GKEY, JSON.stringify(store));
+      if (bakImg) localStorage.setItem(GKEY + '.img.' + t, bakImg); else localStorage.removeItem(GKEY + '.img.' + t);
+      if (curSpec && !isPristine(t, Object.assign(defaults(t), curSpec))) { b[t] = { t: Date.now(), spec: curSpec }; if (curImg) localStorage.setItem(BKEY + '.img.' + t, curImg); else localStorage.removeItem(BKEY + '.img.' + t); } else { delete b[t]; localStorage.removeItem(BKEY + '.img.' + t); }
+      localStorage.setItem(BKEY, JSON.stringify(b)); skipSave = true; return true;
+    } catch (e) { return false; }
+  }
+  let skipSave = false;
+  function storeImg(img, k) {
+    const f = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(img.naturalWidth * f); c.height = Math.round(img.naturalHeight * f); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    localStorage.setItem(k, c.toDataURL('image/jpeg', 0.82));
+  }
+  // importa um spec já normalizado (WDSpec.normalizeSpec) como projeto novo de t; o atual, se tiver conteúdo, vira a versão anterior
+  async function importSpec(t, norm) {
+    if (ready && type === t && spec && !skipSave) saveStore();
+    const same = store[t] && JSON.stringify(store[t].spec) === JSON.stringify(Object.assign(defaults(t), norm.spec));
+    const backedUp = same ? false : stash(t);
+    store[t] = { tipo: t, v: VERSION, spec: Object.assign(defaults(t), clone(norm.spec)) }; try { localStorage.setItem(GKEY, JSON.stringify(store)); } catch (e) {}
+    try { localStorage.removeItem(GKEY + '.img.' + t); } catch (e) {}
+    let photoFailed = false;
+    if (norm.foto) { try { const img = await WD.loadImage(norm.foto); storeImg(img, GKEY + '.img.' + t); } catch (e) { photoFailed = true; } }
+    skipSave = true; linkNote = { backedUp, photoFailed, warnings: norm.warnings || [] };
+    return { backedUp, photoFailed };
+  }
+  let linkNote = null;
   function exportSpec() { const o = clone(spec); o.estilo = 'ofit'; if (!o.posicao) delete o.posicao; return o; }
 
   // ---- controles <-> spec
@@ -60,7 +104,7 @@ const Gen = (function () {
     $('#gTabSlides').hidden = !car; $('#gMioloCard').hidden = !car; $('#gnav').hidden = !car; $('#gTabTexto').textContent = car ? 'Capa' : 'Texto'; $('#gTxtTitle').textContent = car ? 'Capa do carrossel' : 'Texto do post';
     $('#gNoImg').hidden = !photo;
     $('#gExport').textContent = car ? 'Exportar PNGs' : 'Exportar PNG';
-    $('#gNovo').textContent = 'Novo';
+    $('#gNovo').textContent = 'Recomeçar';
   }
   function readText() {
     spec.capa = { tag: $('#gTag').value, headline: $('#gHead').value, sub: $('#gSub').value, rodape: $('#gRod').value };
@@ -68,12 +112,12 @@ const Gen = (function () {
     spec.ajusteY = +$('#gAj').value; $('#gAjV').textContent = spec.ajusteY + '%';
   }
   function change(toCover) { if (toCover) cur = 0; schedule(); }
-  function schedule() { saveStore(); clearTimeout(timer); timer = setTimeout(draw, 110); }
+  function schedule() { saveStore(); clearTimeout(timer); timer = setTimeout(draw, 110); hint(); }
 
   // ---- slides (acordeão)
   const F = {
     texto: [['tag', 'Etiqueta', 't'], ['titulo', 'Título', 'ta'], ['corpo', 'Texto (linha em branco = novo parágrafo)', 'ta'], ['foto', 'Mostrar a foto neste slide', 'cb']],
-    dado: [['tag', 'Etiqueta', 't'], ['numero', 'Número grande (ex.: 1,09 kg)', 't'], ['rotulo', 'Legenda do número', 'ta'], ['barras', 'Barras: rótulo | valor | texto | * (destaque)', 'bars'], ['tabela', 'Tabela: 1ª linha = colunas (A | B), depois rótulo | A | B', 'tab'], ['corpo', 'Texto de apoio', 'ta']],
+    dado: [['tag', 'Etiqueta', 't'], ['numero', 'Número grande (ex.: 1,09 kg)', 't'], ['rotulo', 'Legenda do número', 'ta'], ['barras', 'Barras (uma por linha: nome | valor | texto)', 'bars'], ['tabela', 'Tabela (1ª linha = títulos das colunas)', 'tab'], ['corpo', 'Texto de apoio', 'ta']],
     lista: [['tag', 'Etiqueta', 't'], ['titulo', 'Título', 'ta'], ['itens', 'Itens (um por linha)', 'lines']],
     fonte: [['tag', 'Etiqueta', 't'], ['titulo', 'Título', 'ta'], ['citacao', 'Referência completa', 'ta'], ['limites', 'Limitações (uma por linha)', 'lines'], ['cta', 'Botão final', 't']],
   };
@@ -103,7 +147,7 @@ const Gen = (function () {
         else {
           l.appendChild(document.createTextNode(lab));
           el = document.createElement(kind === 't' ? 'input' : 'textarea'); if (kind === 't') { el.type = 'text'; el.setAttribute('autocomplete', 'off'); } else el.style.minHeight = (kind === 'ta' ? '64px' : '96px');
-          el.value = getV(sl, k, kind); if (kind === 'tab') el.placeholder = 'Só medicação | Com treino\nSupino | −4,1 kg | +4,7 kg';
+          el.value = getV(sl, k, kind); if (kind === 'tab') el.placeholder = 'Só medicação | Com treino\nSupino | −4,1 kg | +4,7 kg'; if (kind === 'bars') el.placeholder = 'Só medicação | 4,67 | −4,67 kg\nCom treino | 3,57 | −3,57 kg | *   (o * destaca a barra)';
           el.addEventListener('input', () => { setV(sl, k, kind, el.value); small.textContent = summary(sl); cur = i + 1; schedule(); });
           l.appendChild(el);
         }
@@ -125,6 +169,7 @@ const Gen = (function () {
       .catch(() => { if (!quiet) toast('não consegui abrir essa foto: baixe e escolha da galeria', 3800, true); return false; });
   }
   const okLic = (l) => !/nc|nd/.test(l || '');
+  let netFail = 0;
   async function openverse(q) {
     const out = [];
     for (const tall of [true, false]) {
@@ -132,7 +177,7 @@ const Gen = (function () {
       try {
         const r = await fetch('https://api.openverse.org/v1/images/?' + new URLSearchParams(p)); if (!r.ok) continue; const j = await r.json();
         (j.results || []).filter((x) => okLic(x.license)).forEach((x) => out.push({ fonte: 'Openverse', thumb: x.thumbnail, url: x.url, w: x.width || 0, h: x.height || 0, titulo: x.title || '', autor: x.creator || '', lic: (['cc0', 'pdm'].indexOf(x.license) >= 0 ? x.license.toUpperCase() : 'CC ' + x.license.toUpperCase() + (x.license_version ? ' ' + x.license_version : '')), need: ['cc0', 'pdm'].indexOf(x.license) < 0 }));
-      } catch (e) {}
+      } catch (e) { netFail++; }
     }
     return out;
   }
@@ -145,21 +190,22 @@ const Gen = (function () {
         const t = document.createElement('div'); t.innerHTML = (m.Artist || {}).value || '';
         return { fonte: 'Wikimedia Commons', thumb: ii.thumburl, url: ii.thumburl || ii.url, w: ii.width, h: ii.height, titulo: pg.title.replace(/^File:|\.\w+$/g, ''), autor: t.textContent.trim().slice(0, 60), lic: ln, need: !/cc0|public domain|pd/i.test(ln) };
       }).filter(Boolean);
-    } catch (e) { return []; }
+    } catch (e) { netFail++; return []; }
   }
   async function buscar() {
-    const q = $('#gQ').value.trim(); if (!q) return; $('#gBuscaSt').textContent = 'Buscando…'; $('#gRes').innerHTML = ''; $('#gBuscar').disabled = true;
+    const q = $('#gQ').value.trim(); if (!q) { toast('digite o que procurar (ex.: woman lifting weights)', 2600, true); $('#gQ').focus(); return; } netFail = 0; $('#gBuscaSt').textContent = 'Buscando…'; $('#gRes').innerHTML = ''; $('#gBuscar').disabled = true;
     const both = await Promise.all([openverse(q), commons(q)]); $('#gBuscar').disabled = false;
     const seen = {}; results = [];
     both[0].concat(both[1]).forEach((r) => { const k = r.titulo.toLowerCase().replace(/\W+/g, '').slice(0, 40) + r.autor; if (seen[k] || !r.thumb) return; seen[k] = 1; results.push(r); });
     const sc = (r) => (r.h > r.w ? 2 : 0) + (Math.max(r.w, r.h) >= 1600 ? 1 : 0); results.sort((a, b) => sc(b) - sc(a)); results = results.slice(0, 24);
-    $('#gBuscaSt').textContent = results.length ? results.length + ' opções, as melhores primeiro. Toque para usar.' : 'Nada encontrado (ou sem rede). Tente outras palavras em inglês ou escolha da galeria.';
+    $('#gBuscaSt').textContent = results.length ? results.length + ' opções, as melhores primeiro. Toque para usar.' : (netFail >= 2 ? 'Não consegui buscar: parece que a internet falhou. Tente de novo ou use “Escolher da galeria”.' : 'Nada encontrado. Tente outras palavras, de preferência em inglês, ou use “Escolher da galeria”.');
+    try { $('#gBuscaSt').scrollIntoView({ block: 'start' }); } catch (e) {}
     results.forEach((r) => {
       const f = document.createElement('figure'); f.innerHTML = '<img loading="lazy" alt=""><figcaption></figcaption>'; f.querySelector('img').src = r.thumb; f.querySelector('figcaption').textContent = r.lic + (r.w && r.w < 1080 ? ' ⚠ baixa' : ''); f.title = r.titulo + ' · ' + r.autor;
       f.querySelector('img').onerror = () => f.remove();
       f.onclick = async () => {
         $$('#gRes figure.on').forEach((x) => x.classList.remove('on')); f.classList.add('on'); $('#gBuscaSt').textContent = 'Carregando a foto…';
-        const ok = await setPhoto(r.url); $('#gBuscaSt').textContent = ok ? 'Foto aplicada.' : 'Não consegui carregar essa. Tente outra.';
+        const ok = await setPhoto(r.url); $('#gBuscaSt').textContent = ok ? 'Foto aplicada. Pode escolher outra ou tocar em “Próximo”.' : 'Não consegui carregar essa. Tente outra.';
         if (ok) { spec.credito = r.need ? 'Foto: ' + (r.autor || 'autor desconhecido') + ' / ' + r.fonte + ', ' + r.lic : ''; $('#gCred').value = spec.credito; saveStore(); schedule(); }
       };
       $('#gRes').appendChild(f);
@@ -175,14 +221,61 @@ const Gen = (function () {
   async function draw() {
     if (!ready) return; const my = ++seq;
     try {
-      const s = exportSpec(), sl = slidesOf(s); if (cur >= sl.length) cur = sl.length - 1; if (cur < 0) cur = 0;
+      const s = exportSpec(), sl = slidesOf(s); let ghost = false;
+      if (!String(sl[0].headline || '').trim()) { sl[0].headline = SAMPLE_H; if (!sl[0].sub) sl[0].sub = SAMPLE_S; ghost = true; }
+      if (cur >= sl.length) cur = sl.length - 1; if (cur < 0) cur = 0;
       await WD.loadFonts(); if (my !== seq) return;
       const o = await WD.renderSlide(s, photo, sl[cur], cur, sl.length); if (my !== seq) return;
       const pv = $('#gcv'); pv.width = o.canvas.width; pv.height = o.canvas.height; pv.getContext('2d').drawImage(o.canvas, 0, 0); fitCanvas();
       $('#gPos').textContent = sl.length > 1 ? (cur + 1) + ' / ' + sl.length + (cur === 0 ? ' · capa' : '') : '1 / 1';
-      $('#gWarn').textContent = (o.info && o.info.aviso) || '';
+      const gw = $('#gWarn'); gw.className = 'gwarn' + (ghost && cur === 0 ? ' info' : ''); gw.textContent = ghost && cur === 0 ? 'Texto de exemplo: escreva a sua manchete na aba Texto.' : ((o.info && o.info.aviso) || '');
       $$('#gSlides .gsl').forEach((c, i) => c.classList.toggle('cur', cur === i + 1));
     } catch (e) { $('#gWarn').textContent = 'Erro ao desenhar: ' + e.message; console.error(e); }
+  }
+
+  // ---- dica de primeiro uso / aviso de link
+  function livePristine() { try { return !photo && JSON.stringify(spec) === JSON.stringify(defaults(type)); } catch (e) { return false; } }
+  function hint() {
+    const el = $('#gHint'); if (!el || !spec) return;
+    if (linkNote) {
+      const n = linkNote, w = n.warnings || [];
+      el.innerHTML = '<b>Aberto de um link.</b> ' + (n.backedUp ? 'Seu projeto anterior ficou guardado. ' : '') + (n.photoFailed ? 'A foto do link não carregou: escolha uma na aba Foto. ' : '') + (w.length ? '<br><small>' + w.length + ' ajuste(s) automático(s): ' + String(w[0]).replace(/</g, '&lt;') + (w.length > 1 ? ' …' : '') + '</small>' : '') + '<div class="hb"></div>';
+      const hb = el.querySelector('.hb');
+      if (n.backedUp && hasBackup(type)) { const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = 'Restaurar o anterior'; b.onclick = () => { if (restore(type)) { linkNote = null; open(type); toast('Versão anterior restaurada', 2200); } }; hb.appendChild(b); }
+      const ok = document.createElement('button'); ok.className = 'btn primary'; ok.type = 'button'; ok.textContent = 'Entendi'; ok.onclick = () => { linkNote = null; hint(); }; hb.appendChild(ok);
+      el.hidden = false; return;
+    }
+    if (!livePristine()) { el.hidden = true; return; }
+    if (type === 'carrossel') {
+      el.innerHTML = '<b>Primeira vez?</b> Veja um carrossel pronto e troque os textos pelos seus. Ou comece pela foto da capa.<div class="hb"><button class="btn primary" type="button" id="gHintEx">Ver exemplo pronto</button></div>';
+      $('#gHintEx').onclick = loadExample;
+    } else el.innerHTML = '<b>3 passos:</b> escolha a foto, escreva o texto e ajuste o estilo. Depois toque em <b>Exportar PNG</b>.';
+    el.hidden = false;
+  }
+  const PLACE = { carrossel: null };
+  function placeholders() { // textos de modelo que ainda não foram trocados
+    const d = defaults('carrossel'), out = [];
+    if (type !== 'carrossel') return out;
+    if (spec.capa && spec.capa.headline === d.capa.headline) out.push('capa');
+    spec.slides.forEach((x, i) => {
+      const t = x.tipo; let bad = false;
+      if (t === 'texto') bad = x.titulo === d.slides[0].titulo || (x.corpo || '').indexOf('Explique o desenho do estudo') === 0;
+      if (t === 'dado') bad = x.numero === '0,0 kg';
+      if (t === 'lista') bad = (x.itens || [])[0] === 'Primeiro ponto prático.';
+      if (t === 'fonte') bad = (x.citacao || '').indexOf('Autores. Título.') === 0;
+      if (bad) out.push('slide ' + (i + 2));
+    });
+    return out;
+  }
+  function preflight() {
+    if (!String((spec.capa || {}).headline || '').trim()) { toast('escreva a manchete primeiro', 2800, true); cur = 0; showTab('texto'); window.scrollTo(0, 0); setTimeout(() => { try { $('#gHead').focus(); } catch (e) {} }, 80); return false; }
+    const ph = placeholders();
+    if (ph.length && !confirm('Ainda há textos de modelo (' + ph.join(', ') + ').\nExportar mesmo assim?')) return false;
+    return true;
+  }
+  function loadExample() {
+    if (!livePristine()) { if (!confirm('Substituir o carrossel atual pelo exemplo?\nO atual fica guardado: dá para restaurar na tela inicial.')) return; saveStore(); stash(type); }
+    spec = Object.assign(defaults('carrossel'), clone(EXAMPLE)); spec.formato = 'post'; syncUI(); buildSlides(); jsonOut(); cur = 0; schedule(); toast('Exemplo carregado. Troque os textos e escolha uma foto na aba Foto.', 3600);
   }
 
   // ---- exportação
@@ -191,6 +284,7 @@ const Gen = (function () {
   function closeSheet() { $('#gsheet').classList.remove('on'); $('#gGal').innerHTML = ''; $('#gDlLinks').innerHTML = ''; urls.forEach((u) => setTimeout(() => URL.revokeObjectURL(u), 60000)); urls = []; }
   let files = [];
   async function exportAll() {
+    if (!preflight()) return;
     const btn = $('#gExport'); btn.disabled = true; const old = btn.textContent; btn.textContent = 'Gerando…';
     try {
       await WD.loadFonts(); outs = await WD.renderAll(exportSpec(), photo); blobs = [];
@@ -225,39 +319,51 @@ const Gen = (function () {
     $$('[data-gadd]').forEach((b) => { b.onclick = () => { spec.slides.push(clone(TPL[b.dataset.gadd])); openIdx = spec.slides.length - 1; cur = spec.slides.length; buildSlides(); jsonOut(); schedule(); const c2 = $$('#gSlides .gsl')[openIdx]; if (c2) c2.scrollIntoView({ block: 'nearest' }); }; });
     $('#gPrev').onclick = () => { cur = Math.max(0, cur - 1); openIdx = cur - 1; if (tab === 'slides') buildSlides(); draw(); };
     $('#gNext').onclick = () => { cur = Math.min(spec.slides.length, cur + 1); openIdx = cur - 1; if (tab === 'slides') buildSlides(); draw(); };
-    $('#gJsonApply').onclick = () => { try { const j = JSON.parse($('#gJson').value); if (!j.capa) throw new Error('falta "capa"'); spec = Object.assign(defaults(type), j); if (type === 'cartao') spec.slides = []; syncUI(); buildSlides(); cur = 0; schedule(); toast('JSON aplicado', 1500); } catch (e) { toast('JSON inválido: ' + e.message, 3500, true); } };
+    $('#gJsonApply').onclick = () => { try { const n = WDSpec.normalizeSpec(type, JSON.parse($('#gJson').value)); if (!n.ok) throw new Error(n.errors.join('; ')); saveStore(); stash(type); spec = Object.assign(defaults(type), n.spec); if (type === 'cartao') spec.slides = []; syncUI(); buildSlides(); cur = 0; schedule(); toast(n.warnings.length ? 'JSON aplicado. ' + n.warnings.length + ' ajuste(s): ' + n.warnings[0] : 'JSON aplicado', n.warnings.length ? 5000 : 1800); } catch (e) { toast('JSON inválido: ' + e.message, 4200, true); } };
     $('#gJsonCopy').onclick = () => { jsonOut(); try { navigator.clipboard.writeText($('#gJson').value); toast('JSON copiado', 1500); } catch (e) { $('#gJson').select(); } };
-    $('#gExample').onclick = () => { if (!confirm('Substituir o carrossel atual pelo exemplo (GLP-1 e massa magra)?')) return; spec = Object.assign(defaults('carrossel'), clone(EXAMPLE)); spec.formato = 'post'; syncUI(); buildSlides(); jsonOut(); cur = 0; schedule(); toast('Exemplo carregado. Escolha uma foto na aba Foto.', 3000); };
-    $('#gNovo').onclick = () => { if (!confirm('Começar um post novo? O texto atual será apagado.')) return; spec = defaults(type); photo = null; photoSrc = ''; savePhoto(); $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1; syncUI(); buildSlides(); saveStore(); showTab('texto'); };
+    $('#gExample').onclick = loadExample;
+    $('#gNovo').onclick = () => { if (!livePristine()) { if (!confirm('Recomeçar do zero?\nA versão atual fica guardada: dá para restaurar na tela inicial.')) return; saveStore(); stash(type); } spec = defaults(type); photo = null; photoSrc = ''; savePhoto(); $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1; syncUI(); buildSlides(); saveStore(); showTab('texto'); };
+    $$('[data-gnext]').forEach((b) => { b.onclick = () => { let n = b.dataset.gnext; if (n === 'NEXT') n = type === 'carrossel' ? 'slides' : 'estilo'; showTab(n); window.scrollTo(0, 0); }; });
     $('#gExport').onclick = exportAll; $('#gShare').onclick = share; $('#gSheetClose').onclick = closeSheet;
     $('#gsheet').addEventListener('click', (e) => { if (e.target.id === 'gsheet') closeSheet(); });
     $('#gp-slides details.jsn').addEventListener('toggle', jsonOut);
     window.addEventListener('resize', fitCanvas); if (window.ResizeObserver) new ResizeObserver(fitCanvas).observe($('#view-gen .stage'));
   }
   function open(t) {
-    if (!ready) { init(); ready = true; } else saveStore();
+    if (!ready) { init(); ready = true; } else if (!skipSave) saveStore();
     type = t; const saved = store[t] && store[t].spec; spec = saved ? Object.assign(defaults(t), clone(saved)) : defaults(t);
     if (t === 'cartao') spec.slides = []; if (!['cartao', 'sobre', 'faixa', 'tipografico'].includes(spec.layout)) spec.layout = defaults(t).layout;
     photo = null; photoSrc = '';
     try { const d = localStorage.getItem(GKEY + '.img.' + t); if (d) setPhoto(d, true); } catch (e) {}
     $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1;
-    syncUI(); showTab(t === 'carrossel' && tab === 'slides' ? 'slides' : (tab === 'slides' ? 'foto' : tab)); schedule();
+    if (spec.capa) { if (spec.capa.headline === SAMPLE_H) spec.capa.headline = ''; if (spec.capa.sub === SAMPLE_S) spec.capa.sub = ''; }
+    skipSave = false; syncUI(); showTab(t === 'carrossel' && tab === 'slides' ? 'slides' : (tab === 'slides' ? 'foto' : tab)); schedule(); hint();
   }
-  function close() { if (ready) saveStore(); }
-  return { open, close, draw, exportAll, setPhoto, state: () => ({ type, spec, hasPhoto: !!photo, cur }), exportSpec: () => exportSpec() };
+  function close() { if (ready && !skipSave) saveStore(); }
+  return { open, close, draw, exportAll, setPhoto, importSpec, restore, hasBackup, placeholders, defaults, state: () => ({ type, spec, hasPhoto: !!photo, cur }), exportSpec: () => exportSpec() };
 })();
 
-// ------------------------------------------------------------ seletor de tipo (primeira tela)
+// ------------------------------------------------------------ seletor de tipo (primeira tela) + links diretos
 const Shell = (function () {
-  let cur = null;
-  const fromLoc = () => { const h = (location.hash || '').replace('#', ''), q = new URLSearchParams(location.search).get('tipo'), t = h || q || ''; return TYPES.indexOf(t) >= 0 ? t : null; };
+  let cur = null, busy = false;
+  const fromLoc = () => WDSpec.parseRoute(location.hash, location.search).type;
   function hasProject(t) {
     try {
       if (t === 'texto') { const s = JSON.parse(localStorage.getItem('tnt.project.v1') || 'null'); return !!(s && ((s.text && s.text.trim()) || (s.strokes && s.strokes.length))); }
-      const st = JSON.parse(localStorage.getItem(GKEY) || '{}'); return !!(st[t] && st[t].spec);
+      const st = JSON.parse(localStorage.getItem(GKEY) || '{}'); const sp = st[t] && st[t].spec; if (!sp) return false;
+      return !(JSON.stringify(Object.assign(Gen.defaults(t), sp)) === JSON.stringify(Gen.defaults(t)) && !localStorage.getItem(GKEY + '.img.' + t));
     } catch (e) { return false; }
   }
-  function markContinue() { $$('.tcard').forEach((c) => { const b = c.querySelector('.cont'); if (b) b.hidden = !hasProject(c.dataset.go); }); }
+  function markContinue() { $$('.tcard').forEach((c) => { const b = c.querySelector('.cont'); if (b) b.hidden = !hasProject(c.dataset.go); }); restoreRow(); }
+  function restoreRow() {
+    const row = $('#restoreRow'); if (!row) return; const items = [];
+    if (Gen.hasBackup('cartao')) items.push(['cartao', 'Post com cartão']); if (Gen.hasBackup('carrossel')) items.push(['carrossel', 'Carrossel']);
+    try { if (localStorage.getItem('tnt.project.v1.bak')) items.push(['texto', 'Texto no Traço']); } catch (e) {}
+    row.hidden = !items.length; row.textContent = '';
+    if (!items.length) return;
+    row.appendChild(document.createTextNode('Versão anterior guardada (de um link ou de “Recomeçar”). Restaurar: '));
+    items.forEach(([t, lab]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = lab; b.onclick = () => { if (t === 'texto') { if (window.TNT.restoreTexto()) { location.hash = '#texto'; location.reload(); } return; } if (Gen.restore(t)) { toast('Versão anterior restaurada', 2200); go(t); markContinue(); } }; row.appendChild(b); });
+  }
   function show(t) {
     if (cur === 'cartao' || cur === 'carrossel') Gen.close();
     cur = t;
@@ -271,14 +377,60 @@ const Shell = (function () {
     setTimeout(() => window.dispatchEvent(new Event('resize')), 30);
   }
   function go(t) { const h = t || ''; if ((location.hash || '').replace('#', '') === h) show(t || null); else location.hash = h; }
+  async function fetchSpec(u) {
+    const bad = WDSpec.checkSpecUrl(u); if (bad) throw new Error('specUrl: ' + bad);
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
+    try {
+      const r = await fetch(u, { signal: ctl.signal, credentials: 'omit', redirect: 'follow' }); if (!r.ok) throw new Error('o servidor respondeu ' + r.status);
+      const txt = await r.text(); if (txt.length > WDSpec.LIM.json) throw new Error('specUrl: arquivo grande demais (máx. ' + Math.round(WDSpec.LIM.json / 1000) + ' KB)');
+      try { return JSON.parse(txt); } catch (e) { throw new Error('specUrl: a resposta não é JSON'); }
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw new Error('specUrl: demorou demais (12 s)');
+      if (e instanceof TypeError || /Failed to fetch|NetworkError|Load failed/i.test(String(e && e.message))) throw new Error('specUrl: não consegui baixar (link fora do ar ou o servidor não libera CORS)');
+      throw e;
+    } finally { clearTimeout(to); }
+  }
+  const cleanUrl = (t) => { try { history.replaceState(null, '', location.pathname + (t ? '#' + t : '')); } catch (e) {} };
+  // abre #tipo?spec=… / ?specUrl=… / (texto) ?text=…; nunca apaga o projeto atual sem guardar uma cópia
+  async function route() {
+    const rt = WDSpec.parseRoute(location.hash, location.search);
+    if (!rt.hasLink) { show(rt.type); return; }
+    if (busy) return; busy = true; show(null);
+    let t = rt.type;
+    try {
+      toast('Abrindo o post do link…', 8000);
+      let obj = null; const p = Object.assign({}, rt.params); delete p.spec; delete p.specUrl;
+      if (rt.params.specUrl) obj = await fetchSpec(rt.params.specUrl); else if (rt.params.spec) obj = WDSpec.decodeSpec(rt.params.spec);
+      if (!t && obj) t = WDSpec.typeOf(obj.tipo);
+      if (!t && rt.params.text) t = 'texto';
+      if (!t) throw new Error('o link não diz o tipo: use #carrossel, #cartao ou #texto');
+      if (obj && typeof obj === 'object' && !Array.isArray(obj) && obj.spec && typeof obj.spec === 'object' && !obj.capa && t !== 'texto') obj = Object.assign({}, obj.spec, { foto: obj.spec.foto || obj.foto });
+      if (t === 'texto') {
+        const n = WDSpec.normalizeTexto(Object.assign(p, obj && typeof obj === 'object' ? (obj.spec && typeof obj.spec === 'object' ? obj.spec : obj) : {}));
+        if (!n.ok) throw new Error(n.errors.join('; '));
+        const r = window.TNT.importTexto(n.opts); show('texto'); cleanUrl('texto');
+        toast('Aberto do link.' + (r.backedUp ? ' Seu projeto anterior ficou guardado na tela inicial.' : '') + (n.warnings.length ? ' ' + n.warnings.length + ' ajuste(s): ' + n.warnings[0] : ''), 6000);
+        r.photo.then((ok) => { if (!ok) toast('A foto do link não carregou. Escolha uma na aba Fundo.', 5000, true); });
+      } else {
+        if (obj && !obj.foto && rt.params.foto) obj.foto = rt.params.foto;
+        if (obj && rt.params.credito && !obj.credito) obj.credito = rt.params.credito;
+        const n = WDSpec.normalizeSpec(t, obj); if (!n.ok) throw new Error(n.errors.join('; '));
+        const r = await Gen.importSpec(t, n); show(t); cleanUrl(t);
+        toast('Aberto do link' + (n.warnings.length ? ' (' + n.warnings.length + ' ajuste' + (n.warnings.length > 1 ? 's' : '') + ')' : '') + '.', 3200);
+      }
+    } catch (e) {
+      toast('O link não abriu: ' + (e && e.message ? e.message : e) + '. Nada foi alterado.', 7000, true);
+      cleanUrl(t); show(t || null);
+    } finally { busy = false; }
+  }
   function init() {
     $$('.tcard').forEach((c) => { c.onclick = () => go(c.dataset.go); });
     $$('#typeBar button').forEach((b) => { b.onclick = () => go(b.dataset.type); });
     $('#homeBtn').onclick = () => go(null);
-    window.addEventListener('hashchange', () => show(fromLoc()));
-    show(fromLoc());
+    window.addEventListener('hashchange', route);
+    route();
   }
-  return { init, go, show, current: () => cur };
+  return { init, go, show, route, current: () => cur };
 })();
 
 window.TNTShell = Shell; window.TNTGen = Gen;

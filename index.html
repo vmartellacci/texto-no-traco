@@ -222,12 +222,26 @@ a.btn{color:var(--ink);text-decoration:none}
 .btn.primary,a.btn.primary{color:var(--lima)}
 .dotc{box-shadow:0 0 0 1px rgba(128,128,128,.5)}
 .gnav .btn{font-size:28px;line-height:1;font-weight:400}
+
+/* ===== v1.5 · jornada: badge do seletor, dica do gerador, teclado, botão Próximo ===== */
+.tcard .cont{top:-10px;right:16px;border:2px solid var(--paper);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.picker .restore{margin-top:10px;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;line-height:1.5}
+.picker .restore button{min-height:40px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--paper);font:600 14px/1 var(--fb,inherit);color:var(--ink);margin:2px 4px 2px 0}
+.ghint{margin:0 0 12px;padding:12px 14px;border-radius:16px;background:#F3F7C9;border:1px solid #DBE826;font-size:14.5px;line-height:1.4;color:var(--ink)}
+.ghint b{font-weight:700}
+.ghint .hb{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.ghint .hb .btn{min-height:44px;font-size:14px;flex:1 1 auto;padding:0 14px}
+.nextbtn{width:100%;min-height:52px;margin:4px 0 8px;font-weight:700}
+.gwarn.info{color:var(--mute)}
+body.kb #view-gen .stage,body.kb #view-texto .stage{height:min(var(--stageH),26svh)}
+body.kb .bar-b{display:none}
+body.kb .gnav{display:none}
 </style>
 </head>
 <body>
 <header class="top">
   <div class="brand" id="brand"><span class="dot" id="logoDot" role="img" aria-label="WebDiet"></span><b>WebDiet<em>posts</em></b></div>
-  <div class="right"><button class="homebtn" id="homeBtn" type="button" hidden aria-label="Voltar à escolha do tipo de post">⌂ Início</button><span class="badge" id="badge">v1.4</span></div>
+  <div class="right"><button class="homebtn" id="homeBtn" type="button" hidden aria-label="Voltar à escolha do tipo de post">⌂ Início</button><span class="badge" id="badge">v1.5</span></div>
 </header>
 <nav class="typebar" id="typeBar" role="tablist" aria-label="Tipo de post" hidden>
   <button role="tab" data-type="texto" aria-selected="false">Texto no traço</button>
@@ -263,6 +277,7 @@ a.btn{color:var(--ink);text-decoration:none}
       <span class="cont" hidden>em andamento</span>
     </button>
   </div>
+  <p class="restore" id="restoreRow" hidden></p>
   <p class="foot">Dá para trocar de tipo a qualquer momento pela barra no topo. O tema <b>Nanquim (Victor)</b> continua em Texto no Traço, na aba Fundo → Tema.</p>
 </section>
 
@@ -293,12 +308,44 @@ a.btn{color:var(--ink);text-decoration:none}
 
     <div id="p-fundo">
       <div class="card">
+        <h3>1 · Foto de fundo</h3>
+        <label class="filebtn">Escolher da galeria<input type="file" id="file" accept="image/*"></label>
+        <button class="btn" id="bNoImg" style="width:100%" hidden>Remover imagem</button>
+        <div class="row"><label for="dim">Escurecer</label><input type="range" id="dim" min="-60" max="60" step="1" value="0"><span class="v" id="dimV">0</span></div>
+        <p class="note">Escurece (+) ou clareia (−) a foto para o texto ficar legível. Sem foto, o fundo é uma cor da marca.</p>
+      </div>
+      <div class="card" id="acCard">
+        <h3>2 · Frase em volta do objeto</h3>
+        <button class="btn primary" id="bAuto" style="width:100%">✦ Contornar o objeto da foto</button>
+        <div class="row"><label for="acMargin">Distância</label><input type="range" id="acMargin" min="0" max="160" step="1"><span class="v" id="acMarginV"></span></div>
+        <div class="seg two" id="acShape" hidden style="margin-top:8px">
+          <button data-s="ellipse">Elipse</button>
+          <button data-s="smooth">Forma suave</button>
+        </div>
+        <div class="acchips" id="acChips"></div>
+        <div id="acAdj" hidden>
+          <div class="row"><label for="acPos">Posição</label><input type="range" id="acPos" min="0" max="100" step="1" value="50"><span class="v" id="acPosV"></span></div>
+          <div class="row"><label for="acSize">Tamanho</label><input type="range" id="acSize" min="40" max="115" step="1" value="100"><span class="v" id="acSizeV"></span></div>
+          <div class="row"><label for="acSp">Espaçamento</label><input type="range" id="acSp" min="0" max="30" step="1" value="2"><span class="v" id="acSpV"></span></div>
+          <div class="adjbtns"><button class="btn" id="bAcHandles" aria-pressed="true">Bolinhas: ligadas</button><button class="btn" id="bAcReset">↻ Reajustar automático</button></div>
+        </div>
+        <p class="note" id="acNote">Escolha uma foto e toque no botão: a frase corre sozinha em volta do objeto principal. Escreva a frase na aba Texto antes (ou depois e toque no contorno de novo).</p>
+      </div>
+      <div class="card">
+        <h3>Formato do post</h3>
+        <div class="seg" id="fmt">
+          <button data-f="story">Reel / Story<small>1080×1920</small></button>
+          <button data-f="post">Post<small>1080×1350</small></button>
+          <button data-f="square">Quadrado<small>1080×1080</small></button>
+        </div>
+      </div>
+      <div class="card">
         <h3>Tema</h3>
         <div class="seg" id="theme">
           <button data-t="webdiet">WebDiet<small>padrão · marca · logo · serifa</small></button>
           <button data-t="nanquim">Nanquim (Victor)<small>secundário · creme · tinta</small></button>
         </div>
-        <p class="note">O tema é a identidade: cores, fonte, logo e o jeito do texto. Projetos novos abrem em WebDiet; o Nanquim (Victor) segue disponível aqui. O fundo é a sua foto (com o tratamento do layout) ou uma cor da marca. Dá para ajustar tudo depois.</p>
+        <p class="note">Tema = cores, fonte e logo. Projetos novos abrem em WebDiet; o Nanquim (Victor) segue aqui.</p>
       </div>
       <div class="card" id="wdCard" hidden>
         <h3>Marca WebDiet</h3>
@@ -328,54 +375,15 @@ a.btn{color:var(--ink);text-decoration:none}
         <label class="toggle" style="margin-top:6px"><span>Negrito com cor de destaque</span><input type="checkbox" id="emAccent"><i class="sl"></i></label>
       </div>
       <div class="card">
-        <h3>Imagem</h3>
-        <label class="filebtn">Escolher da galeria<input type="file" id="file" accept="image/*"></label>
-        <button class="btn" id="bNoImg" style="width:100%" hidden>Remover imagem</button>
-        <div class="row"><label for="dim">Película</label><input type="range" id="dim" min="-60" max="60" step="1" value="0"><span class="v" id="dimV">0</span></div>
-        <p class="note">Película escurece (+) ou clareia (−) a foto para o texto ficar legível.</p>
-      </div>
-      <div class="card" id="acCard">
-        <h3>Auto-contorno</h3>
-        <button class="btn primary" id="bAuto" style="width:100%">✦ Auto-contorno</button>
-        <div class="row"><label for="acMargin">Distância</label><input type="range" id="acMargin" min="0" max="160" step="1"><span class="v" id="acMarginV"></span></div>
-        <div class="seg two" id="acShape" hidden style="margin-top:8px">
-          <button data-s="ellipse">Elipse</button>
-          <button data-s="smooth">Forma suave</button>
-        </div>
-        <div class="acchips" id="acChips"></div>
-        <div id="acAdj" hidden>
-          <div class="row"><label for="acPos">Posição</label><input type="range" id="acPos" min="0" max="100" step="1" value="50"><span class="v" id="acPosV"></span></div>
-          <div class="row"><label for="acSize">Tamanho</label><input type="range" id="acSize" min="40" max="115" step="1" value="100"><span class="v" id="acSizeV"></span></div>
-          <div class="row"><label for="acSp">Espaçamento</label><input type="range" id="acSp" min="0" max="30" step="1" value="2"><span class="v" id="acSpV"></span></div>
-          <div class="adjbtns"><button class="btn" id="bAcHandles" aria-pressed="true">Alças: ligadas</button><button class="btn" id="bAcReset">↻ Reajustar automático</button></div>
-        </div>
-        <p class="note" id="acNote">Escolha uma foto e toque no botão: a frase corre sozinha em volta do objeto principal. Escreva a frase na aba Texto antes (ou depois e toque no contorno de novo).</p>
-      </div>
-      <div class="card">
         <h3>Cor do fundo liso</h3>
         <div class="sw" id="bgSw"></div>
       </div>
-      <div class="card">
-        <h3>Formato</h3>
-        <div class="seg" id="fmt">
-          <button data-f="story">Reel / Story<small>1080×1920</small></button>
-          <button data-f="post">Post<small>1080×1350</small></button>
-          <button data-f="square">Quadrado<small>1080×1080</small></button>
-        </div>
-      </div>
     </div>
+
 
     <div id="p-texto" hidden>
       <div class="card">
-        <h3>Modo do texto</h3>
-        <div class="seg" id="tmode">
-          <button data-m="curve">Curva<small>desenhe o traço</small></button>
-          <button data-m="block">Bloco<small>linhas à esquerda</small></button>
-        </div>
-        <p class="note" id="blockNote">No bloco: *palavra* entre asteriscos fica em negrito e “|” quebra a linha.</p>
-      </div>
-      <div class="card">
-        <h3>Frase</h3>
+        <h3>Sua frase</h3>
         <input type="text" id="text" placeholder="escreva sua frase" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="done">
         <label class="toggle" id="repeatLbl" style="margin-top:8px"><span>Repetir ao longo do traço</span><input type="checkbox" id="repeat"><i class="sl"></i></label>
         <div class="row" id="sepRow"><label for="sep">Separador</label>
@@ -387,6 +395,20 @@ a.btn{color:var(--ink);text-decoration:none}
             <option value="   ">espaço largo</option>
           </select></div>
         <label class="toggle"><span>MAIÚSCULAS</span><input type="checkbox" id="upper"><i class="sl"></i></label>
+      </div>
+      <div class="card" id="quickPhoto">
+        <h3>Foto de fundo <small style="font-weight:400;color:var(--mute)">(opcional)</small></h3>
+        <label class="filebtn">Escolher da galeria<input type="file" id="file2" accept="image/*"></label>
+        <button class="btn" id="bAuto2" style="width:100%;margin-top:8px">✦ Frase em volta do objeto da foto</button>
+        <p class="note">Com foto, a frase pode contornar o objeto principal. Mais opções na aba Fundo.</p>
+      </div>
+      <div class="card">
+        <h3>Como o texto aparece</h3>
+        <div class="seg" id="tmode">
+          <button data-m="curve">Curva<small>você desenha o traço</small></button>
+          <button data-m="block">Bloco<small>linhas à esquerda</small></button>
+        </div>
+        <p class="note" id="blockNote">No bloco: *palavra* entre asteriscos fica em negrito e “|” quebra a linha.</p>
       </div>
       <div class="card"><h3>Fonte</h3><div id="fontBox"></div></div>
     </div>
@@ -457,6 +479,7 @@ a.btn{color:var(--ink);text-decoration:none}
   </section>
 
   <section class="panel">
+    <div class="ghint" id="gHint" hidden></div>
     <nav class="tabs" role="tablist" id="gTabs">
       <button class="tab" role="tab" data-gtab="foto" aria-selected="true">Foto</button>
       <button class="tab" role="tab" data-gtab="texto" aria-selected="false" id="gTabTexto">Texto</button>
@@ -468,7 +491,7 @@ a.btn{color:var(--ink);text-decoration:none}
       <div class="card">
         <h3>Foto</h3>
         <label class="filebtn">Escolher da galeria<input type="file" id="gFile" accept="image/*"></label>
-        <button class="btn" id="gNoImg" style="width:100%" hidden>Remover foto (capa tipográfica)</button>
+        <button class="btn" id="gNoImg" style="width:100%" hidden>Tirar a foto (só texto)</button>
         <p class="note">Sem foto, a capa vira só tipografia. Foto de terceiros (ex.: Instagram) só com autorização de quem fez.</p>
       </div>
       <div class="card">
@@ -484,17 +507,19 @@ a.btn{color:var(--ink);text-decoration:none}
         <label class="toggle" style="margin-top:8px"><span>Escrever o crédito também na capa</span><input type="checkbox" id="gCredArte"><i class="sl"></i></label>
         <p class="note">Licenças BY exigem crédito. Ele entra sozinho ao escolher uma foto da busca e vai na lâmina de fonte do carrossel.</p>
       </div>
+      <button class="btn primary nextbtn" data-gnext="texto" type="button">Próximo: escrever o texto →</button>
     </div>
 
     <div id="gp-texto" hidden>
       <div class="card">
         <h3 id="gTxtTitle">Texto</h3>
-        <div class="row" style="display:block;margin:0 0 8px"><label for="gTag" style="display:block;font-size:13px;color:var(--mute)">Etiqueta (pílula)</label><input type="text" id="gTag" placeholder="Estudo · Nature Medicine 2026" autocomplete="off"></div>
+        <div class="row" style="display:block;margin:0 0 8px"><label for="gTag" style="display:block;font-size:13px;color:var(--mute)">Etiqueta (selo no topo)</label><input type="text" id="gTag" placeholder="Estudo · Nature Medicine 2026" autocomplete="off"></div>
         <div style="margin:0 0 8px"><label for="gHead" style="display:block;font-size:13px;color:var(--mute)">Manchete</label><textarea id="gHead" placeholder="Tirzepatida emagrece. O *treino de força* protege o que fica"></textarea></div>
         <div style="margin:0 0 8px"><label for="gSub" style="display:block;font-size:13px;color:var(--mute)">Subtítulo</label><input type="text" id="gSub" placeholder="Ensaio clínico com 120 adultos, 40 semanas" autocomplete="off"></div>
         <div><label for="gRod" style="display:block;font-size:13px;color:var(--mute)">Rodapé</label><input type="text" id="gRod" placeholder="Arraste para o lado" autocomplete="off"></div>
         <p class="note">*palavra* = destaque na cor da marca. “|” quebra a linha.</p>
       </div>
+      <button class="btn primary nextbtn" data-gnext="NEXT" type="button">Próximo →</button>
     </div>
 
     <div id="gp-slides" hidden>
@@ -506,12 +531,13 @@ a.btn{color:var(--ink);text-decoration:none}
         <button class="btn" data-gadd="fonte">+ Fonte e limites</button>
       </div>
       <div class="card" style="margin-top:12px">
-        <details class="jsn"><summary>Importar / exportar JSON</summary>
+        <details class="jsn"><summary>Avançado: copiar ou colar o post (JSON)</summary>
           <textarea id="gJson" style="min-height:140px;font-family:ui-monospace,monospace;font-size:13px" spellcheck="false"></textarea>
           <div class="adjbtns"><button class="btn" id="gJsonApply">Aplicar</button><button class="btn" id="gJsonCopy">Copiar</button></div>
         </details>
-        <button class="btn" id="gExample" style="width:100%;margin-top:8px">Carregar exemplo (GLP-1 e massa magra)</button>
+        <button class="btn" id="gExample" style="width:100%;margin-top:8px">Ver exemplo pronto (GLP-1 e massa magra)</button>
       </div>
+      <button class="btn primary nextbtn" data-gnext="estilo" type="button">Próximo: cores e layout →</button>
     </div>
 
     <div id="gp-estilo" hidden>
@@ -559,7 +585,7 @@ a.btn{color:var(--ink);text-decoration:none}
   </section>
 </main>
 <div class="bar-b"><div>
-  <button class="btn" id="gNovo">Novo</button>
+  <button class="btn" id="gNovo">Recomeçar</button>
   <button class="btn primary" id="gExport">Exportar PNG</button>
 </div></div>
 </div>
@@ -590,7 +616,7 @@ a.btn{color:var(--ink);text-decoration:none}
 <script>
 (() => {
 'use strict';
-const VERSION = 'v1.4';
+const VERSION = 'v1.5';
 
 /* <geometry> */
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -1627,7 +1653,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (recording) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   e.preventDefault();
-  if (state.mode === 'block') { toast('Você está no modo Bloco. Em Texto → Modo do texto, escolha “Curva” para desenhar.', 3200); return; }
+  if (state.mode === 'block') { toast('Você está no modo Bloco. Em Texto → Como o texto aparece, escolha “Curva” para desenhar.', 3200); return; }
   stopPreview();
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -1787,6 +1813,7 @@ function bindSeg(id, attr, k, after) {
   });
 }
 
+function focusText() { setTimeout(() => { try { const t = document.getElementById('text'); t.focus(); t.select(); } catch (e) {} }, 60); }
 function showTab(name) {
   document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', t.dataset.tab === name));
   for (const n of ['fundo', 'texto', 'estilo', 'animar']) $('#p-' + n).hidden = n !== name;
@@ -1905,7 +1932,7 @@ async function exportPNG() {
   if (recording) return;
   stopPreview();
   if (state.mode !== 'block' && !state.strokes.length) { toast('desenhe uma curva primeiro', 2400, true); return; }
-  if (!normText()) { toast('escreva sua frase na aba Texto', 2400, true); showTab('texto'); return; }
+  if (!normText()) { toast('escreva sua frase primeiro', 2400, true); showTab('texto'); focusText(); return; }
   try { const b = await renderPNG(); openSheet(b, `texto-no-traco-${stamp()}.png`, 'image'); }
   catch (e) { toast('falhou ao gerar o PNG', 3000, true); }
 }
@@ -2267,7 +2294,7 @@ function autoSyncAdj(live, force) {
   const sp = $('#acSp'); sp.disabled = closed;
   const ratio = Math.round(100 * state.spacing / Math.max(1, state.size));
   set('acSp', am.sp == null ? ratio : Math.round(am.sp * 100), closed ? 'fecha' : am.sp == null ? 'auto' : Math.round(am.sp * 100) + '%');
-  const b = $('#bAcHandles'); b.setAttribute('aria-pressed', autoUI.handles); b.textContent = autoUI.handles ? 'Alças: ligadas' : 'Alças: desligadas';
+  const b = $('#bAcHandles'); b.setAttribute('aria-pressed', autoUI.handles); b.textContent = autoUI.handles ? 'Bolinhas: ligadas' : 'Bolinhas: desligadas';
 }
 function autoReadjust() {
   const am = curAm(); if (!am) return;
@@ -2337,7 +2364,7 @@ function autoDragEnd() {
 function autoReset() { auto = null; $('#acChips').innerHTML = ''; $('#acShape').hidden = true; $('#acNote').textContent = 'Escolha uma foto e toque no botão: a frase corre sozinha em volta do objeto principal.'; }
 async function autoRun() {
   if (recording) return;
-  if (!workImg) { toast('escolha uma foto primeiro (Imagem → Escolher da galeria)', 3200, true); return; }
+  if (!workImg) { toast('escolha uma foto primeiro: aba Fundo → Escolher da galeria', 3200, true); showTab('fundo'); return; }
   if (!normText()) toast('dica: escreva sua frase na aba Texto; por enquanto uso um texto de exemplo', 3200);
   await ensureFont();
   $('#bAuto').disabled = true;
@@ -2349,6 +2376,7 @@ async function autoRun() {
   const prev = curAm(); if (prev) { autoPush(prev); m.hist = prev.hist; }
   $('#acNote').textContent = 'Arraste as bolinhas na foto para ajustar a curva (a bolinha vermelha move tudo). “Posição”, “Tamanho” e “Espaçamento” acertam o texto; “Reajustar automático” volta ao início. Dá para desfazer.';
   autoShow(m, { color: true });
+  try { if (!localStorage.getItem('tnt.hint.auto')) { localStorage.setItem('tnt.hint.auto', '1'); toast('Arraste as bolinhas vermelhas para ajustar a curva. A com + move tudo.', 5200); } } catch (e) {}
 }
 
 // ---------- inicialização ----------
@@ -2357,7 +2385,7 @@ function newWebdietProject() { // projetos novos abrem na identidade WebDiet (v1
   const v = WD_VARIANTS.grafite; Object.assign(state, { bgColor: v.bgColor, color: v.color, accent: v.accent, logoMode: v.logoMode, emAccent: v.emAccent, frame: false, bgStyle: 'plain' });
 }
 function init() {
-  if (!loadProject()) newWebdietProject();
+  const hadProject = loadProject(); if (!hadProject) newWebdietProject();
   $('#logoDot').style.backgroundImage = 'url(' + WD_LOGO + ')';
   buildFontUI();
   swatches($('#bgSw'), [CREAM, '#FFFFFF', '#E4D8C3', '#141414', '#343839', '#C8102E'], 'bgColor', () => { rebuildBg(); });
@@ -2373,7 +2401,8 @@ function init() {
   });
   $('#bAcHandles').onclick = () => { autoUI.handles = !autoUI.handles; autoSyncAdj(); requestRender(); };
   $('#bAcReset').onclick = autoReadjust;
-  $('#bAuto').onclick = autoRun;
+  $('#bAuto').onclick = autoRun; $('#bAuto2').onclick = autoRun;
+  $('#file2').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; if (f) loadImageFile(f); e.target.value = ''; });
   document.querySelectorAll('#wdVar button').forEach(b => b.onclick = () => applyVariant(b.dataset.v));
   document.querySelectorAll('#wdLay button').forEach(b => b.onclick = () => applyLayout(b.dataset.y));
   bindSeg('logoMode', 'l', 'logoMode'); bindCheck('logoOn', 'logoOn'); bindCheck('emAccent', 'emAccent');
@@ -2405,6 +2434,8 @@ function init() {
   if (window.ResizeObserver) new ResizeObserver(fit).observe($('#stage'));
   setFormat(state.format);
   syncUI();
+  if (!normText()) showTab('texto'); // primeiro uso: a frase vem antes de tudo
+  $('#stage').addEventListener('pointerup', () => { if (state.mode === 'block' && !normText()) { showTab('texto'); focusText(); } });
   try {
     const d = localStorage.getItem(STORE + '.img');
     if (d) { const im = new Image(); im.onload = () => setWorkImage(im); im.src = d; }
@@ -2415,10 +2446,52 @@ function init() {
 init();
 
 function debugGlyphs() { const glyphs = scaledGlyphs(), out = []; for (const s of state.strokes) { const p = getPath(s); if (p) out.push({ total: p.total, glyphs: layoutGlyphs(p, glyphs, { repeat: state.repeat, spacing: state.spacing, shift: p.userShift || 0 }) }); } return out; }
-window.TNT = { VERSION, toast, WD_LOGO };
+
+// ---------- links diretos (v1.5): #texto?text=...&theme=... → projeto novo; o anterior fica guardado em STORE+'.bak'
+function importTexto(o) {
+  let backedUp = false;
+  try {
+    const cur = localStorage.getItem(STORE), s = cur && JSON.parse(cur);
+    if (s && s.text !== o.text && ((s.text || '').trim() || (s.strokes && s.strokes.length))) {
+      localStorage.setItem(STORE + '.bak', cur); const im = localStorage.getItem(STORE + '.img');
+      if (im) localStorage.setItem(STORE + '.img.bak', im); else localStorage.removeItem(STORE + '.img.bak');
+      backedUp = true;
+    }
+  } catch (e) {}
+  for (const k of Object.keys(DEFAULTS)) if (k !== 'strokes') state[k] = DEFAULTS[k];
+  state.strokes = []; auto = null; if (typeof autoReset === 'function') autoReset();
+  newWebdietProject(); state.tipo = 'texto';
+  if (o.theme === 'nanquim') applyTheme('nanquim'); else { applyTheme('webdiet'); applyVariant(o.variant, true); applyLayout(o.layout, true); }
+  state.text = o.text; state.upper = !!o.upper; state.mode = o.mode; if (o.handle != null) state.handle = o.handle;
+  workImg = null; $('#bNoImg').hidden = true; try { localStorage.removeItem(STORE + '.img'); } catch (e) {}
+  setFormat(o.format); glyphCache.key = ''; rebuildBg(); syncUI(); showTab('texto'); saveProject(); requestRender();
+  ensureFont().then(() => { glyphCache.key = ''; requestRender(); });
+  let photo = Promise.resolve(true);
+  if (o.foto) photo = new Promise((res) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { setWorkImage(im); saveImage(); if (o.auto && o.mode !== 'block') autoRun(); res(true); }; im.onerror = () => res(false); im.src = o.foto; });
+  return { backedUp, photo };
+}
+function restoreTexto() { // troca o projeto atual pelo guardado (e guarda o atual no lugar)
+  try {
+    const bak = localStorage.getItem(STORE + '.bak'); if (!bak) return false;
+    const cur = localStorage.getItem(STORE), im = localStorage.getItem(STORE + '.img'), imb = localStorage.getItem(STORE + '.img.bak');
+    localStorage.setItem(STORE, bak); if (imb) localStorage.setItem(STORE + '.img', imb); else localStorage.removeItem(STORE + '.img');
+    if (cur) localStorage.setItem(STORE + '.bak', cur); else localStorage.removeItem(STORE + '.bak');
+    if (im) localStorage.setItem(STORE + '.img.bak', im); else localStorage.removeItem(STORE + '.img.bak');
+    return true;
+  } catch (e) { return false; }
+}
+window.TNT = { VERSION, toast, WD_LOGO, importTexto, restoreTexto, focusText };
 window.__tnt = { debugGlyphs, state, applyTheme, applyVariant, applyLayout, autoRun, autoShow, autoBuild, autoCurve, autoHandleList, autoHit, autoDragStart, autoDragMove, autoDragEnd, autoAdj, autoReadjust, autoSetShape, curAm, autoUI, undo, getAuto: () => auto, layoutBlock, geometry: { filterPoints, chaikin, resample, buildPath, pointAt, layoutGlyphs, textPeriod, validateTrace }, renderPNG, drawScene, setFormat, ensureFont, syncUI, rebuildBg, requestRender, setWorkImage, pickMime, VERSION };
 })();
 </script>
+<script>
+(function(){ var vv=window.visualViewport; if(!vv) return; var base=0;
+  function upd(){ var f=document.activeElement, ed=f&&/^(INPUT|TEXTAREA|SELECT)$/.test(f.tagName)&&!/checkbox|range|file|button/.test(f.type||''); base=Math.max(base,vv.height);
+    var on=ed&&vv.height<Math.min(window.innerHeight,base)-140; document.body.classList.toggle('kb',!!on); if(window.dispatchEvent) setTimeout(function(){window.dispatchEvent(new Event('resize'));},30); }
+  vv.addEventListener('resize',upd); document.addEventListener('focusin',function(){setTimeout(upd,350)}); document.addEventListener('focusout',function(){setTimeout(upd,200)});
+})();
+</script>
+<script src="spec.js"></script>
 <script src="gerador.js"></script>
 <script src="gerador-ui.js"></script>
 </body>
