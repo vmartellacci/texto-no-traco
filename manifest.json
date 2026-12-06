@@ -1,14 +1,14 @@
 {
-  "name": "texto no traço",
-  "short_name": "texto no traço",
-  "description": "Poesia visual: escreva sua frase e desenhe a curva.",
+  "name": "WebDiet posts",
+  "short_name": "WebDiet posts",
+  "description": "Posts WebDiet: texto no traço, post com cartão e carrossel científico.",
   "id": "/texto-no-traco/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#F4EFE6",
-  "theme_color": "#F4EFE6",
+  "background_color": "#FFF7F0",
+  "theme_color": "#FFF7F0",
   "lang": "pt-BR",
   "icons": [
     {
