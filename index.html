@@ -2,12 +2,12 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>texto no traço · @vicmartellacci</title>
+<title>WebDiet posts · texto no traço</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="texto no traço">
-<meta name="theme-color" content="#F4EFE6">
+<meta name="apple-mobile-web-app-title" content="WebDiet posts">
+<meta name="theme-color" content="#FFF7F0">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
@@ -16,7 +16,7 @@
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Playfair+Display:ital,wght@0,400;1,400&family=Caveat:wght@500&family=La+Belle+Aurore&family=Homemade+Apple&family=Dancing+Script:wght@500&family=Pinyon+Script&family=Bebas+Neue&family=Special+Elite&family=Fraunces:opsz,wght@9..144,400;9..144,700&family=Newsreader:opsz,wght@6..72,400;6..72,700&family=DM+Sans:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Playfair+Display:ital,wght@0,400;1,400&family=Caveat:wght@500&family=La+Belle+Aurore&family=Homemade+Apple&family=Dancing+Script:wght@500&family=Pinyon+Script&family=Bebas+Neue&family=Special+Elite&family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Newsreader:opsz,wght@6..72,400;6..72,700&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --paper:#F4EFE6; --card:#FBF8F2; --ink:#141414; --mute:#6f6a60; --line:rgba(20,20,20,.13);
@@ -124,13 +124,149 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
 .adjbtns{display:flex;gap:8px;margin-top:6px}.adjbtns .btn{flex:1;min-height:48px;padding:0 8px;font-size:14px}.adjbtns .btn[aria-pressed=false]{color:var(--mute)}
 .dotc{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 [hidden]{display:none!important}
+/* ===== v1.4 · identidade WebDiet no app inteiro (override do chrome) ===== */
+:root{
+  --paper:#FFF7F0; --card:#FFFFFF; --ink:#343839; --mute:#6A7071; --line:rgba(52,56,57,.15);
+  --lima:#DBE826; --limaD:#C7D41A; --teal:#126064; --coral:#E4482B; --red:#E4482B; --r:18px;
+  --fh:"Fraunces",Georgia,serif; --fb:"DM Sans",Inter,system-ui,-apple-system,sans-serif;
+  --sl:env(safe-area-inset-left,0px); --sr:env(safe-area-inset-right,0px);
+}
+html,body{font-family:var(--fb);background:var(--paper);color:var(--ink);max-width:100%}
+html{overflow-x:hidden} /* só no html: no body quebraria o position:sticky da prévia */
+button,input,select,textarea{font-family:var(--fb);touch-action:manipulation}
+.top{padding-left:max(16px,var(--sl));padding-right:max(16px,var(--sr));gap:8px}
+.brand{gap:9px;min-width:0}
+.brand .dot{width:30px;height:30px;border-radius:50%;background:center/contain no-repeat;flex:none}
+.brand b{font-family:var(--fh);font-style:normal;font-weight:600;font-size:21px;letter-spacing:-.01em;white-space:nowrap}
+.brand b em{font-style:normal;font-weight:400;color:var(--mute);margin-left:4px;font-size:17px}
+.top .right{display:flex;align-items:center;gap:8px}
+.badge{background:var(--lima);color:var(--ink);border:0;font-weight:700;padding:4px 10px}
+.homebtn{min-height:44px;min-width:44px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:14px;display:inline-flex;align-items:center;gap:6px}
+.homebtn:active{transform:scale(.97)}
+.typebar{display:flex;gap:6px;max-width:1100px;margin:0 auto;padding:2px max(12px,var(--sr)) 6px max(12px,var(--sl))}
+.typebar[hidden]{display:none}
+.typebar button{flex:1 1 0;min-width:0;min-height:46px;border-radius:14px;border:1px solid var(--line);background:var(--card);font-weight:700;font-size:14px;line-height:1.1;padding:4px 6px;color:var(--ink)}
+.typebar button[aria-selected=true]{background:var(--ink);color:var(--lima);border-color:var(--ink)}
+.stagewrap{padding-left:max(12px,var(--sl));padding-right:max(12px,var(--sr))}
+.panel{padding-left:max(12px,var(--sl));padding-right:max(12px,var(--sr))}
+#cv{background:#fff}
+.hint{font-family:var(--fh);font-style:normal;font-size:20px;color:rgba(52,56,57,.6)}
+.btn{border-radius:14px;font-weight:700;background:var(--card)}
+.btn.primary,.filebtn{background:var(--ink);color:var(--lima);border-color:var(--ink)}
+.btn.red{background:var(--coral);border-color:var(--coral);color:#fff}
+.btn.warn{border-color:var(--coral);color:var(--coral)}
+.tab{font-weight:700}
+.tab[aria-selected=true],.seg button[aria-pressed=true],.chip[aria-pressed=true],.acchip[aria-pressed=true]{background:var(--ink);color:var(--lima);border-color:var(--ink)}
+.seg button[aria-pressed=true] small{color:rgba(219,232,38,.75)}
+.card h3{color:var(--teal);font-family:var(--fb)}
+.sw button[aria-pressed=true],.sw label.c.on{outline-color:var(--ink)}
+input[type=range]{accent-color:var(--ink)}
+.toggle input:checked+.sl{background:var(--ink)}
+.toggle input:checked+.sl::after{background:var(--lima)}
+input[type=text],select,textarea{font-size:16px}
+textarea{width:100%;min-height:84px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:12px 14px;line-height:1.35;resize:vertical;-webkit-appearance:none;appearance:none}
+textarea:focus{outline:2px solid var(--ink)}
+.bar-b{background:linear-gradient(to top,var(--paper) 70%,rgba(255,247,240,0));padding-left:max(12px,var(--sl));padding-right:max(12px,var(--sr))}
+.sheet .in{background:var(--paper);max-height:94vh;padding-left:max(16px,var(--sl));padding-right:max(16px,var(--sr))}
+@supports (height:1svh){.sheet .in{max-height:94svh}}
+.toast{background:rgba(52,56,57,.95)}
+.toast.err{background:var(--coral)}
+.note{color:var(--mute)}
+/* tela de escolha */
+.picker{max-width:960px;margin:0 auto;padding:6px max(16px,var(--sr)) calc(28px + env(safe-area-inset-bottom)) max(16px,var(--sl))}
+.picker h1{font:600 30px/1.08 var(--fh);letter-spacing:-.02em;margin:10px 0 6px}
+.picker h1 em{font-style:normal;background:var(--lima);padding:0 .15em;border-radius:6px}
+.picker .lead{color:var(--mute);margin:0 0 18px;font-size:16px;line-height:1.4}
+.tgrid{display:grid;gap:12px;grid-template-columns:1fr}
+.tcard{display:flex;gap:14px;align-items:center;text-align:left;width:100%;min-height:128px;padding:14px;border-radius:22px;border:1px solid var(--line);background:var(--card);box-shadow:0 1px 0 var(--line);position:relative;color:var(--ink)}
+.tcard:active{transform:scale(.99)}
+.tcard svg{flex:0 0 92px;width:92px;height:auto;border-radius:12px;display:block}
+.tcard h2{font:600 21px/1.1 var(--fh);margin:0 0 5px;letter-spacing:-.01em}
+.tcard p{margin:0;font-size:14px;line-height:1.35;color:var(--mute)}
+.tcard .go{display:inline-flex;margin-top:8px;font-weight:700;font-size:13px;background:var(--ink);color:var(--lima);border-radius:999px;padding:5px 12px}
+.tcard .cont{position:absolute;top:10px;right:12px;font-size:11px;font-weight:700;background:var(--lima);color:var(--ink);border-radius:999px;padding:2px 9px}
+.picker .foot{margin-top:16px;font-size:13px;color:var(--mute);line-height:1.4}
+@media(min-width:760px){.tgrid{grid-template-columns:repeat(3,1fr)}.tcard{flex-direction:column;align-items:flex-start;padding:18px}.tcard svg{width:100%;flex:none}.picker h1{font-size:40px}}
+/* gerador (cartão / carrossel) */
+#view-gen .stage{height:var(--stageH)}
+#gcv{display:block;max-width:100%;border-radius:6px;box-shadow:0 1px 0 var(--line),0 10px 30px rgba(52,56,57,.16);background:#fff}
+.gnav{display:flex;gap:8px;margin-top:8px;align-items:center;justify-content:center}
+.gnav .btn{flex:0 0 52px;min-height:48px;padding:0}
+.gnav .pos{flex:1;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;font-size:14px;color:var(--mute)}
+.gwarn{font-size:12.5px;color:var(--coral);text-align:center;min-height:0}
+.gres{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.gres figure{margin:0;position:relative;border:2px solid transparent;border-radius:12px;overflow:hidden;background:#222;min-height:44px;cursor:pointer}
+.gres figure.on{border-color:var(--lima);outline:2px solid var(--ink)}
+.gres img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block}
+.gres figcaption{position:absolute;left:0;right:0;bottom:0;font-size:10.5px;padding:12px 5px 3px;background:linear-gradient(transparent,rgba(0,0,0,.85));color:#fff}
+.gsl{border:1px solid var(--line);border-radius:16px;background:var(--card);margin-bottom:10px;overflow:hidden}
+.gsl.cur{border-color:var(--ink);box-shadow:0 0 0 2px var(--lima)}
+.gsl>.hd{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 6px}
+.gsl>.hd .t{flex:1;min-width:0;overflow:hidden;min-height:48px;display:flex;flex-direction:column;justify-content:center;text-align:left;background:none;border:0;padding:0 8px;font-weight:700;font-size:15px}
+.gsl>.hd .t small{font-weight:400;color:var(--mute);font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.gsl .ib{min-width:44px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#fff;font-weight:700;font-size:16px}
+.gsl .bd{padding:2px 12px 14px;display:none;flex-direction:column;gap:10px}
+.gsl.open .bd{display:flex}
+.gsl label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--mute);font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.gsl label.f input,.gsl label.f textarea{text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink)}
+.gsl label.f.cb{flex-direction:row;align-items:center;gap:10px;text-transform:none;letter-spacing:0;font-size:15px;min-height:44px;color:var(--ink)}
+.gsl label.f.cb input{width:22px;height:22px;accent-color:var(--ink)}
+.gadd{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gadd .btn{min-height:48px;font-size:14px}
+.gal{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.gal figure{margin:0}.gal img{width:100%;border-radius:8px;display:block;border:1px solid var(--line)}
+.gal figcaption{font-size:11px;text-align:center;color:var(--mute);margin-top:2px}
+details.jsn summary{min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+@media(max-width:420px){.picker h1{font-size:27px}.brand b{font-size:19px}}
+a.btn{color:var(--ink);text-decoration:none}
+.btn.primary,a.btn.primary{color:var(--lima)}
+.dotc{box-shadow:0 0 0 1px rgba(128,128,128,.5)}
+.gnav .btn{font-size:28px;line-height:1;font-weight:400}
 </style>
 </head>
 <body>
 <header class="top">
-  <div class="brand" id="brand"><span class="dot" id="logoDot"></span><b>texto no traço</b></div>
-  <span class="badge" id="badge">v1.3</span>
+  <div class="brand" id="brand"><span class="dot" id="logoDot" role="img" aria-label="WebDiet"></span><b>WebDiet<em>posts</em></b></div>
+  <div class="right"><button class="homebtn" id="homeBtn" type="button" hidden aria-label="Voltar à escolha do tipo de post">⌂ Início</button><span class="badge" id="badge">v1.4</span></div>
 </header>
+<nav class="typebar" id="typeBar" role="tablist" aria-label="Tipo de post" hidden>
+  <button role="tab" data-type="texto" aria-selected="false">Texto no traço</button>
+  <button role="tab" data-type="cartao" aria-selected="false" title="Post com cartão">Cartão</button>
+  <button role="tab" data-type="carrossel" aria-selected="false">Carrossel</button>
+</nav>
+<section id="picker" class="picker" hidden aria-label="Escolha o tipo de post">
+  <h1>O que vamos <em>criar</em> hoje?</h1>
+  <p class="lead">Escolha o tipo de post. Tudo sai no tema WebDiet: Fraunces, grafite, lima e o símbolo da marca.</p>
+  <div class="tgrid">
+    <button class="tcard" data-go="texto" type="button">
+      <svg viewBox="0 0 120 150" aria-hidden="true"><rect width="120" height="150" fill="#343839"/>
+        <path id="pk1" d="M10 96 C 40 40, 70 150, 110 60" fill="none" stroke="none"/>
+        <text font-family="Fraunces,Georgia,serif" font-size="13" font-weight="600" fill="#DBE826"><textPath href="#pk1" startOffset="2%">o tempo é o desenho · o tempo é o desenho ·</textPath></text>
+        <circle cx="106" cy="16" r="6" fill="#F2EFEF" opacity=".9"/></svg>
+      <div><h2>Texto no Traço</h2><p>A frase corre pelo traço: desenhe a curva, use o auto-contorno da foto ou escreva em bloco. Exporta PNG e vídeo.</p><span class="go">Abrir →</span></div>
+      <span class="cont" hidden>em andamento</span>
+    </button>
+    <button class="tcard" data-go="cartao" type="button">
+      <svg viewBox="0 0 120 150" aria-hidden="true"><defs><linearGradient id="pk2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b4a4d"/><stop offset=".5" stop-color="#4d7f6f"/><stop offset="1" stop-color="#15201f"/></linearGradient></defs>
+        <rect width="120" height="150" fill="url(#pk2)"/><circle cx="64" cy="48" r="20" fill="#e8b49a" opacity=".85"/><rect x="38" y="70" width="52" height="30" rx="14" fill="#c1553d" opacity=".8"/>
+        <rect x="14" y="88" width="94" height="52" rx="10" fill="#343839"/><rect x="22" y="97" width="38" height="9" rx="4.5" fill="#DBE826"/>
+        <rect x="22" y="112" width="74" height="6" rx="3" fill="#F2EFEF"/><rect x="22" y="123" width="52" height="6" rx="3" fill="#F2EFEF"/></svg>
+      <div><h2>Post com cartão</h2><p>Um post de foto com a marca: cartão, texto sobre a foto, faixa ou tipográfico. Você busca a foto e escreve a manchete.</p><span class="go">Abrir →</span></div>
+      <span class="cont" hidden>em andamento</span>
+    </button>
+    <button class="tcard" data-go="carrossel" type="button">
+      <svg viewBox="0 0 120 150" aria-hidden="true"><rect x="30" y="14" width="80" height="108" rx="8" fill="#FFEFE5" stroke="#d9cbbd"/><rect x="20" y="22" width="80" height="108" rx="8" fill="#FFEFE5" stroke="#d9cbbd"/>
+        <rect x="8" y="30" width="80" height="108" rx="8" fill="#343839"/><rect x="16" y="40" width="34" height="8" rx="4" fill="#DBE826"/>
+        <text x="16" y="82" font-family="Fraunces,Georgia,serif" font-weight="700" font-size="22" fill="#DBE826">1,09 kg</text>
+        <rect x="16" y="94" width="64" height="6" rx="3" fill="#F2EFEF"/><rect x="16" y="106" width="46" height="6" rx="3" fill="#F2EFEF" opacity=".7"/></svg>
+      <div><h2>Carrossel científico</h2><p>Capa editorial e slides de achado, números, prática e fonte. Do estudo ao carrossel pronto para postar.</p><span class="go">Abrir →</span></div>
+      <span class="cont" hidden>em andamento</span>
+    </button>
+  </div>
+  <p class="foot">Dá para trocar de tipo a qualquer momento pela barra no topo. O tema <b>Nanquim (Victor)</b> continua em Texto no Traço, na aba Fundo → Tema.</p>
+</section>
+
+<div id="view-texto" hidden>
 
 <main class="app">
   <section class="stagewrap">
@@ -159,10 +295,10 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
       <div class="card">
         <h3>Tema</h3>
         <div class="seg" id="theme">
-          <button data-t="nanquim">Nanquim (Victor)<small>creme · tinta · assinatura</small></button>
-          <button data-t="webdiet">WebDiet<small>marca · cores · logo · serifa</small></button>
+          <button data-t="webdiet">WebDiet<small>padrão · marca · logo · serifa</small></button>
+          <button data-t="nanquim">Nanquim (Victor)<small>secundário · creme · tinta</small></button>
         </div>
-        <p class="note">O tema é a identidade: cores, fonte, logo e o jeito do texto. O fundo é a sua foto (com o tratamento do layout) ou uma cor da marca. Dá para ajustar tudo depois.</p>
+        <p class="note">O tema é a identidade: cores, fonte, logo e o jeito do texto. Projetos novos abrem em WebDiet; o Nanquim (Victor) segue disponível aqui. O fundo é a sua foto (com o tratamento do layout) ou uma cor da marca. Dá para ajustar tudo depois.</p>
       </div>
       <div class="card" id="wdCard" hidden>
         <h3>Marca WebDiet</h3>
@@ -307,6 +443,137 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
   <button class="btn" id="bAnim">Animar</button>
   <button class="btn primary" id="bPng">Exportar PNG</button>
 </div></div>
+</div>
+<div id="view-gen" hidden>
+<main class="app">
+  <section class="stagewrap">
+    <div class="stage"><canvas id="gcv" width="1080" height="1350" aria-label="Prévia do post"></canvas></div>
+    <div class="gnav" id="gnav">
+      <button class="btn" id="gPrev" aria-label="Slide anterior">‹</button>
+      <span class="pos" id="gPos">1 / 1</span>
+      <button class="btn" id="gNext" aria-label="Próximo slide">›</button>
+    </div>
+    <div class="gwarn" id="gWarn" role="status"></div>
+  </section>
+
+  <section class="panel">
+    <nav class="tabs" role="tablist" id="gTabs">
+      <button class="tab" role="tab" data-gtab="foto" aria-selected="true">Foto</button>
+      <button class="tab" role="tab" data-gtab="texto" aria-selected="false" id="gTabTexto">Texto</button>
+      <button class="tab" role="tab" data-gtab="slides" aria-selected="false" id="gTabSlides">Slides</button>
+      <button class="tab" role="tab" data-gtab="estilo" aria-selected="false">Estilo</button>
+    </nav>
+
+    <div id="gp-foto">
+      <div class="card">
+        <h3>Foto</h3>
+        <label class="filebtn">Escolher da galeria<input type="file" id="gFile" accept="image/*"></label>
+        <button class="btn" id="gNoImg" style="width:100%" hidden>Remover foto (capa tipográfica)</button>
+        <p class="note">Sem foto, a capa vira só tipografia. Foto de terceiros (ex.: Instagram) só com autorização de quem fez.</p>
+      </div>
+      <div class="card">
+        <h3>Buscar foto livre</h3>
+        <div class="row" style="margin:0"><input type="text" id="gQ" placeholder="ex.: woman lifting weights gym" autocomplete="off" autocapitalize="off" enterkeyhint="search"><button class="btn primary" id="gBuscar" style="flex:0 0 96px">Buscar</button></div>
+        <p class="note">Openverse e Wikimedia Commons, só licenças que permitem uso comercial. Em inglês rende mais. Toque na foto para usar.</p>
+        <div class="note" id="gBuscaSt" role="status"></div>
+        <div class="gres" id="gRes"></div>
+      </div>
+      <div class="card">
+        <h3>Crédito</h3>
+        <input type="text" id="gCred" placeholder="Foto: Nome / Fonte, CC BY 2.0" autocomplete="off">
+        <label class="toggle" style="margin-top:8px"><span>Escrever o crédito também na capa</span><input type="checkbox" id="gCredArte"><i class="sl"></i></label>
+        <p class="note">Licenças BY exigem crédito. Ele entra sozinho ao escolher uma foto da busca e vai na lâmina de fonte do carrossel.</p>
+      </div>
+    </div>
+
+    <div id="gp-texto" hidden>
+      <div class="card">
+        <h3 id="gTxtTitle">Texto</h3>
+        <div class="row" style="display:block;margin:0 0 8px"><label for="gTag" style="display:block;font-size:13px;color:var(--mute)">Etiqueta (pílula)</label><input type="text" id="gTag" placeholder="Estudo · Nature Medicine 2026" autocomplete="off"></div>
+        <div style="margin:0 0 8px"><label for="gHead" style="display:block;font-size:13px;color:var(--mute)">Manchete</label><textarea id="gHead" placeholder="Tirzepatida emagrece. O *treino de força* protege o que fica"></textarea></div>
+        <div style="margin:0 0 8px"><label for="gSub" style="display:block;font-size:13px;color:var(--mute)">Subtítulo</label><input type="text" id="gSub" placeholder="Ensaio clínico com 120 adultos, 40 semanas" autocomplete="off"></div>
+        <div><label for="gRod" style="display:block;font-size:13px;color:var(--mute)">Rodapé</label><input type="text" id="gRod" placeholder="Arraste para o lado" autocomplete="off"></div>
+        <p class="note">*palavra* = destaque na cor da marca. “|” quebra a linha.</p>
+      </div>
+    </div>
+
+    <div id="gp-slides" hidden>
+      <div id="gSlides"></div>
+      <div class="gadd">
+        <button class="btn" data-gadd="texto">+ Achado (texto + foto)</button>
+        <button class="btn" data-gadd="dado">+ Números</button>
+        <button class="btn" data-gadd="lista">+ Na prática (lista)</button>
+        <button class="btn" data-gadd="fonte">+ Fonte e limites</button>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <details class="jsn"><summary>Importar / exportar JSON</summary>
+          <textarea id="gJson" style="min-height:140px;font-family:ui-monospace,monospace;font-size:13px" spellcheck="false"></textarea>
+          <div class="adjbtns"><button class="btn" id="gJsonApply">Aplicar</button><button class="btn" id="gJsonCopy">Copiar</button></div>
+        </details>
+        <button class="btn" id="gExample" style="width:100%;margin-top:8px">Carregar exemplo (GLP-1 e massa magra)</button>
+      </div>
+    </div>
+
+    <div id="gp-estilo" hidden>
+      <div class="card">
+        <h3>Layout da capa</h3>
+        <div class="seg" id="gLay">
+          <button data-v="cartao">Cartão<small>caixa na foto</small></button>
+          <button data-v="sobre">Sobre a foto<small>degradê</small></button>
+          <button data-v="faixa">Faixa<small>papel + foto</small></button>
+          <button data-v="tipografico">Tipográfico<small>só texto</small></button>
+        </div>
+        <h3 style="margin-top:16px">Cor da marca</h3>
+        <div class="seg" id="gSwatch">
+          <button data-v="grafite"><i class="dotc" style="background:#343839"></i>Grafite<small>+ lima</small></button>
+          <button data-v="lima"><i class="dotc" style="background:#DBE826"></i>Lima<small>tinta escura</small></button>
+          <button data-v="verde"><i class="dotc" style="background:#0F6C53"></i>Verde<small>institucional</small></button>
+          <button data-v="claro"><i class="dotc" style="background:#FFEFE5;border:1px solid #bbb"></i>Claro<small>pêssego</small></button>
+        </div>
+      </div>
+      <div class="card" id="gMioloCard">
+        <h3>Miolo dos slides</h3>
+        <div class="seg" id="gMiolo">
+          <button data-v="claro">Papel claro<small>padrão</small></button>
+          <button data-v="igual">Igual à capa<small>cor da capa</small></button>
+          <button data-v="grafite">Grafite</button>
+          <button data-v="verde">Verde</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Formato</h3>
+        <div class="seg" id="gFmt"><button data-v="post">Post<small>1080×1350</small></button><button data-v="story">Story<small>1080×1920</small></button></div>
+        <h3 style="margin-top:16px">Texto na capa</h3>
+        <div class="seg" id="gTxm"><button data-v="auto">Automático</button><button data-v="claro">Claro</button><button data-v="escuro">Escuro</button></div>
+        <h3 style="margin-top:16px">Posição do texto</h3>
+        <div class="seg" id="gPos2"><button data-v="">Automática</button><button data-v="base">Embaixo</button><button data-v="topo">Em cima</button></div>
+        <div class="row"><label for="gAj">Ajuste vertical</label><input type="range" id="gAj" min="-15" max="15" step="1" value="0"><span class="v" id="gAjV">0%</span></div>
+        <p class="note">O texto vai sozinho para a zona mais calma da foto e o contraste se ajusta. Use as opções acima só se quiser forçar.</p>
+      </div>
+      <div class="card">
+        <h3>Marca</h3>
+        <label for="gHandle" style="font-size:14px;color:var(--mute)">Arroba no topo</label>
+        <input type="text" id="gHandle" value="@webdiet.com.br" autocomplete="off" autocapitalize="off" spellcheck="false" style="margin-top:4px">
+      </div>
+    </div>
+  </section>
+</main>
+<div class="bar-b"><div>
+  <button class="btn" id="gNovo">Novo</button>
+  <button class="btn primary" id="gExport">Exportar PNG</button>
+</div></div>
+</div>
+
+<div class="sheet" id="gsheet"><div class="in">
+  <div class="gal" id="gGal"></div>
+  <p class="note" id="gSheetNote" style="margin:0 0 12px"></p>
+  <div class="btns">
+    <button class="btn primary" id="gShare">Compartilhar / salvar</button>
+    <button class="btn" id="gSheetClose">Fechar</button>
+  </div>
+  <div class="btns" id="gDlLinks" style="margin-top:8px"></div>
+</div></div>
+
 
 <div class="sheet" id="sheet"><div class="in">
   <div class="pv" id="pv"></div>
@@ -323,7 +590,7 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
 <script>
 (() => {
 'use strict';
-const VERSION = 'v1.3';
+const VERSION = 'v1.4';
 
 /* <geometry> */
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -950,7 +1217,7 @@ const DEFAULTS = {
   size: 96, spacing: 2, offset: 0, color: INK, showGuide: false, shadow: false,
   signature: false, sigCorner: 'br', bgColor: CREAM, dim: 0,
   amode: 'write', dur: 7, speed: 160, quality: '1080', strokes: [],
-  theme: 'nanquim', wdVariant: 'grafite', layout: 'sobre', accent: '#DBE826', emAccent: true, logoOn: false, logoMode: 'white', handle: '', mode: 'curve', frame: false, bgStyle: 'plain', lh: 0.96, blockW: 78, acMargin: 30,
+  theme: 'nanquim', wdVariant: 'grafite', layout: 'sobre', accent: '#DBE826', emAccent: true, logoOn: false, logoMode: 'white', handle: '', mode: 'curve', frame: false, bgStyle: 'plain', lh: 0.96, blockW: 78, acMargin: 30, tipo: 'texto',
 };
 const state = Object.assign({}, DEFAULTS, { strokes: [] }); // strokes: {raw, path}
 let W = 1080, H = 1920;
@@ -1348,7 +1615,7 @@ function requestRender() {
 function renderMain() {
   drawScene(ctx, { guide: state.showGuide, overlay: true, live: drawing ? drawing.raw : null });
   drawAutoHandles(ctx);
-  $('#hint').hidden = state.mode === 'block' || state.strokes.length > 0 || !!drawing;
+  { const blk = state.mode === 'block', hh = $('#hint'); hh.hidden = blk ? !!normText() : (state.strokes.length > 0 || !!drawing); hh.innerHTML = blk ? 'escreva a frase<br>na aba Texto' : 'arraste o dedo aqui<br>para traçar a curva'; hh.style.color = hexLum(state.bgColor) < 0.5 ? 'rgba(255,255,255,.72)' : 'rgba(52,56,57,.62)'; hh.style.textShadow = 'none'; }
 }
 
 // ---------- entrada por toque / mouse ----------
@@ -1572,18 +1839,22 @@ function autoModelFromSaved(m) {
   return { k: m.k.map(p => ({ x: +p[0], y: +p[1] })), shape: m.sh === 'smooth' ? 'smooth' : 'ellipse', gap: isFinite(m.g) ? +m.g : state.acMargin, id: ['loop', 'top', 'bottom'].includes(m.id) ? m.id : 'loop', pos: m.pos == null ? null : +m.pos, sz: +m.sz || 1, sp: m.sp == null ? null : +m.sp, rev: !!m.rev, edited: !!m.ed, hist: [] };
 }
 function loadProject() {
+  let loaded = false;
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || 'null');
-    if (!s) return;
+    if (!s) return false;
+    loaded = true;
     for (const k of Object.keys(DEFAULTS)) if (k !== 'strokes' && s[k] !== undefined && typeof s[k] === typeof DEFAULTS[k]) state[k] = s[k];
     if (!FORMATS[state.format]) state.format = 'story';
     if (!FONTS.find(f => f.id === state.font)) state.font = DEFAULTS.font;
     if (!['curve', 'block'].includes(state.mode)) state.mode = 'curve';
-    if (!['nanquim', 'webdiet'].includes(state.theme)) state.theme = 'nanquim';
+    if (!['nanquim', 'webdiet'].includes(state.theme)) state.theme = 'webdiet';
+    state.tipo = 'texto';
     if (!['sobre', 'cartao', 'faixa', 'limpo'].includes(state.layout)) state.layout = 'sobre';
     if (state.theme === 'webdiet') { state.frame = false; if (state.bgStyle === 'grain') state.bgStyle = 'plain'; }
     if (Array.isArray(s.strokes)) state.strokes = s.strokes.map(a => Array.isArray(a) ? { p: a, s: 0 } : a).filter(a => a && Array.isArray(a.p) && a.p.length > 1).map(a => ({ raw: a.p.map(p => ({ x: +p[0], y: +p[1] })), path: null, shift: +a.s || 0, auto: !!(a.a && a.m), am: autoModelFromSaved(a.m) }));
   } catch (e) {}
+  return loaded;
 }
 
 // ---------- exportação ----------
@@ -2081,8 +2352,13 @@ async function autoRun() {
 }
 
 // ---------- inicialização ----------
+function newWebdietProject() { // projetos novos abrem na identidade WebDiet (v1.4)
+  Object.assign(state, THEMES.webdiet, { theme: 'webdiet', layout: 'sobre', wdVariant: 'grafite' });
+  const v = WD_VARIANTS.grafite; Object.assign(state, { bgColor: v.bgColor, color: v.color, accent: v.accent, logoMode: v.logoMode, emAccent: v.emAccent, frame: false, bgStyle: 'plain' });
+}
 function init() {
-  loadProject();
+  if (!loadProject()) newWebdietProject();
+  $('#logoDot').style.backgroundImage = 'url(' + WD_LOGO + ')';
   buildFontUI();
   swatches($('#bgSw'), [CREAM, '#FFFFFF', '#E4D8C3', '#141414', '#343839', '#C8102E'], 'bgColor', () => { rebuildBg(); });
   swatches($('#colSw'), [INK, '#FFFFFF', '#EDEDEB', RED], 'color', () => {});
@@ -2139,8 +2415,11 @@ function init() {
 init();
 
 function debugGlyphs() { const glyphs = scaledGlyphs(), out = []; for (const s of state.strokes) { const p = getPath(s); if (p) out.push({ total: p.total, glyphs: layoutGlyphs(p, glyphs, { repeat: state.repeat, spacing: state.spacing, shift: p.userShift || 0 }) }); } return out; }
+window.TNT = { VERSION, toast, WD_LOGO };
 window.__tnt = { debugGlyphs, state, applyTheme, applyVariant, applyLayout, autoRun, autoShow, autoBuild, autoCurve, autoHandleList, autoHit, autoDragStart, autoDragMove, autoDragEnd, autoAdj, autoReadjust, autoSetShape, curAm, autoUI, undo, getAuto: () => auto, layoutBlock, geometry: { filterPoints, chaikin, resample, buildPath, pointAt, layoutGlyphs, textPeriod, validateTrace }, renderPNG, drawScene, setFormat, ensureFont, syncUI, rebuildBg, requestRender, setWorkImage, pickMime, VERSION };
 })();
 </script>
+<script src="gerador.js"></script>
+<script src="gerador-ui.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-# texto no traço · v1.3
+# WebDiet posts (texto no traço) · v1.4
 
 App ao vivo: https://vmartellacci.github.io/texto-no-traco/
 
@@ -69,3 +69,26 @@ Como alternativa mais simples: **Settings → Pages → Deploy from a branch →
 - **Ajuste à mão (toque):** bolinhas brancas nos nós da curva (concentradas no trecho visível), bolinha vermelha move tudo; controles **Posição**, **Tamanho**, **Espaçamento** e **Distância**; botão **↻ Reajustar automático**; **Alças** liga/desliga. Tudo entra no **Desfazer** (um passo por gesto). PNG e MP4 usam o caminho ajustado; as alças só aparecem na tela. O modelo é gravado no projeto (localStorage).
 - **Tolerância do traço** (`validateTrace`, contribuição do Victor): traço desenhado à mão que vira texto ilegível (virada brusca, curva fechada demais para a fonte, cruzamento, espiral) é recusado com o motivo. O mesmo teste vale para o auto-contorno e para o arrasto das alças: um ajuste que deformaria o texto é recusado e a curva fica onde estava.
 - Testes: `bash tests/check_js.sh`, `node tests/geometry.test.js`, `node tests/autocontour.test.js`, `node tests/smoothness.test.js`, `node tests/trace-tolerance.test.js`, `python3 tests/v13_adjust_test.py` (alças, sliders, desfazer, reajustar, persistência, vídeo, laço fechado, tolerância), `python3 tests/headless_test.py`, `python3 tests/theme_auto_test.py`.
+
+
+## v1.4 · WebDiet posts: três tipos de post em um app
+
+App ao vivo: https://vmartellacci.github.io/texto-no-traco/ (a mesma URL de antes).
+
+**Primeira tela: tipo de post.** Ao abrir, você escolhe:
+
+1. **Texto no Traço**: o editor de sempre (curva, auto-contorno, Bloco, animação em vídeo). Tudo da v1.3 continua: `validateTrace`, alças do contorno, projeto salvo no aparelho, easter egg.
+2. **Post com cartão**: um post de foto com a marca WebDiet. Layouts: Cartão, Sobre a foto (degradê), Faixa e Tipográfico. Foto da galeria ou busca livre (Openverse e Wikimedia Commons, só licenças que permitem uso comercial; o crédito entra sozinho). Etiqueta, manchete (`*destaque*`, `|` quebra linha), subtítulo, formato Post 1080×1350 ou Story 1080×1920, cor da marca. O texto vai para a zona mais calma da foto e o contraste se ajusta sozinho.
+3. **Carrossel científico**: capa editorial inspirada em jornalismo de bem-estar (foto com degradê + pílula + manchete) e slides em papel claro: *Achado* (texto + foto), *Números* (número grande, barras, tabela), *Na prática* (lista) e *Fonte e limites* (referência, limitações, crédito da foto). Editor de slides em acordeão (subir, descer, remover), JSON para importar/exportar e um exemplo pronto (GLP-1 e massa magra). Exporta todos os slides em PNG de uma vez; no iPhone, “Compartilhar / salvar” leva os slides juntos para o Fotos.
+
+Para trocar de tipo: barra no topo (Texto no traço · Cartão · Carrossel) ou o botão **Início**. Endereços diretos: `#texto`, `#cartao`, `#carrossel`. Cada tipo guarda o seu projeto no aparelho (Texto no Traço em `tnt.project.v1`, os outros dois em `tnt.gen.v1`, cada um com `tipo`); a tela inicial mostra “em andamento” nos tipos que têm projeto.
+
+**Tudo em WebDiet.** O app inteiro (botões, painéis, fontes e cores) usa a identidade WebDiet: Fraunces + DM Sans, grafite `#343839`, lima `#DBE826`, creme, símbolo da marca. Projetos novos de Texto no Traço abrem no tema WebDiet. O **Nanquim (Victor)** continua em *Fundo → Tema*, sem mudanças (o teste compara o PNG com o da v1.3, pixel a pixel). Ícone e manifesto também são WebDiet.
+
+**Celular (iPhone/Safari).** Alvos de toque de 44 px ou mais, margens de área segura (entalhe e barra inferior), sem rolagem horizontal, campos de 16 px (o Safari não dá zoom), prévia fixa no topo.
+
+**Arquivos.** `index.html` (app e editor Texto no Traço), `gerador.js` (renderizador compartilhado da capa e dos slides), `gerador-ui.js` (tela de escolha + interface dos dois tipos novos). O fluxo de publicação copia os três. O código-fonte da v1.4 é gerado por `build-notes/build_v14.sh` (`index.v1.3.html` + `patch_v14.py` + gabaritos).
+
+**Testes.** `bash tests/check_js.sh`, `node tests/geometry.test.js`, `node tests/autocontour.test.js`, `node tests/smoothness.test.js`, `node tests/trace-tolerance.test.js`, `python3 tests/v13_adjust_test.py`, `python3 tests/headless_test.py`, `python3 tests/theme_auto_test.py` e o novo `python3 tests/v14_types_test.py` (tela de escolha, os três tipos em 390×844 com exportação de PNG, persistência, Nanquim idêntico à v1.3, rolagem horizontal, alvos de toque). Capturas em `samples/v14-*.png`. A foto de teste `tests/photo-glp1-cc-by.jpg` é de Shixart1985 (Wikimedia Commons, CC BY 2.0).
+
+**Limites.** A busca de fotos roda no navegador (Openverse e Wikimedia têm CORS); alguns servidores bloqueiam: nesse caso baixe e escolha da galeria. Foto de terceiros só com autorização. O gerador não confere números de estudo. Um projeto salvo por tipo (não há lista de projetos).
