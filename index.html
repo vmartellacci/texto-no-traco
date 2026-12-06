@@ -27,6 +27,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{scroll-padding-top:calc(var(--stageH) + 70px);scroll-padding-bottom:110px}
 html,body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,system-ui,-apple-system,sans-serif;font-size:16px;-webkit-text-size-adjust:100%}
+html.bootwait body{visibility:hidden} /* arranque no tema certo: primeira pintura espera o destrave lembrado (v1.7) */
 body{padding-bottom:calc(92px + env(safe-area-inset-bottom));overscroll-behavior-y:none}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;-webkit-appearance:none;appearance:none}
@@ -268,6 +269,7 @@ body.kb .gnav{display:none}
 .cpanel .linkish{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--ink);text-decoration:underline;min-height:32px;cursor:pointer}
 .conn .fine button{background:none;border:0;color:var(--ink);text-decoration:underline;font:inherit;padding:0;min-height:32px}
 </style>
+<script>document.documentElement.classList.add('bootwait');setTimeout(function(){document.documentElement.classList.remove('bootwait')},4000);</script>
 </head>
 <body>
 <header class="top">
@@ -545,6 +547,12 @@ body.kb .gnav{display:none}
     <div id="p-animar" hidden>
       <div class="card">
         <h3>Animação</h3>
+        <div style="display:flex;gap:8px">
+          <button class="btn" id="bPrev" style="flex:1">▶ Pré-visualizar</button>
+          <button class="btn red" id="bRec" style="flex:1">● Gravar vídeo</button>
+        </div>
+        <button class="btn" id="bResetAnim" style="width:100%;margin-top:8px">↺ Recomeçar tudo</button>
+        <p class="note">A linha-guia some na animação. O vídeo sai em MP4 no Safari (WebM em outros navegadores). "Recomeçar tudo" para qualquer pré-visualização ou gravação e volta ao início — funciona mesmo se a gravação travar.</p>
         <div class="seg" id="amode">
           <button data-m="write">Escrever<small>letra por letra</small></button>
           <button data-m="flow">Fluir<small>texto correndo na curva</small></button>
@@ -553,11 +561,6 @@ body.kb .gnav{display:none}
         <div class="row" id="spdRow"><label for="speed">Velocidade</label><input type="range" id="speed" min="40" max="500" step="10"><span class="v" id="speedV"></span></div>
         <div class="row"><span class="l">Qualidade</span>
           <div class="seg" id="qual" style="flex:1"><button data-q="720">720p<small>mais leve</small></button><button data-q="1080">1080p<small>cheia</small></button></div></div>
-        <div style="display:flex;gap:8px;margin-top:6px">
-          <button class="btn" id="bPrev" style="flex:1">▶ Pré-visualizar</button>
-          <button class="btn red" id="bRec" style="flex:1">● Gravar vídeo</button>
-        </div>
-        <p class="note">A linha-guia some na animação. O vídeo sai em MP4 no Safari (WebM em outros navegadores).</p>
       </div>
     </div>
   </section>
@@ -2038,9 +2041,9 @@ function openSheet(blob, name, kind) {
   $('#sheet').classList.add('on');
   if (kind === 'video') { const p = el.play && el.play(); if (p && p.catch) p.catch(() => {}); }
 }
-function closeSheet() {
-  $('#sheet').classList.remove('on'); $('#pv').innerHTML = '';
-  if (sheetUrl) { const u = sheetUrl; setTimeout(() => URL.revokeObjectURL(u), 60000); sheetUrl = null; }
+function closeSheet() { // "Fechar" do modal final: nunca pode travar — cada passo é protegido
+  try { $('#sheet').classList.remove('on'); $('#pv').innerHTML = ''; } catch (e) {}
+  if (sheetUrl) { const u = sheetUrl; sheetUrl = null; try { setTimeout(() => { try { URL.revokeObjectURL(u); } catch (e) {} }, 60000); } catch (e) {} }
 }
 $('#sClose').onclick = closeSheet;
 $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
@@ -2072,6 +2075,43 @@ function pickMime() {
 }
 function animOpts(t) { return { mode: state.amode, t, dur: state.dur, speed: state.speed }; }
 
+// ---------- animação: gravação com saída garantida (v1.7)
+// A gravação antiga podia travar a tela para sempre: se o loop de quadros morresse
+// (exceção no desenho, ou o rAF parado com a aba em segundo plano), a promessa nunca
+// resolvia, `recording` nunca era limpo e os botões ficavam desativados — e o
+// "cancelar" só marcava uma flag que o loop morto nunca lia. Agora todo caminho passa
+// por cleanupRecording() (idempotente), há um watchdog por tempo, e o botão
+// "Recomeçar tudo" para tudo à força sem depender do estado travado.
+function setRecUI(on) { // botões travados durante a gravação — o #bResetAnim fica FORA da lista de propósito: é a saída de emergência
+  try { $('#rec').classList.toggle('on', on); } catch (e) {}
+  ['bPng', 'bAnim', 'bRec', 'bPrev', 'bUndo', 'bClear', 'bFlip'].forEach((i) => { try { const el = $('#' + i); if (el) el.disabled = on; } catch (e) {} });
+}
+function cleanupRecording(r) { // idempotente: pode ser chamado pela gravação, pelo watchdog ou pelo "Recomeçar tudo"
+  if (!r || r.cleaned) return; r.cleaned = true;
+  try { if (r.watchdog) clearTimeout(r.watchdog); } catch (e) {}
+  try { if (r.rec && r.rec.state && r.rec.state !== 'inactive') r.rec.stop(); } catch (e) {}
+  try { if (r.stream) r.stream.getTracks().forEach((t) => { try { t.stop(); } catch (e) {} }); } catch (e) {}
+  try { if (r.rc) r.rc.remove(); } catch (e) {}
+  if (recording === r) recording = null;
+  setRecUI(false);
+  try { requestRender(); } catch (e) {}
+}
+function forceStopRecording(quiet) { // para a gravação em curso sem esperar o loop de quadros
+  const r = recording; if (!r) return false;
+  r.cancelled = true;
+  if (quiet) r.quiet = true; // quem chamou já avisou o usuário ("animação reiniciada"): não repetir o aviso depois
+  try { if (r.resolve) r.resolve(); } catch (e) {}
+  cleanupRecording(r);
+  return true;
+}
+function resetAnimation() { // "Recomeçar tudo": saída de emergência — cada passo é protegido para funcionar mesmo travado
+  let had = false;
+  try { if (preview) { stopPreview(); had = true; } } catch (e) {}
+  try { if (forceStopRecording(true)) had = true; } catch (e) {}
+  try { const rt = $('#recTxt'); if (rt) rt.textContent = 'gravando…'; const rb = $('#recBar'); if (rb) rb.style.width = '0%'; } catch (e) {}
+  try { requestRender(); } catch (e) {}
+  toast(had ? 'animação reiniciada' : 'animação no início', 1600);
+}
 function stopPreview() { if (preview) { preview = null; $('#bPrev').textContent = '▶ Pré-visualizar'; requestRender(); } }
 function togglePreview() {
   if (recording) return;
@@ -2082,13 +2122,19 @@ function togglePreview() {
     $('#bPrev').textContent = '■ Parar';
     const loop = (now) => {
       if (!preview) return;
-      const cyc = state.dur + 0.8;
-      const t = ((now - preview.start) / 1000) % cyc;
-      drawScene(ctx, { guide: false, overlay: false, anim: animOpts(Math.min(t, state.dur)) });
+      try {
+        const cyc = state.dur + 0.8;
+        const t = ((now - preview.start) / 1000) % cyc;
+        drawScene(ctx, { guide: false, overlay: false, anim: animOpts(Math.min(t, state.dur)) });
+      } catch (e) {
+        stopPreview();
+        toast('a pré-visualização falhou — tente de novo', 3000, true);
+        return;
+      }
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
-  });
+  }).catch(() => { toast('não consegui preparar a pré-visualização', 3000, true); });
 }
 
 async function recordVideo() {
@@ -2120,31 +2166,49 @@ async function recordVideo() {
   }
   const chunks = [];
   rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
-  recording = { cancelled: false };
-  const ui = (on) => { $('#rec').classList.toggle('on', on); ['bPng', 'bAnim', 'bRec', 'bPrev', 'bUndo', 'bClear', 'bFlip'].forEach(i => $('#' + i).disabled = on); };
-  ui(true);
-  const finished = new Promise(res => { rec.onstop = res; });
-  rec.start();
   const dur = state.dur, t0 = performance.now();
-  await new Promise((resolve) => {
-    const frame = (now) => {
-      if (recording.cancelled) return resolve();
-      const t = Math.min((now - t0) / 1000, dur);
+  let frameResolve = null, recError = false;
+  const frameDone = new Promise((res) => { frameResolve = res; });
+  const r = { cancelled: false, stalled: false, rec, stream, rc, resolve: () => { try { frameResolve(); } catch (e) {} } };
+  recording = r;
+  rec.onerror = () => { recError = true; try { frameResolve(); } catch (e) {} };
+  setRecUI(true);
+  const finished = new Promise((res) => { rec.onstop = res; });
+  try {
+    rec.start();
+  } catch (e) {
+    cleanupRecording(r);
+    toast('Não consegui iniciar a gravação de vídeo neste navegador. Exporte em PNG.', 8000, true);
+    return;
+  }
+  // watchdog: se o rAF parar (aba em segundo plano) ou o loop morrer, a gravação
+  // termina sozinha — nunca fica presa em "gravando…"
+  r.watchdog = setTimeout(() => { if (recording === r) { r.cancelled = true; r.stalled = true; try { frameResolve(); } catch (e) {} } }, dur * 1000 + 8000);
+  const frame = (now) => {
+    if (!recording || recording.cancelled) { try { frameResolve(); } catch (e) {} return; }
+    let t = 0;
+    try {
+      t = Math.min((now - t0) / 1000, dur);
       drawScene(ctx, { guide: false, overlay: false, anim: animOpts(t) });
       rx.drawImage(cv, 0, 0, rc.width, rc.height);
       $('#recTxt').textContent = `● gravando ${t.toFixed(1)} / ${dur} s`;
       $('#recBar').style.width = (t / dur * 100) + '%';
-      if (t >= dur) { setTimeout(resolve, 350); return; }
-      requestAnimationFrame(frame);
-    };
+    } catch (e) {
+      recError = true;
+      try { frameResolve(); } catch (e2) {}
+      return;
+    }
+    if (t >= dur) { setTimeout(() => { try { frameResolve(); } catch (e) {} }, 350); return; }
     requestAnimationFrame(frame);
-  });
-  const cancelled = recording.cancelled;
+  };
+  requestAnimationFrame(frame);
+  await frameDone;
+  const cancelled = r.cancelled, stalled = r.stalled, errored = recError;
   try { if (rec.state !== 'inactive') rec.stop(); } catch (e) {}
-  await finished;
-  stream.getTracks().forEach(t => t.stop());
-  rc.remove(); recording = null; ui(false); requestRender();
-  if (cancelled) { toast('gravação cancelada', 1800); return; }
+  await Promise.race([finished, new Promise((res) => setTimeout(res, 4000))]); // onstop pode nunca disparar: não esperar para sempre
+  cleanupRecording(r);
+  if (cancelled) { if (!r.quiet) toast(stalled ? 'a gravação parou — a aba ficou em segundo plano? tente de novo' : 'gravação cancelada', stalled ? 5000 : 1800, stalled); return; }
+  if (errored) { toast('a gravação falhou — tente de novo ou use 720p', 6000, true); return; }
   const type = rec.mimeType || mime || 'video/webm';
   const blob = new Blob(chunks, { type });
   if (!blob.size) { toast('a gravação saiu vazia — tente de novo ou use 720p', 6000, true); return; }
@@ -2152,11 +2216,12 @@ async function recordVideo() {
   openSheet(blob, `texto-no-traco-${stamp()}.${ext}`, 'video');
   if (ext === 'webm') $('#sheetNote').textContent = 'Seu navegador gerou WebM (o Safari gera MP4). Para postar no Instagram, prefira gravar pelo Safari do iPhone.';
 }
-$('#recCancel').onclick = () => { if (recording) recording.cancelled = true; };
+$('#recCancel').onclick = () => { try { forceStopRecording(); } catch (e) {} };
 $('#bPng').onclick = exportPNG;
 $('#bAnim').onclick = () => { showTab('animar'); window.scrollTo({ top: 0, behavior: 'smooth' }); togglePreview(); };
 $('#bPrev').onclick = togglePreview;
 $('#bRec').onclick = recordVideo;
+$('#bResetAnim').onclick = () => { try { resetAnimation(); } catch (e) {} };
 
 // ---------- temas ----------
 const WD_LOGO = 'data:image/png;base64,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';
@@ -2177,6 +2242,7 @@ function applyVariant(id, silent) {
   Object.assign(state, { wdVariant: id, bgColor: v.bgColor, color: v.color, accent: v.accent, logoMode: v.logoMode, emAccent: v.emAccent, frame: false, bgStyle: 'plain' });
   rebuildBg(); syncUI(); saveProject(); requestRender();
   if (!silent) toast((X ? X.name : 'WebDiet') + ' · ' + v.label, 1600);
+  applyBrowserTheme(); // a barra do navegador acompanha a variante ativa
 }
 function applyLayout(id, silent) {
   const X = EXT[state.theme]; if (!(X ? X.layouts : WD_LAYOUTS)[id]) return;
@@ -2200,6 +2266,43 @@ function setChrome(id, name) {
   const dot = document.getElementById('logoDot'); if (dot) { dot.style.visibility = prot ? 'hidden' : ''; dot.setAttribute('aria-label', chromeName); } // sem o símbolo da outra marca no topo
   const lead = document.querySelector('#picker .lead'); if (lead) lead.textContent = prot ? 'Escolha o tipo de post.' : CHROME_LEAD;
   if (document.title) document.title = document.title.replace(/ · [^·]+ posts$/, ' · ' + chromeName + ' posts').replace(/^[^·]+ posts · texto no traço$/, chromeName + ' posts · texto no traço');
+  applyBrowserTheme();
+}
+// ---- tema do navegador (v1.7): a barra do navegador acompanha a MARCA do site.
+// WebDiet → cor da variante ativa no Texto (state.bgColor; grafite por padrão) e do
+// swatch ativo no gerador; VivioMed → bgColor do tema (X.state.bgColor, senão
+// X.meta.themeColor/bgColor), fallback grafite. O tema Nanquim é do editor, não da
+// marca: com ele a barra continua WebDiet (grafite). O manifesto e os ícones da PWA
+// instalada NÃO mudam em tempo de execução.
+const WD_GRAFITE = '#343839';
+function themeColorHex(c) { return typeof c === 'string' && /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(c) ? c : null; }
+function browserThemeColor() {
+  const id = chromeId;
+  if (id !== 'webdiet') {
+    const X = EXT[id] || (window.WD && window.WD.themes && window.WD.themes[id]);
+    return themeColorHex(X && X.state && X.state.bgColor) || themeColorHex(X && X.meta && (X.meta.themeColor || X.meta.bgColor)) || WD_GRAFITE;
+  }
+  try {
+    const vg = document.getElementById('view-gen');
+    if (vg && !vg.hidden && window.TNTGen && window.WD && window.WD.SW) {
+      const st = window.TNTGen.state();
+      const sw = st && st.spec && window.WD.SW[st.spec.swatch];
+      if (sw && sw.bg) return sw.bg;
+    }
+  } catch (e) {}
+  if (state.theme === 'webdiet') return themeColorHex(state.bgColor) || WD_GRAFITE;
+  return WD_GRAFITE; // Nanquim: a marca continua WebDiet
+}
+function applyBrowserTheme() {
+  let color = WD_GRAFITE;
+  try { color = browserThemeColor() || WD_GRAFITE; } catch (e) {}
+  try {
+    let meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) { meta = document.createElement('meta'); meta.setAttribute('name', 'theme-color'); document.head.appendChild(meta); }
+    meta.setAttribute('content', color);
+    document.documentElement.style.colorScheme = hexLum(color) < 0.5 ? 'dark' : 'light';
+    document.documentElement.style.backgroundColor = color;
+  } catch (e) {}
 }
 function applyTheme(id, keep) {
   const X = EXT[id], t = X ? X.state : THEMES[id]; if (!t) return;
@@ -2237,8 +2340,8 @@ function applyUnlockedToNewProject() { // projeto novo abre no tema destravado (
   newProject = false; applyTheme(id);
 }
 function resolvePending() {
-  const V = window.TNTVault, id = pendingTheme; if (!id || !V) return;
-  (async () => { const ok = await V.ensure(id); if (pendingTheme === id) { pendingTheme = null; if (ok && EXT[id]) { applyTheme(id, true); if (pendingBrand) { const pb = pendingBrand; pendingBrand = null; state.handle = pb.handle; applyVariant(pb.wdVariant, true); applyLayout(pb.layout, true); syncUI(); saveProject(); requestRender(); } } else pendingBrand = null; } })();
+  const V = window.TNTVault, id = pendingTheme; if (!id || !V) return Promise.resolve(false);
+  return (async () => { const ok = await V.ensure(id); if (pendingTheme === id) { pendingTheme = null; if (ok && EXT[id]) { applyTheme(id, true); if (pendingBrand) { const pb = pendingBrand; pendingBrand = null; state.handle = pb.handle; applyVariant(pb.wdVariant, true); applyLayout(pb.layout, true); syncUI(); saveProject(); requestRender(); } return true; } else pendingBrand = null; } return false; })();
 }
 let cardFor = 'webdiet'; const CARD0 = {};
 function renderThemeCard() {
@@ -2631,9 +2734,35 @@ function init() {
   ensureFont().then(requestRender);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { glyphCache.key = ''; requestRender(); });
 }
+// ---------- arranque no tema certo (v1.7): a primeira pintura espera o destrave
+// lembrado (TNTVault.ready) para o app já nascer no tema destravado, sem flash de
+// WebDiet. O corpo fica escondido (classe bootwait no <html>, com segurança de 4 s
+// no <head>) até a decisão; se o cofre demorar ou falhar, abre em WebDiet (fallback
+// de 1,5 s). Nunca trava a abertura: sem chave lembrada ou sem rede, o ready resolve
+// falso na hora.
+async function bootTheme() {
+  const V = window.TNTVault;
+  const reveal = () => { try { document.documentElement.classList.remove('bootwait'); } catch (e) {} };
+  try {
+    if (V) {
+      const unlocked = await Promise.race([
+        V.ready(),
+        new Promise((res) => setTimeout(() => res(false), 1500)),
+      ]);
+      if (unlocked) {
+        applyUnlockedToNewProject(); // projeto novo abre no tema destravado
+        try { if (window.TNTGen) window.TNTGen.applyUnlockedToNew(true); } catch (e) {} // gerador já aberto e intocado
+        await resolvePending(); // projeto salvo com tema protegido: aplica sem pedir senha (já destravado)
+      }
+    }
+  } catch (e) {}
+  try { requestRender(); } catch (e) {}
+  applyBrowserTheme();
+  reveal();
+  if (V && !V.isUnlocked()) resolvePending(); // trancado + projeto protegido salvo: pede a senha com a tela visível
+}
 init();
-applyUnlockedToNewProject(); // o cofre pode já ter destravado antes do init (chave lembrada rápida)
-resolvePending();
+bootTheme();
 
 function debugGlyphs() { const glyphs = scaledGlyphs(), out = []; for (const s of state.strokes) { const p = getPath(s); if (p) out.push({ total: p.total, glyphs: layoutGlyphs(p, glyphs, { repeat: state.repeat, spacing: state.spacing, shift: p.userShift || 0 }) }); } return out; }
 
@@ -2653,7 +2782,7 @@ function importTexto(o) {
   newWebdietProject(); state.tipo = 'texto';
   if (o.theme === 'nanquim') applyTheme('nanquim');
   else if (EXT[o.theme]) { applyTheme(o.theme); applyVariant(o.variant, true); applyLayout(o.layout, true); }
-  else { const id = unlockedThemeId(); if (id) applyTheme(id); else applyTheme('webdiet'); applyVariant(o.variant, true); applyLayout(o.layout, true); }
+  else { const id = unlockedThemeId(); if (id) applyTheme(id); else applyTheme('webdiet'); applyVariant(o.variant, true); applyLayout(o.layout, true); newProject = true; } // link sem tema próprio: o destrave que chegar depois aplica o tema destravado
   state.text = o.text; state.upper = !!o.upper; state.mode = o.mode; if (o.handle != null) state.handle = o.handle;
   workImg = null; $('#bNoImg').hidden = true; try { localStorage.removeItem(STORE + '.img'); } catch (e) {}
   setFormat(o.format); glyphCache.key = ''; rebuildBg(); syncUI(); showTab('texto'); saveProject(); requestRender();
@@ -2672,7 +2801,7 @@ function restoreTexto() { // troca o projeto atual pelo guardado (e guarda o atu
     return true;
   } catch (e) { return false; }
 }
-window.TNT = Object.assign(window.TNT || {}, { VERSION, toast, WD_LOGO, importTexto, restoreTexto, focusText, registerTheme, refresh: () => requestRender(), setChrome, chromeName: () => chromeName });
+window.TNT = Object.assign(window.TNT || {}, { VERSION, toast, WD_LOGO, importTexto, restoreTexto, focusText, registerTheme, refresh: () => requestRender(), setChrome, chromeName: () => chromeName, applyBrowserTheme });
 window.__tnt = { debugGlyphs, state, applyTheme, applyVariant, applyLayout, autoRun, autoShow, autoBuild, autoCurve, autoHandleList, autoHit, autoDragStart, autoDragMove, autoDragEnd, autoAdj, autoReadjust, autoSetShape, curAm, autoUI, undo, getAuto: () => auto, layoutBlock, geometry: { filterPoints, chaikin, resample, buildPath, pointAt, layoutGlyphs, textPeriod, validateTrace }, renderPNG, drawScene, setFormat, ensureFont, syncUI, rebuildBg, requestRender, setWorkImage, pickMime, VERSION };
 })();
 </script>

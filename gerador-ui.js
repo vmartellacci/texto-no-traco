@@ -110,6 +110,7 @@ const Gen = (function () {
     $('#gNoImg').hidden = !photo;
     $('#gExport').textContent = car ? 'Exportar PNGs' : 'Exportar PNG';
     $('#gNovo').textContent = 'Recomeçar';
+    if (window.TNT && window.TNT.applyBrowserTheme) { try { window.TNT.applyBrowserTheme(); } catch (e) {} } // a barra do navegador acompanha o tema/swatch do gerador
   }
   function readText() {
     spec.capa = { tag: $('#gTag').value, headline: $('#gHead').value, sub: $('#gSub').value, rodape: $('#gRod').value };
@@ -523,6 +524,7 @@ const Shell = (function () {
     document.title = t === 'conectar' ? 'Conectar com minha IA · ' + bn + ' posts' : t ? TITLES[t] + ' · ' + bn + ' posts' : bn + ' posts · texto no traço';
     if (t === 'conectar') Conn.render(); else if (t) { try { localStorage.setItem(LAST, t); } catch (e) {} } else markContinue();
     if (t === 'cartao' || t === 'carrossel') Gen.open(t);
+    else if (window.TNT && window.TNT.applyBrowserTheme) { try { window.TNT.applyBrowserTheme(); } catch (e) {} } // ao voltar para Texto/Home/Conectar, a barra volta a seguir a marca
     window.scrollTo(0, 0);
     setTimeout(() => window.dispatchEvent(new Event('resize')), 30);
   }
