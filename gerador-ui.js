@@ -240,7 +240,7 @@ const Gen = (function () {
   }
 
   // ---- dica de primeiro uso / aviso de link
-  function livePristine() { try { return !photo && JSON.stringify(spec) === JSON.stringify(defaults(type)); } catch (e) { return false; } }
+  function livePristine() { try { const m = clone(spec); if (m && noOwnTheme(m)) delete m.tema; return !photo && JSON.stringify(m) === JSON.stringify(defaults(type)); } catch (e) { return false; } }
   function hint() {
     const el = $('#gHint'); if (!el || !spec) return;
     if (linkNote) {
@@ -322,8 +322,13 @@ const Gen = (function () {
   const XT = () => (spec && spec.tema && XTs()[spec.tema]) || null;
   // tema protegido destravado: projeto novo abre nele (v1.7)
   const unlockedTemaId = () => { const V = window.TNTVault; if (!V || !V.isUnlocked()) return null; const ids = Object.keys(XTs()); return ids.length ? ids[0] : null; };
+  // "sem tema próprio": tema ausente ou 'webdiet' (a normalização transforma "sem tema" em 'webdiet'/ausente)
+  const noOwnTheme = (sp) => !sp || !sp.tema || sp.tema === 'webdiet';
+  function isNewSpec(t, sp) { // salvo e intocado (igual a defaults, sem foto) = projeto novo, mesmo já guardado
+    try { const m = Object.assign(defaults(t), clone(sp || {})); if (noOwnTheme(m)) delete m.tema; return isPristine(t, m); } catch (e) { return false; }
+  }
   function applyUnlockedToNew(onlyPristine) { // projeto novo sem tema próprio abre no tema destravado; devolve true se aplicou
-    if (!ready || !spec || spec.tema) return false;
+    if (!ready || !spec || !noOwnTheme(spec)) return false;
     if (onlyPristine && !livePristine()) return false;
     const id = unlockedTemaId(); if (!id || !XTs()[id]) return false;
     spec.tema = id; fixFor(XTs()[id]);
@@ -400,7 +405,7 @@ const Gen = (function () {
   function open(t) {
     if (!ready) { init(); ready = true; } else if (!skipSave) saveStore();
     type = t; const saved = store[t] && store[t].spec; spec = saved ? Object.assign(defaults(t), clone(saved)) : defaults(t);
-    if (!saved) applyUnlockedToNew(); // projeto novo abre no tema destravado
+    if (isNewSpec(t, saved)) applyUnlockedToNew(); // salvo intocado = projeto novo: reavalia o tema destravado a cada abertura
     if (spec.tema && window.TNTVault && window.TNTVault.isLockable(spec.tema) && !XTs()[spec.tema]) { pendingGen = { tema: spec.tema, handle: spec.handle }; spec.handle = '@webdiet.com.br'; } // trancado: a arroba da marca protegida não aparece no cartão WebDiet (volta se destravar em askUnlock)
     if (t === 'cartao') spec.slides = []; if (!['cartao', 'sobre', 'faixa', 'tipografico', 'blocos'].includes(spec.layout)) spec.layout = defaults(t).layout;
     photo = null; photoSrc = '';

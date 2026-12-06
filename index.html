@@ -2215,6 +2215,7 @@ function applyTheme(id, keep) {
 // ---- temas protegidos (cofre): registro, escolha com senha, painel de marca
 function registerTheme(X) {
   EXT[X.id] = X; if (X.font && !FONTS.find(f => f.id === X.font.id)) FONTS.push(X.font);
+  try { if (X && X.id && typeof X.renderSlide === 'function' && X.meta && window.WD && typeof window.WD.registerTheme === 'function') window.WD.registerTheme(X.id, X); } catch (e) {} // o gerador usa o mesmo objeto quando ele já traz a impl do gerador: espelha o registro para o cartão/carrossel funcionarem mesmo que o plugin só registre no TNT
   try { buildFontUI(); } catch (e) {}
   vaultUI(); syncUI();
 }
