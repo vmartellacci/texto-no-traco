@@ -1,0 +1,129 @@
+<div id="view-gen" hidden>
+<main class="app">
+  <section class="stagewrap">
+    <div class="stage"><canvas id="gcv" width="1080" height="1350" aria-label="Prévia do post"></canvas></div>
+    <div class="gnav" id="gnav">
+      <button class="btn" id="gPrev" aria-label="Slide anterior">‹</button>
+      <span class="pos" id="gPos">1 / 1</span>
+      <button class="btn" id="gNext" aria-label="Próximo slide">›</button>
+    </div>
+    <div class="gwarn" id="gWarn" role="status"></div>
+  </section>
+
+  <section class="panel">
+    <nav class="tabs" role="tablist" id="gTabs">
+      <button class="tab" role="tab" data-gtab="foto" aria-selected="true">Foto</button>
+      <button class="tab" role="tab" data-gtab="texto" aria-selected="false" id="gTabTexto">Texto</button>
+      <button class="tab" role="tab" data-gtab="slides" aria-selected="false" id="gTabSlides">Slides</button>
+      <button class="tab" role="tab" data-gtab="estilo" aria-selected="false">Estilo</button>
+    </nav>
+
+    <div id="gp-foto">
+      <div class="card">
+        <h3>Foto</h3>
+        <label class="filebtn">Escolher da galeria<input type="file" id="gFile" accept="image/*"></label>
+        <button class="btn" id="gNoImg" style="width:100%" hidden>Remover foto (capa tipográfica)</button>
+        <p class="note">Sem foto, a capa vira só tipografia. Foto de terceiros (ex.: Instagram) só com autorização de quem fez.</p>
+      </div>
+      <div class="card">
+        <h3>Buscar foto livre</h3>
+        <div class="row" style="margin:0"><input type="text" id="gQ" placeholder="ex.: woman lifting weights gym" autocomplete="off" autocapitalize="off" enterkeyhint="search"><button class="btn primary" id="gBuscar" style="flex:0 0 96px">Buscar</button></div>
+        <p class="note">Openverse e Wikimedia Commons, só licenças que permitem uso comercial. Em inglês rende mais. Toque na foto para usar.</p>
+        <div class="note" id="gBuscaSt" role="status"></div>
+        <div class="gres" id="gRes"></div>
+      </div>
+      <div class="card">
+        <h3>Crédito</h3>
+        <input type="text" id="gCred" placeholder="Foto: Nome / Fonte, CC BY 2.0" autocomplete="off">
+        <label class="toggle" style="margin-top:8px"><span>Escrever o crédito também na capa</span><input type="checkbox" id="gCredArte"><i class="sl"></i></label>
+        <p class="note">Licenças BY exigem crédito. Ele entra sozinho ao escolher uma foto da busca e vai na lâmina de fonte do carrossel.</p>
+      </div>
+    </div>
+
+    <div id="gp-texto" hidden>
+      <div class="card">
+        <h3 id="gTxtTitle">Texto</h3>
+        <div class="row" style="display:block;margin:0 0 8px"><label for="gTag" style="display:block;font-size:13px;color:var(--mute)">Etiqueta (pílula)</label><input type="text" id="gTag" placeholder="Estudo · Nature Medicine 2026" autocomplete="off"></div>
+        <div style="margin:0 0 8px"><label for="gHead" style="display:block;font-size:13px;color:var(--mute)">Manchete</label><textarea id="gHead" placeholder="Tirzepatida emagrece. O *treino de força* protege o que fica"></textarea></div>
+        <div style="margin:0 0 8px"><label for="gSub" style="display:block;font-size:13px;color:var(--mute)">Subtítulo</label><input type="text" id="gSub" placeholder="Ensaio clínico com 120 adultos, 40 semanas" autocomplete="off"></div>
+        <div><label for="gRod" style="display:block;font-size:13px;color:var(--mute)">Rodapé</label><input type="text" id="gRod" placeholder="Arraste para o lado" autocomplete="off"></div>
+        <p class="note">*palavra* = destaque na cor da marca. “|” quebra a linha.</p>
+      </div>
+    </div>
+
+    <div id="gp-slides" hidden>
+      <div id="gSlides"></div>
+      <div class="gadd">
+        <button class="btn" data-gadd="texto">+ Achado (texto + foto)</button>
+        <button class="btn" data-gadd="dado">+ Números</button>
+        <button class="btn" data-gadd="lista">+ Na prática (lista)</button>
+        <button class="btn" data-gadd="fonte">+ Fonte e limites</button>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <details class="jsn"><summary>Importar / exportar JSON</summary>
+          <textarea id="gJson" style="min-height:140px;font-family:ui-monospace,monospace;font-size:13px" spellcheck="false"></textarea>
+          <div class="adjbtns"><button class="btn" id="gJsonApply">Aplicar</button><button class="btn" id="gJsonCopy">Copiar</button></div>
+        </details>
+        <button class="btn" id="gExample" style="width:100%;margin-top:8px">Carregar exemplo (GLP-1 e massa magra)</button>
+      </div>
+    </div>
+
+    <div id="gp-estilo" hidden>
+      <div class="card">
+        <h3>Layout da capa</h3>
+        <div class="seg" id="gLay">
+          <button data-v="cartao">Cartão<small>caixa na foto</small></button>
+          <button data-v="sobre">Sobre a foto<small>degradê</small></button>
+          <button data-v="faixa">Faixa<small>papel + foto</small></button>
+          <button data-v="tipografico">Tipográfico<small>só texto</small></button>
+        </div>
+        <h3 style="margin-top:16px">Cor da marca</h3>
+        <div class="seg" id="gSwatch">
+          <button data-v="grafite"><i class="dotc" style="background:#343839"></i>Grafite<small>+ lima</small></button>
+          <button data-v="lima"><i class="dotc" style="background:#DBE826"></i>Lima<small>tinta escura</small></button>
+          <button data-v="verde"><i class="dotc" style="background:#0F6C53"></i>Verde<small>institucional</small></button>
+          <button data-v="claro"><i class="dotc" style="background:#FFEFE5;border:1px solid #bbb"></i>Claro<small>pêssego</small></button>
+        </div>
+      </div>
+      <div class="card" id="gMioloCard">
+        <h3>Miolo dos slides</h3>
+        <div class="seg" id="gMiolo">
+          <button data-v="claro">Papel claro<small>padrão</small></button>
+          <button data-v="igual">Igual à capa<small>cor da capa</small></button>
+          <button data-v="grafite">Grafite</button>
+          <button data-v="verde">Verde</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Formato</h3>
+        <div class="seg" id="gFmt"><button data-v="post">Post<small>1080×1350</small></button><button data-v="story">Story<small>1080×1920</small></button></div>
+        <h3 style="margin-top:16px">Texto na capa</h3>
+        <div class="seg" id="gTxm"><button data-v="auto">Automático</button><button data-v="claro">Claro</button><button data-v="escuro">Escuro</button></div>
+        <h3 style="margin-top:16px">Posição do texto</h3>
+        <div class="seg" id="gPos2"><button data-v="">Automática</button><button data-v="base">Embaixo</button><button data-v="topo">Em cima</button></div>
+        <div class="row"><label for="gAj">Ajuste vertical</label><input type="range" id="gAj" min="-15" max="15" step="1" value="0"><span class="v" id="gAjV">0%</span></div>
+        <p class="note">O texto vai sozinho para a zona mais calma da foto e o contraste se ajusta. Use as opções acima só se quiser forçar.</p>
+      </div>
+      <div class="card">
+        <h3>Marca</h3>
+        <label for="gHandle" style="font-size:14px;color:var(--mute)">Arroba no topo</label>
+        <input type="text" id="gHandle" value="@webdiet.com.br" autocomplete="off" autocapitalize="off" spellcheck="false" style="margin-top:4px">
+      </div>
+    </div>
+  </section>
+</main>
+<div class="bar-b"><div>
+  <button class="btn" id="gNovo">Novo</button>
+  <button class="btn primary" id="gExport">Exportar PNG</button>
+</div></div>
+</div>
+
+<div class="sheet" id="gsheet"><div class="in">
+  <div class="gal" id="gGal"></div>
+  <p class="note" id="gSheetNote" style="margin:0 0 12px"></p>
+  <div class="btns">
+    <button class="btn primary" id="gShare">Compartilhar / salvar</button>
+    <button class="btn" id="gSheetClose">Fechar</button>
+  </div>
+  <div class="btns" id="gDlLinks" style="margin-top:8px"></div>
+</div></div>
