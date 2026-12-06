@@ -48,8 +48,9 @@ let ready = Promise.resolve(false);
 try {
   const k = localStorage.getItem(KEY);
   if (k) ready = (async () => {
+    let pk; try { pk = await loadPack(); } catch (e) { return false; } // pacote fora do ar / sem rede: volta depois, sem apagar a chave lembrada
     try { const key = await crypto.subtle.importKey('raw', b64d(k), 'AES-GCM', false, ['decrypt']); return await tryKey(key); }
-    catch (e) { try { localStorage.removeItem(KEY); } catch (_) {} return false; }
+    catch (e) { try { localStorage.removeItem(KEY); } catch (_) {} return false; } // só apaga quando a chave não abre o pacote (senha trocada / pacote corrompido)
   })();
 } catch (e) {}
 
@@ -95,15 +96,19 @@ function prompt(id) {
     fm.addEventListener('submit', async (e) => {
       e.preventDefault(); if (busy || !pw.value) return;
       busy = true; go.disabled = no.disabled = true; go.textContent = 'Verificando…'; er.textContent = '';
+      let pk = null, noPack = false;
+      try { pk = await loadPack(); } catch (err) { noPack = true; } // pacote não carregou (rede): não é senha errada
       let ok = false;
-      try {
-        const pk = await loadPack(); const key = await deriveKey(pw.value, pk); const payload = await openPack(key, pk);
-        if (rm.checked) { try { localStorage.setItem(KEY, b64e(new Uint8Array(await crypto.subtle.exportKey('raw', key)))); } catch (_) {} }
-        await activate(payload); ok = true;
-      } catch (err) { ok = false; }
+      if (!noPack) {
+        try {
+          const key = await deriveKey(pw.value, pk); const payload = await openPack(key, pk);
+          if (rm.checked) { try { localStorage.setItem(KEY, b64e(new Uint8Array(await crypto.subtle.exportKey('raw', key)))); } catch (_) {} }
+          await activate(payload); ok = true;
+        } catch (err) { ok = false; }
+      }
       if (ok) { pw.value = ''; done(true); return; }
       fails++; pw.value = ''; await sleep(Math.min(3000, 500 * fails));
-      busy = false; go.disabled = no.disabled = false; go.textContent = 'Destravar'; er.textContent = 'Senha incorreta.'; pw.focus();
+      busy = false; go.disabled = no.disabled = false; go.textContent = 'Destravar'; er.textContent = noPack ? 'Não consegui carregar o tema. Verifique a conexão e tente de novo.' : 'Senha incorreta.'; pw.focus();
     });
     setTimeout(() => pw.focus(), 30);
   });

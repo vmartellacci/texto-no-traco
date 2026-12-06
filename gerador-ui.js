@@ -90,6 +90,7 @@ const Gen = (function () {
     return { backedUp, photoFailed };
   }
   let linkNote = null;
+  let pendingGen = null; // tema protegido trancado no projeto aberto: { tema, handle } — a arroba só volta se destravar
   function exportSpec() { const o = clone(spec); o.estilo = 'ofit'; if (!o.posicao) delete o.posicao; return o; }
 
   // ---- controles <-> spec
@@ -99,6 +100,7 @@ const Gen = (function () {
     applyMeta(); $$('#gTema button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === (spec.tema || 'webdiet')))); { const V = window.TNTVault, un = !!(V && V.isUnlocked()); $('#gVmLock').hidden = !un; $$('#gTema button').forEach((b) => { if (V && V.isLockable(b.dataset.v)) { const sm = b.querySelector('small'); if (sm) sm.textContent = un ? 'liberado neste aparelho' : 'protegido · senha'; } }); }
     const set = (id, v) => { const el = $('#' + id); if (el && document.activeElement !== el) el.value = v == null ? '' : v; };
     set('gTag', c.tag); set('gHead', c.headline); set('gSub', c.sub); set('gRod', c.rodape); set('gCred', spec.credito); set('gHandle', spec.handle);
+    { const X = XT(), eb = $('#gExample'); if (eb) eb.textContent = (X && X.meta && X.meta.exampleLabel) || 'Ver exemplo pronto (GLP-1 e massa magra)'; }
     $('#gCredArte').checked = !!spec.creditoNaArte; $('#gAj').value = spec.ajusteY || 0; $('#gAjV').textContent = (spec.ajusteY || 0) + '%';
     SEGS.forEach(([id, key]) => $$('#' + id + ' button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === String(spec[key] == null ? '' : spec[key])))));
     const car = type === 'carrossel';
@@ -277,7 +279,8 @@ const Gen = (function () {
   }
   function loadExample() {
     if (!livePristine()) { if (!confirm('Substituir o carrossel atual pelo exemplo?\nO atual fica guardado: dá para restaurar na tela inicial.')) return; saveStore(); stash(type); }
-    spec = Object.assign(defaults('carrossel'), clone(EXAMPLE)); spec.formato = 'post'; syncUI(); buildSlides(); jsonOut(); cur = 0; schedule(); toast('Exemplo carregado. Troque os textos e escolha uma foto na aba Foto.', 3600);
+    const X = XT(), ex = X && X.meta && X.meta.example; // o tema protegido pode trazer o exemplo dele; sem ele, vale o WebDiet
+    spec = Object.assign(defaults('carrossel'), clone(ex || EXAMPLE)); if (X && X.meta && X.meta.handle && spec.handle === '@webdiet.com.br') spec.handle = X.meta.handle; spec.formato = 'post'; syncUI(); buildSlides(); jsonOut(); cur = 0; schedule(); toast('Exemplo carregado. Troque os textos e escolha uma foto na aba Foto.', 3600);
   }
 
   // ---- exportação
@@ -291,7 +294,8 @@ const Gen = (function () {
     try {
       await WD.loadFonts(); outs = await WD.renderAll(exportSpec(), photo); blobs = [];
       for (const o of outs) blobs.push(await toBlob(o.canvas));
-      const st = stamp(); files = blobs.map((b, i) => new File([b], 'webdiet-' + (type === 'cartao' ? 'post' : 'carrossel') + '-' + st + '-' + String(i + 1).padStart(2, '0') + '.png', { type: 'image/png' }));
+      const st = stamp(), pfx = (spec.tema && XTs()[spec.tema]) ? spec.tema : 'webdiet';
+      files = blobs.map((b, i) => new File([b], pfx + '-' + (type === 'cartao' ? 'post' : 'carrossel') + '-' + st + '-' + String(i + 1).padStart(2, '0') + '.png', { type: 'image/png' }));
       closeSheet(); const gal = $('#gGal'), links = $('#gDlLinks');
       files.forEach((f, i) => { const u = URL.createObjectURL(f); urls.push(u); const fg = document.createElement('figure'); fg.innerHTML = '<img alt=""><figcaption>' + (i + 1) + '</figcaption>'; fg.querySelector('img').src = u; gal.appendChild(fg);
         const a = document.createElement('a'); a.className = 'btn'; a.href = u; a.download = f.name; a.textContent = files.length > 1 ? 'Baixar ' + (i + 1) : 'Baixar arquivo'; links.appendChild(a); });
@@ -304,7 +308,7 @@ const Gen = (function () {
   }
   async function share() {
     if (!files.length) return;
-    try { if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, title: 'WebDiet posts' }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+    try { if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, title: (XT() ? XT().name + ' posts' : 'WebDiet posts') }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
     toast('compartilhar não disponível aqui: use “Baixar”', 3500);
   }
 
@@ -336,11 +340,12 @@ const Gen = (function () {
     const prev = XT(), X = XTs()[id] || null, oldH = prev && prev.meta ? prev.meta.handle : '@webdiet.com.br';
     spec.tema = X ? id : undefined; fixFor(X);
     if (spec.handle === oldH) spec.handle = X && X.meta && X.meta.handle ? X.meta.handle : '@webdiet.com.br';
+    if (window.TNT && window.TNT.setChrome) window.TNT.setChrome(X ? id : 'webdiet', X ? X.name : null);
     syncUI(); change(true);
   }
   function askUnlock() {
     const V = window.TNTVault, id = spec && spec.tema; if (asking || !V || !id) return; asking = true;
-    V.ensure(id).then((ok) => { asking = false; if (!spec || spec.tema !== id) return; if (ok && XTs()[id]) fixFor(XTs()[id]); else { spec.tema = undefined; fixFor(null); } syncUI(); change(false); });
+    V.ensure(id).then((ok) => { asking = false; if (!spec || spec.tema !== id) { pendingGen = null; return; } if (ok && XTs()[id]) { fixFor(XTs()[id]); if (pendingGen && pendingGen.tema === id && spec.handle === '@webdiet.com.br') spec.handle = pendingGen.handle; pendingGen = null; } else { spec.tema = undefined; fixFor(null); pendingGen = null; } syncUI(); change(false); });
   }
   function revertLocked() { // "bloquear": projetos que usavam o tema voltam ao padrão (também os backups)
     const V = window.TNTVault; if (!V) return;
@@ -353,6 +358,7 @@ const Gen = (function () {
     if (spec) fix(spec, type);
     try { Object.keys(store).forEach((t) => fix(store[t] && store[t].spec, t)); localStorage.setItem(GKEY, JSON.stringify(store)); } catch (e) {}
     try { const b = readBak(); Object.keys(b).forEach((t) => fix(b[t] && b[t].spec, t)); localStorage.setItem(BKEY, JSON.stringify(b)); } catch (e) {}
+    if (window.TNT && window.TNT.setChrome) window.TNT.setChrome('webdiet');
   }
   function init() {
     $$('#gTabs .tab').forEach((t) => { t.onclick = () => showTab(t.dataset.gtab); });
@@ -380,6 +386,7 @@ const Gen = (function () {
   function open(t) {
     if (!ready) { init(); ready = true; } else if (!skipSave) saveStore();
     type = t; const saved = store[t] && store[t].spec; spec = saved ? Object.assign(defaults(t), clone(saved)) : defaults(t);
+    if (spec.tema && window.TNTVault && window.TNTVault.isLockable(spec.tema) && !XTs()[spec.tema]) { pendingGen = { tema: spec.tema, handle: spec.handle }; spec.handle = '@webdiet.com.br'; } // trancado: a arroba da marca protegida não aparece no cartão WebDiet (volta se destravar em askUnlock)
     if (t === 'cartao') spec.slides = []; if (!['cartao', 'sobre', 'faixa', 'tipografico', 'blocos'].includes(spec.layout)) spec.layout = defaults(t).layout;
     photo = null; photoSrc = '';
     try { const d = localStorage.getItem(GKEY + '.img.' + t); if (d) setPhoto(d, true); } catch (e) {}
@@ -492,7 +499,8 @@ const Shell = (function () {
     $('#typeBar').hidden = !t; $('#homeBtn').hidden = !t;
     $$('#typeBar button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.type === t)));
     $('#typeBar').hidden = !t || t === 'conectar';
-    document.title = t === 'conectar' ? 'Conectar com minha IA · WebDiet posts' : t ? TITLES[t] + ' · WebDiet posts' : 'WebDiet posts · texto no traço';
+    const bn = (window.TNT && window.TNT.chromeName && window.TNT.chromeName()) || 'WebDiet';
+    document.title = t === 'conectar' ? 'Conectar com minha IA · ' + bn + ' posts' : t ? TITLES[t] + ' · ' + bn + ' posts' : bn + ' posts · texto no traço';
     if (t === 'conectar') Conn.render(); else if (t) { try { localStorage.setItem(LAST, t); } catch (e) {} } else markContinue();
     if (t === 'cartao' || t === 'carrossel') Gen.open(t);
     window.scrollTo(0, 0);

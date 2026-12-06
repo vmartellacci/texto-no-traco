@@ -119,3 +119,6 @@ Auditoria de uso em 390×844 (toque), como nutricionista no primeiro uso. Corrig
 
 ## v1.7 · tema protegido
 Temas protegidos ficam cifrados em `pack.js` (AES-GCM 256, chave PBKDF2-SHA256 com 310 mil voltas, sal e IV aleatórios) e são abertos no navegador por `vault.js` com a senha. O código público não tem nenhum dado do tema. "Lembrar neste aparelho" guarda só a chave derivada; "Bloquear" apaga a chave e devolve os projetos ao tema padrão.
+- **Tudo muda com o tema**: ao destravar, o topo ("VivioMed posts"), o título da aba e os arquivos exportados (`viviomed-post-…`, `viviomed-carrossel-…`) seguem o tema; o símbolo WebDiet do topo some. O manifesto e os ícones são da instalação (PWA) e não mudam. A tela Conectar continua WebDiet de propósito: o servidor MCP é o da WebDiet (não existe um MCP VivioMed).
+- **Trancado, nada vaza**: projeto salvo com tema protegido abre em WebDiet sem mostrar arroba, cores ou variante da marca; se a senha abrir, tudo volta (inclusive o exemplo do carrossel, quando o tema traz `meta.example` / `meta.exampleLabel`).
+- **Cofre**: se o pacote não carregar (sem rede), a chave lembrada não é apagada e a janela avisa que não conseguiu carregar — "Senha incorreta." só aparece quando a senha não abre o pacote.

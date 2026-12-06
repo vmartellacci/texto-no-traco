@@ -1359,6 +1359,7 @@ const DEFAULTS = {
 const state = Object.assign({}, DEFAULTS, { strokes: [] });
 const EXT = {};              // temas protegidos (cofre) registrados depois de destravar
 let pendingTheme = null;     // tema protegido pedido pelo projeto salvo, ainda trancado
+let pendingBrand = null;   // campos de marca do projeto salvo com tema protegido (só voltam se destravar)
 const isWD = () => state.theme === 'webdiet' || !!EXT[state.theme]; // strokes: {raw, path}
 let W = 1080, H = 1920;
 let workImg = null;          // canvas com a foto (≤ 2560 px)
@@ -1897,7 +1898,7 @@ function syncUI() {
   $('#rowLh').hidden = !blk; $('#rowBw').hidden = !blk; $('#repeatLbl').hidden = blk; $('#blockNote').hidden = !blk;
   document.querySelectorAll('#theme button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === state.theme));
   document.querySelectorAll('#tmode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === state.mode));
-  renderThemeCard(); $('#wdCard').hidden = !isWD(); { const X = EXT[state.theme]; $('#logoMode').hidden = !!X; $('#logoFile').parentElement.hidden = !!X; if (X) $('#bLogoReset').hidden = true; } $('#logoOn').checked = state.logoOn; $('#emAccent').checked = state.emAccent; if (document.activeElement !== $('#handle')) $('#handle').value = state.handle;
+  renderThemeCard(); $('#wdCard').hidden = !isWD(); { const X = EXT[state.theme]; $('#logoMode').hidden = !!X; $('#logoFile').parentElement.hidden = !!X; if (X) $('#bLogoReset').hidden = true; } $('#logoOn').checked = state.logoOn; $('#emAccent').checked = state.emAccent; if (document.activeElement !== $('#handle')) $('#handle').value = state.handle; { const X = EXT[state.theme]; $('#handle').placeholder = (X && X.state && X.state.handle) || (THEMES[state.theme] && THEMES[state.theme].handle) || ''; }
   document.querySelectorAll('#wdVar button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === state.wdVariant));
   document.querySelectorAll('#wdLay button').forEach(b => b.setAttribute('aria-pressed', b.dataset.y === (state.layout || 'sobre')));
   document.querySelectorAll('#logoMode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === state.logoMode));
@@ -1993,7 +1994,14 @@ function loadProject() {
     if (!FORMATS[state.format]) state.format = 'story';
     if (!FONTS.find(f => f.id === state.font)) state.font = DEFAULTS.font;
     if (!['curve', 'block'].includes(state.mode)) state.mode = 'curve';
-    if (window.TNTVault && window.TNTVault.isLockable(state.theme) && !EXT[state.theme]) { pendingTheme = state.theme; state.theme = 'webdiet'; state.font = 'fraunces'; }
+    if (window.TNTVault && window.TNTVault.isLockable(state.theme) && !EXT[state.theme]) {
+      pendingTheme = state.theme;
+      // trancado: nada da marca protegida fica visível (arroba, cores, variante) até destravar;
+      // os valores salvos ficam guardados em pendingBrand e voltam se a senha abrir
+      pendingBrand = { handle: state.handle, wdVariant: state.wdVariant, layout: state.layout, bgColor: state.bgColor, color: state.color, accent: state.accent, logoMode: state.logoMode, emAccent: state.emAccent };
+      state.theme = 'webdiet'; state.font = 'fraunces'; state.handle = '@webdiet.com.br'; state.wdVariant = 'grafite';
+      const gv = WD_VARIANTS.grafite; state.bgColor = gv.bgColor; state.color = gv.color; state.accent = gv.accent; state.logoMode = gv.logoMode; state.emAccent = gv.emAccent;
+    }
     else if (!['nanquim', 'webdiet'].includes(state.theme) && !EXT[state.theme]) state.theme = 'webdiet';
     state.tipo = 'texto';
     if (!['sobre', 'cartao', 'faixa', 'limpo'].includes(state.layout)) state.layout = 'sobre';
@@ -2178,6 +2186,20 @@ function applyLayout(id, silent) {
   rebuildBg(); syncUI(); saveProject(); requestRender();
   if (!silent) toast('layout · ' + (X ? X.layouts : WD_LAYOUTS)[id].label, 1400);
 }
+// ---- chrome da marca (topo, título, home): segue o tema ativo, não o padrão.
+// Só o tema protegido troca o chrome (Nanquim é tema de um editor, não uma marca do site).
+// O manifesto e os ícones são da instalação (PWA) e não mudam em tempo de execução.
+let chromeId = 'webdiet', chromeName = 'WebDiet';
+const CHROME_LEAD = 'Escolha o tipo de post. Tudo sai no tema WebDiet: Fraunces, grafite, lima e o símbolo da marca.';
+function setChrome(id, name) {
+  chromeId = (id && id !== 'webdiet' && id !== 'nanquim') ? id : 'webdiet';
+  chromeName = chromeId === 'webdiet' ? 'WebDiet' : (name || id);
+  const prot = chromeId !== 'webdiet';
+  const b = document.querySelector('#brand b'); if (b) b.innerHTML = chromeName + '<em>posts</em>';
+  const dot = document.getElementById('logoDot'); if (dot) { dot.style.visibility = prot ? 'hidden' : ''; dot.setAttribute('aria-label', chromeName); } // sem o símbolo da outra marca no topo
+  const lead = document.querySelector('#picker .lead'); if (lead) lead.textContent = prot ? 'Escolha o tipo de post.' : CHROME_LEAD;
+  if (document.title) document.title = document.title.replace(/ · [^·]+ posts$/, ' · ' + chromeName + ' posts');
+}
 function applyTheme(id, keep) {
   const X = EXT[id], t = X ? X.state : THEMES[id]; if (!t) return;
   const old = keep ? { wdVariant: state.wdVariant, layout: state.layout, handle: state.handle } : null;
@@ -2186,6 +2208,7 @@ function applyTheme(id, keep) {
   glyphCache.key = ''; rebuildBg(); syncUI(); saveProject(); requestRender();
   ensureFont().then(() => { glyphCache.key = ''; requestRender(); });
   toast(X ? 'tema ' + X.name : (id === 'webdiet' ? 'tema WebDiet' : 'tema Nanquim (Victor)'), 1800);
+  setChrome(id, X ? X.name : null);
 }
 // ---- temas protegidos (cofre): registro, escolha com senha, painel de marca
 function registerTheme(X) {
@@ -2205,7 +2228,7 @@ async function chooseTheme(id) {
 }
 function resolvePending() {
   const V = window.TNTVault, id = pendingTheme; if (!id || !V) return;
-  (async () => { const ok = await V.ensure(id); if (pendingTheme === id) { pendingTheme = null; if (ok && EXT[id]) applyTheme(id, true); } })();
+  (async () => { const ok = await V.ensure(id); if (pendingTheme === id) { pendingTheme = null; if (ok && EXT[id]) { applyTheme(id, true); if (pendingBrand) { const pb = pendingBrand; pendingBrand = null; state.handle = pb.handle; applyVariant(pb.wdVariant, true); applyLayout(pb.layout, true); syncUI(); saveProject(); requestRender(); } } else pendingBrand = null; } })();
 }
 let cardFor = 'webdiet'; const CARD0 = {};
 function renderThemeCard() {
@@ -2636,7 +2659,7 @@ function restoreTexto() { // troca o projeto atual pelo guardado (e guarda o atu
     return true;
   } catch (e) { return false; }
 }
-window.TNT = Object.assign(window.TNT || {}, { VERSION, toast, WD_LOGO, importTexto, restoreTexto, focusText, registerTheme, refresh: () => requestRender() });
+window.TNT = Object.assign(window.TNT || {}, { VERSION, toast, WD_LOGO, importTexto, restoreTexto, focusText, registerTheme, refresh: () => requestRender(), setChrome, chromeName: () => chromeName });
 window.__tnt = { debugGlyphs, state, applyTheme, applyVariant, applyLayout, autoRun, autoShow, autoBuild, autoCurve, autoHandleList, autoHit, autoDragStart, autoDragMove, autoDragEnd, autoAdj, autoReadjust, autoSetShape, curAm, autoUI, undo, getAuto: () => auto, layoutBlock, geometry: { filterPoints, chaikin, resample, buildPath, pointAt, layoutGlyphs, textPeriod, validateTrace }, renderPNG, drawScene, setFormat, ensureFont, syncUI, rebuildBg, requestRender, setWorkImage, pickMime, VERSION };
 })();
 </script>
