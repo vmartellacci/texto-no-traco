@@ -39,3 +39,11 @@ Como alternativa mais simples: **Settings → Pages → Deploy from a branch →
 - `node --check` no script do `index.html`.
 - `node tests/geometry.test.js`: testa suavização, reamostragem e posicionamento das letras.
 - `python3 tests/headless_test.py`: roda o app no Chrome headless (Playwright), desenha traços, exporta os PNGs de `samples/` e grava dois vídeos MP4 de teste.
+
+## v1.1
+
+- **Temas**: *Nanquim (Victor)* — fundo creme, tinta, assinatura com ponto vermelho — e *WebDiet* — identidade da marca (variantes Grafite, Lima, Verde e Claro; fonte Fraunces; símbolo da marca; arroba no topo). Trocar de tema troca a identidade inteira.
+- **Modo Bloco**: texto em linhas, alinhado à esquerda, com quebra automática. `*palavra*` vira negrito (opcionalmente na cor de destaque) e `|` quebra a linha. O modo Curva continua funcionando em qualquer tema.
+- **Logo do tema**: o símbolo da WebDiet vem embutido (Victor é sócio e autorizou). Dá para trocar por outro PNG/SVG/JPG; a troca fica só no aparelho (localStorage).
+- **Auto-contorno**: com uma foto, o botão ✦ acha o objeto principal (cor Lab contra os cantos + branco de prato, morfologia, contorno + casco convexo/elipse, tudo em JS no navegador, sem API) e propõe a frase correndo por fora dele (contorno completo/visível, arco superior, arco inferior). O resultado é um traço comum: dá para desfazer, animar, exportar ou desenhar por cima.
+- Testes: `node tests/geometry.test.js`, `node tests/autocontour.test.js`, `tests/check_js.sh`, `python3 tests/headless_test.py`, `python3 tests/theme_auto_test.py`.

@@ -16,7 +16,7 @@
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Playfair+Display:ital,wght@0,400;1,400&family=Caveat:wght@500&family=La+Belle+Aurore&family=Homemade+Apple&family=Dancing+Script:wght@500&family=Pinyon+Script&family=Bebas+Neue&family=Special+Elite&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Playfair+Display:ital,wght@0,400;1,400&family=Caveat:wght@500&family=La+Belle+Aurore&family=Homemade+Apple&family=Dancing+Script:wght@500&family=Pinyon+Script&family=Bebas+Neue&family=Special+Elite&family=Fraunces:opsz,wght@9..144,400;9..144,700&family=Newsreader:opsz,wght@6..72,400;6..72,700&family=DM+Sans:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root{
   --paper:#F4EFE6; --card:#FBF8F2; --ink:#141414; --mute:#6f6a60; --line:rgba(20,20,20,.13);
@@ -116,13 +116,19 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
   .stagewrap{top:0;padding-top:0}
   body{padding-bottom:104px}
 }
+.acchips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.acchip{flex:1 1 92px;min-width:92px;max-width:160px;border-radius:12px;border:1px solid var(--line);background:#fff;padding:6px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:500;line-height:1.15;touch-action:manipulation}
+.acchip canvas{width:100%;height:auto;border-radius:8px;background:#ddd;display:block}
+.acchip[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.seg.two button{min-height:44px}
+.dotc{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <header class="top">
   <div class="brand" id="brand"><span class="dot" id="logoDot"></span><b>texto no traço</b></div>
-  <span class="badge" id="badge">v1.0</span>
+  <span class="badge" id="badge">v1.1</span>
 </header>
 
 <main class="app">
@@ -150,11 +156,51 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
 
     <div id="p-fundo">
       <div class="card">
+        <h3>Tema</h3>
+        <div class="seg" id="theme">
+          <button data-t="nanquim">Nanquim (Victor)<small>creme · tinta · assinatura</small></button>
+          <button data-t="webdiet">WebDiet<small>marca · cores · logo · serifa</small></button>
+        </div>
+        <label class="toggle" style="margin-top:8px"><span>Moldura de painel (placa na praia)</span><input type="checkbox" id="frame"><i class="sl"></i></label>
+        <label class="toggle"><span>Grão no fundo</span><input type="checkbox" id="grain"><i class="sl"></i></label>
+        <p class="note">Um toque troca a identidade inteira: fundo, fonte, cores, layout, logo e assinatura. Dá para ajustar tudo depois.</p>
+      </div>
+      <div class="card" id="wdCard" hidden>
+        <h3>Marca WebDiet</h3>
+        <div class="seg" id="wdVar">
+          <button data-v="grafite"><i class="dotc" style="background:#343839"></i>Grafite<small>escuro + lima</small></button>
+          <button data-v="lima"><i class="dotc" style="background:#DBE826"></i>Lima<small>fundo lima</small></button>
+          <button data-v="verde"><i class="dotc" style="background:#0F6C53"></i>Verde<small>verde da marca</small></button>
+          <button data-v="claro"><i class="dotc" style="background:#FFEFE5;border:1px solid #bbb"></i>Claro<small>pêssego + verde</small></button>
+        </div>
+        <label class="toggle" style="margin-top:8px"><span>Logo da marca (canto superior direito)</span><input type="checkbox" id="logoOn"><i class="sl"></i></label>
+        <div class="seg" id="logoMode" style="margin-top:6px">
+          <button data-l="white">Branco</button><button data-l="original">Original</button><button data-l="dark">Escuro</button>
+        </div>
+        <label class="filebtn" style="min-height:48px;margin:10px 0 6px;background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:500">Trocar o logo (PNG/SVG/JPG)<input type="file" id="logoFile" accept="image/png,image/svg+xml,image/jpeg"></label>
+        <button class="btn" id="bLogoReset" style="width:100%" hidden>Voltar ao logo padrão</button>
+        <div style="margin-top:10px"><label for="handle" style="font-size:14px;color:var(--mute)">Arroba no topo (vazio = sem)</label>
+        <input type="text" id="handle" placeholder="@webdiet.com.br" autocomplete="off" autocapitalize="off" spellcheck="false" style="margin-top:4px"></div>
+        <label class="toggle" style="margin-top:6px"><span>Negrito com cor de destaque</span><input type="checkbox" id="emAccent"><i class="sl"></i></label>
+      </div>
+      <div class="card">
         <h3>Imagem</h3>
         <label class="filebtn">Escolher da galeria<input type="file" id="file" accept="image/*"></label>
         <button class="btn" id="bNoImg" style="width:100%" hidden>Remover imagem</button>
         <div class="row"><label for="dim">Película</label><input type="range" id="dim" min="-60" max="60" step="1" value="0"><span class="v" id="dimV">0</span></div>
         <p class="note">Película escurece (+) ou clareia (−) a foto para o texto ficar legível.</p>
+      </div>
+      <div class="card" id="acCard">
+        <h3>Auto-contorno</h3>
+        <button class="btn primary" id="bAuto" style="width:100%">✦ Auto-contorno</button>
+        <div class="row"><label for="acMargin">Distância</label><input type="range" id="acMargin" min="0" max="160" step="1"><span class="v" id="acMarginV"></span></div>
+        <div class="seg two" id="acShape" hidden style="margin-top:8px">
+          <button data-s="contour">Contorno</button>
+          <button data-s="convex">Suave</button>
+          <button data-s="ellipse">Elipse</button>
+        </div>
+        <div class="acchips" id="acChips"></div>
+        <p class="note" id="acNote">Escolha uma foto e toque no botão: a frase corre sozinha em volta do objeto principal. Escreva a frase na aba Texto antes (ou depois e toque no contorno de novo).</p>
       </div>
       <div class="card">
         <h3>Cor do fundo liso</h3>
@@ -172,9 +218,17 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
 
     <div id="p-texto" hidden>
       <div class="card">
+        <h3>Modo do texto</h3>
+        <div class="seg" id="tmode">
+          <button data-m="curve">Curva<small>desenhe o traço</small></button>
+          <button data-m="block">Bloco<small>linhas à esquerda</small></button>
+        </div>
+        <p class="note" id="blockNote">No bloco: *palavra* entre asteriscos fica em negrito e “|” quebra a linha.</p>
+      </div>
+      <div class="card">
         <h3>Frase</h3>
         <input type="text" id="text" placeholder="escreva sua frase" autocomplete="off" autocorrect="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="done">
-        <label class="toggle" style="margin-top:8px"><span>Repetir ao longo do traço</span><input type="checkbox" id="repeat"><i class="sl"></i></label>
+        <label class="toggle" id="repeatLbl" style="margin-top:8px"><span>Repetir ao longo do traço</span><input type="checkbox" id="repeat"><i class="sl"></i></label>
         <div class="row" id="sepRow"><label for="sep">Separador</label>
           <select id="sep">
             <option value=" · ">ponto médio ( · )</option>
@@ -195,6 +249,8 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
         <div class="row"><label for="spacing">Espaçamento</label><input type="range" id="spacing" min="-10" max="60" step="1"><span class="v" id="spacingV"></span></div>
         <div class="row"><label for="offset">Acima / abaixo</label><input type="range" id="offset" min="-200" max="200" step="1"><span class="v" id="offsetV"></span></div>
         <p class="note">Valores positivos levantam o texto da linha; negativos descem.</p>
+        <div class="row" id="rowLh"><label for="lh">Entrelinha</label><input type="range" id="lh" min="0.8" max="1.5" step="0.01"><span class="v" id="lhV"></span></div>
+        <div class="row" id="rowBw"><label for="blockW">Largura do bloco</label><input type="range" id="blockW" min="30" max="92" step="1"><span class="v" id="blockWV"></span></div>
       </div>
       <div class="card">
         <h3>Cor do texto</h3>
@@ -208,6 +264,7 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
         <div class="seg" id="sigC" style="margin-top:8px">
           <button data-c="bl">Canto esquerdo</button>
           <button data-c="br">Canto direito</button>
+          <button data-c="tr">Topo direito</button>
         </div>
       </div>
     </div>
@@ -253,7 +310,7 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
 <script>
 (() => {
 'use strict';
-const VERSION = 'v1.0';
+const VERSION = 'v1.1';
 
 /* <geometry> */
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -364,6 +421,312 @@ function layoutGlyphs(path, glyphs, o) {
 }
 /* </geometry> */
 
+/* <autocontour> */
+// ---- Auto-contorno: tudo em JS puro, sem API. Entrada: RGBA reduzido (~256 px) ----
+function acRng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function acLab(r, g, b) {
+  const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const R = f(r), G = f(g), B = f(b);
+  const X = (0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047, Y = 0.2126 * R + 0.7152 * G + 0.0722 * B, Z = (0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883;
+  const h = (t) => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  const fx = h(X), fy = h(Y), fz = h(Z);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+function acBlur(src, w, h, r) { // média móvel separável, borda replicada
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h), k = 2 * r + 1;
+  for (let y = 0; y < h; y++) {
+    let s = 0; const o = y * w;
+    for (let i = -r; i <= r; i++) s += src[o + Math.min(w - 1, Math.max(0, i))];
+    for (let x = 0; x < w; x++) { tmp[o + x] = s / k; s += src[o + Math.min(w - 1, x + r + 1)] - src[o + Math.max(0, x - r)]; }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = 0;
+    for (let i = -r; i <= r; i++) s += tmp[Math.min(h - 1, Math.max(0, i)) * w + x];
+    for (let y = 0; y < h; y++) { out[y * w + x] = s / k; s += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x]; }
+  }
+  return out;
+}
+function acKmeans(P, k, iters) { // P: [[L,a,b],...]
+  const rnd = acRng(7); const C = [P[Math.floor(rnd() * P.length)].slice()];
+  while (C.length < k) { // farthest-point init
+    let best = -1, bd = -1;
+    for (let i = 0; i < P.length; i++) { let d = 1e9; for (const c of C) d = Math.min(d, (P[i][0] - c[0]) ** 2 + (P[i][1] - c[1]) ** 2 + (P[i][2] - c[2]) ** 2); if (d > bd) { bd = d; best = i; } }
+    C.push(P[best].slice());
+  }
+  let cnt = new Array(k).fill(0);
+  for (let it = 0; it < iters; it++) {
+    const S = C.map(() => [0, 0, 0]); cnt = new Array(k).fill(0);
+    for (const p of P) {
+      let bi = 0, bd = 1e9;
+      for (let j = 0; j < k; j++) { const d = (p[0] - C[j][0]) ** 2 + (p[1] - C[j][1]) ** 2 + (p[2] - C[j][2]) ** 2; if (d < bd) { bd = d; bi = j; } }
+      S[bi][0] += p[0]; S[bi][1] += p[1]; S[bi][2] += p[2]; cnt[bi]++;
+    }
+    for (let j = 0; j < k; j++) if (cnt[j]) C[j] = [S[j][0] / cnt[j], S[j][1] / cnt[j], S[j][2] / cnt[j]];
+  }
+  return C.map((c, j) => ({ c, n: cnt[j] / P.length }));
+}
+function acOtsu(vals, max) {
+  const NB = 64, hist = new Float64Array(NB); let tot = 0;
+  for (const v of vals) { hist[Math.min(NB - 1, Math.floor(v / max * NB))]++; tot++; }
+  let sumAll = 0; for (let i = 0; i < NB; i++) sumAll += i * hist[i];
+  let wB = 0, sumB = 0, best = -1, bt = NB / 2;
+  for (let t = 0; t < NB; t++) {
+    wB += hist[t]; if (!wB) continue; const wF = tot - wB; if (!wF) break;
+    sumB += t * hist[t]; const mB = sumB / wB, mF = (sumAll - sumB) / wF, v = wB * wF * (mB - mF) ** 2;
+    if (v > best) { best = v; bt = t; }
+  }
+  return (bt + 1) / NB * max;
+}
+// máscara de primeiro plano: distância (Lab) ao modelo de fundo das bordas + dica de "branco de prato"
+function acSaliency(rgba, w, h) {
+  const n = w * h, L = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const lab = acLab(rgba[4 * i], rgba[4 * i + 1], rgba[4 * i + 2]); L[i] = lab[0]; A[i] = lab[1]; B[i] = lab[2]; }
+  const Lb = acBlur(acBlur(L, w, h, 2), w, h, 1), Ab = acBlur(acBlur(A, w, h, 2), w, h, 1), Bb = acBlur(acBlur(B, w, h, 2), w, h, 1);
+  // modelo de fundo = quatro cantos da foto (o objeto quase nunca ocupa os cantos; o prato cortado nas bordas fica de fora do modelo)
+  const cw = Math.max(3, Math.round(0.2 * w)), ch = Math.max(3, Math.round(0.2 * h)), samples = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if ((x < cw || x >= w - cw) && (y < ch || y >= h - ch)) samples.push([Lb[y * w + x], Ab[y * w + x], Bb[y * w + x]]);
+  const cl = acKmeans(samples, 4, 12).filter(c => c.n > 0.04).sort((p, q) => q.n - p.n);
+  const isWhite = (c) => c.c[0] > 78 && Math.hypot(c.c[1], c.c[2]) < 12;
+  const bgC = []; let cum = 0; // branco neutro só vira fundo se dominar os cantos (senão é prato cortado pelas bordas)
+  for (const c of cl) { if (cum >= 0.9) break; if (isWhite(c) && c.n < 0.6) continue; bgC.push(c.c); cum += c.n; }
+  const dist = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let d = 1e9; for (const c of bgC) d = Math.min(d, Math.sqrt((Lb[i] - c[0]) ** 2 + (Ab[i] - c[1]) ** 2 + (Bb[i] - c[2]) ** 2));
+    dist[i] = d;
+  }
+  let thr = acOtsu(dist, 80); thr = Math.max(thr * 0.85, 14);
+  // dica extra: "branco de prato" (claro e neutro), só quando os cantos não são brancos
+  const bgWhite = bgC.some(c => c[0] > 78 && Math.hypot(c[1], c[2]) < 14);
+  const mask = new Uint8Array(n); let area = 0;
+  for (let i = 0; i < n; i++) {
+    const white = !bgWhite && Lb[i] > 77 && Math.hypot(Ab[i], Bb[i]) < 15;
+    if (dist[i] > thr || white) { mask[i] = 1; area++; }
+  }
+  return { mask, dist, thr, area: area / n, bgClusters: bgC.length, bgC, bgWhite };
+}
+function acDilate(m, w, h, r) { // quadrado (2r+1), separável
+  const t = new Uint8Array(w * h), o = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = 0; for (let i = Math.max(0, x - r); i <= Math.min(w - 1, x + r); i++) if (m[y * w + i]) { v = 1; break; } t[y * w + x] = v; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let v = 0; for (let j = Math.max(0, y - r); j <= Math.min(h - 1, y + r); j++) if (t[j * w + x]) { v = 1; break; } o[y * w + x] = v; }
+  return o;
+}
+function acErode(m, w, h, r) { // erosão = fora da imagem conta como objeto (objeto cortado pela borda não encolhe ali)
+  const inv = new Uint8Array(w * h); for (let i = 0; i < inv.length; i++) inv[i] = m[i] ? 0 : 1;
+  const d = acDilate(inv, w, h, r), o = new Uint8Array(w * h); for (let i = 0; i < o.length; i++) o[i] = d[i] ? 0 : 1; return o;
+}
+function acFillHoles(m, w, h) {
+  const bgm = new Uint8Array(w * h), st = [];
+  const push = (x, y) => { if (x < 0 || y < 0 || x >= w || y >= h) return; const i = y * w + x; if (m[i] || bgm[i]) return; bgm[i] = 1; st.push(i); };
+  for (let x = 0; x < w; x++) { push(x, 0); push(x, h - 1); } for (let y = 0; y < h; y++) { push(0, y); push(w - 1, y); }
+  while (st.length) { const i = st.pop(), x = i % w, y = (i / w) | 0; push(x + 1, y); push(x - 1, y); push(x, y + 1); push(x, y - 1); }
+  const o = new Uint8Array(w * h); for (let i = 0; i < o.length; i++) o[i] = bgm[i] ? 0 : 1; return o;
+}
+function acLargest(m, w, h) { // maior componente (área, com leve preferência pelo centro)
+  const lab = new Int32Array(w * h), comps = []; let id = 0;
+  for (let s = 0; s < m.length; s++) {
+    if (!m[s] || lab[s]) continue; id++; const st = [s]; lab[s] = id; let a = 0, sx = 0, sy = 0;
+    while (st.length) { const i = st.pop(), x = i % w, y = (i / w) | 0; a++; sx += x; sy += y;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; const j = ny * w + nx; if (m[j] && !lab[j]) { lab[j] = id; st.push(j); } } }
+    const cx = sx / a / w - 0.5, cy = sy / a / h - 0.5;
+    comps.push({ id, a, cx: sx / a, cy: sy / a, score: a * (1 - 0.6 * Math.min(1, Math.hypot(cx, cy) * 1.6)) });
+  }
+  if (!comps.length) return { mask: new Uint8Array(w * h), area: 0, cx: w / 2, cy: h / 2 };
+  comps.sort((p, q) => q.score - p.score); const c = comps[0];
+  const o = new Uint8Array(w * h); for (let i = 0; i < o.length; i++) o[i] = lab[i] === c.id ? 1 : 0;
+  return { mask: o, area: c.a / (w * h), cx: c.cx, cy: c.cy };
+}
+function acKeepBig(m, w, h, frac) { // une os componentes com área >= frac * maior
+  const lab = new Int32Array(w * h), areas = [0]; let id = 0;
+  for (let s0 = 0; s0 < m.length; s0++) {
+    if (!m[s0] || lab[s0]) continue; id++; const st = [s0]; lab[s0] = id; let a = 0;
+    while (st.length) { const i = st.pop(), x = i % w, y = (i / w) | 0; a++;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue; const j = ny * w + nx; if (m[j] && !lab[j]) { lab[j] = id; st.push(j); } } }
+    areas.push(a);
+  }
+  const mx = Math.max(...areas), o = new Uint8Array(w * h); for (let i = 0; i < o.length; i++) if (lab[i] && areas[lab[i]] >= frac * mx) o[i] = 1;
+  o.nComps = areas.filter((a, i) => i && a >= frac * mx).length; return o;
+}
+function acBoundaryPts(m, w, h) { const P = []; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (m[y * w + x] && (x === 0 || y === 0 || x === w - 1 || y === h - 1 || !m[y * w + x - 1] || !m[y * w + x + 1] || !m[(y - 1) * w + x] || !m[(y + 1) * w + x])) P.push([x + 0.5, y + 0.5]); return P; }
+function acClean(m, w, h) {
+  const r = Math.max(1, Math.round(Math.min(w, h) / 90));
+  let x = acErode(acDilate(m, w, h, r), w, h, r);   // fecha buracos pequenos
+  x = acFillHoles(x, w, h);
+  x = acDilate(acErode(x, w, h, 1), w, h, 1);       // abre (leve): tira rebarbas sem apagar aros finos
+  const res = acLargest(x, w, h);
+  res.union = acKeepBig(x, w, h, 0.08);               // todos os blocos relevantes (ex.: aro do prato + comida)
+  return res;
+}
+// distância euclidiana (Felzenszwalb): para cada pixel, distância ao pixel de objeto mais próximo
+function acEdt(m, w, h) {
+  const INF = 1e20, g = new Float64Array(w * h), N = Math.max(w, h), f = new Float64Array(N), d = new Float64Array(N), v = new Int32Array(N), z = new Float64Array(N + 1);
+  for (let i = 0; i < g.length; i++) g[i] = m[i] ? 0 : INF;
+  const dt = (n) => {
+    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < n; q++) { let s; while (true) { s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); if (s <= z[k]) k--; else break; } k++; v[k] = q; z[k] = s; z[k + 1] = INF; }
+    k = 0; for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; }
+  };
+  for (let x = 0; x < w; x++) { for (let y = 0; y < h; y++) f[y] = g[y * w + x]; dt(h); for (let y = 0; y < h; y++) g[y * w + x] = d[y]; }
+  for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) f[x] = g[y * w + x]; dt(w); for (let x = 0; x < w; x++) g[y * w + x] = d[x]; }
+  const o = new Float32Array(w * h); for (let i = 0; i < o.length; i++) o[i] = Math.sqrt(g[i]); return o;
+}
+// contorno (Moore) do componente único; devolve pontos em coordenadas de pixel
+function acTrace(m, w, h) {
+  let sx = -1, sy = -1;
+  outer: for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (m[y * w + x]) { sx = x; sy = y; break outer; }
+  if (sx < 0) return [];
+  const D = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  const ins = (x, y) => x >= 0 && y >= 0 && x < w && y < h && m[y * w + x] === 1;
+  const pts = [[sx + 0.5, sy + 0.5]]; let cx = sx, cy = sy, b = 4, guard = 0, first = -1;
+  while (guard++ < 8 * w * h) {
+    let found = -1;
+    for (let i = 1; i <= 8; i++) { const d = (b + i) % 8; if (ins(cx + D[d][0], cy + D[d][1])) { found = d; break; } }
+    if (found < 0) break; // pixel isolado
+    const pd = (found + 7) % 8, px = cx + D[pd][0], py = cy + D[pd][1];
+    cx += D[found][0]; cy += D[found][1];
+    const bx = px - cx, by = py - cy; b = D.findIndex(q => q[0] === bx && q[1] === by);
+    if (first < 0) first = found;
+    if (cx === sx && cy === sy) break;
+    pts.push([cx + 0.5, cy + 0.5]);
+  }
+  return pts;
+}
+function acArea(pts) { let s = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; s += a.x * b.y - b.x * a.y; } return s / 2; }
+function acSmoothClosed(pts, win, passes) { // média móvel circular após reamostrar
+  let P = pts; const n0 = P.length; if (n0 < 8) return P;
+  for (let p = 0; p < passes; p++) {
+    const n = P.length, r = Math.max(1, Math.round(win / 2)), out = [];
+    for (let i = 0; i < n; i++) { let sx = 0, sy = 0; for (let j = -r; j <= r; j++) { const q = P[(i + j + n) % n]; sx += q.x; sy += q.y; } out.push({ x: sx / (2 * r + 1), y: sy / (2 * r + 1) }); }
+    P = out;
+  }
+  return P;
+}
+function acResampleClosed(P, step) {
+  const n = P.length, cum = [0]; for (let i = 0; i < n; i++) cum.push(cum[i] + Math.hypot(P[(i + 1) % n].x - P[i].x, P[(i + 1) % n].y - P[i].y));
+  const tot = cum[n], N = Math.max(8, Math.round(tot / step)), out = []; let j = 0;
+  for (let k = 0; k < N; k++) { const t = k * tot / N; while (cum[j + 1] < t) j++; const seg = cum[j + 1] - cum[j], u = seg > 0 ? (t - cum[j]) / seg : 0, a = P[j], b = P[(j + 1) % n]; out.push({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }); }
+  return out;
+}
+// contorno suave do objeto dilatado em `d` (px da imagem reduzida), em sentido horário na tela, em coordenadas do canvas (escala k)
+function acContourAt(edt, w, h, d, k) {
+  const m = new Uint8Array(w * h); for (let i = 0; i < m.length; i++) m[i] = edt[i] <= d ? 1 : 0;
+  const lg = acLargest(m, w, h).mask, raw = acTrace(lg, w, h);
+  if (raw.length < 12) return [];
+  let P = raw.map(q => ({ x: q[0], y: q[1] }));
+  P = acResampleClosed(P, 1);
+  P = acSmoothClosed(P, Math.max(5, Math.round(P.length * 0.035)), 2);
+  if (acArea(P) < 0) P.reverse();
+  return P.map(q => ({ x: q.x * k, y: q.y * k }));
+}
+// ---- elipse (prato): mínimos quadrados + RANSAC ----
+function acSolve(M, v) { const n = v.length; for (let i = 0; i < n; i++) { let p = i; for (let r = i + 1; r < n; r++) if (Math.abs(M[r][i]) > Math.abs(M[p][i])) p = r; if (Math.abs(M[p][i]) < 1e-12) return null; [M[i], M[p]] = [M[p], M[i]]; [v[i], v[p]] = [v[p], v[i]];
+  for (let r = i + 1; r < n; r++) { const f = M[r][i] / M[i][i]; for (let c = i; c < n; c++) M[r][c] -= f * M[i][c]; v[r] -= f * v[i]; } }
+  const x = new Array(n); for (let i = n - 1; i >= 0; i--) { let s = v[i]; for (let c = i + 1; c < n; c++) s -= M[i][c] * x[c]; x[i] = s / M[i][i]; } return x; }
+function acFitEllipse(pts) {
+  const n = pts.length; if (n < 5) return null; let mx = 0, my = 0; for (const p of pts) { mx += p.x; my += p.y; } mx /= n; my /= n;
+  let s = 0; for (const p of pts) s += Math.hypot(p.x - mx, p.y - my); s = s / n || 1;
+  const M = Array.from({ length: 5 }, () => new Array(5).fill(0)), v = new Array(5).fill(0);
+  for (const p of pts) { const x = (p.x - mx) / s, y = (p.y - my) / s, f = [x * x, x * y, y * y, x, y]; for (let i = 0; i < 5; i++) { v[i] += f[i]; for (let j = 0; j < 5; j++) M[i][j] += f[i] * f[j]; } }
+  const q = acSolve(M, v); if (!q) return null;
+  const [A, B, C, D, E] = q, det = A * C - B * B / 4; if (det <= 1e-12 || A + C <= 0) return null; // precisa ser elipse
+  const cx = (-D / 2 * C + E / 2 * B / 2) / det, cy = (-E / 2 * A + D / 2 * B / 2) / det; // Q c = -[D/2,E/2]
+  const kk = 1 + (A * cx * cx + B * cx * cy + C * cy * cy);
+  if (kk <= 0) return null;
+  const tr = A + C, df = Math.sqrt(Math.max(0, (A - C) ** 2 + B * B)), l1 = (tr + df) / 2, l2 = (tr - df) / 2;
+  if (l2 <= 0) return null;
+  const th = 0.5 * Math.atan2(B, A - C) + Math.PI / 2; // autovetor de l2 (menor) = eixo maior
+  const a1 = Math.sqrt(kk / l2), b1 = Math.sqrt(kk / l1);
+  return { cx: cx * s + mx, cy: cy * s + my, a: a1 * s, b: b1 * s, th };
+}
+function acEllipseDist(e, p) { const c = Math.cos(e.th), sn = Math.sin(e.th), dx = p.x - e.cx, dy = p.y - e.cy, u = (dx * c + dy * sn), v = (-dx * sn + dy * c), r = Math.sqrt((u / e.a) ** 2 + (v / e.b) ** 2); return r < 1e-9 ? Math.min(e.a, e.b) : Math.abs(r - 1) * Math.hypot(u, v) / r; }
+function acRansacEllipse(pts, tol, minAxis, maxAxis) {
+  if (pts.length < 12) return null; const rnd = acRng(11); let best = null, bestN = 0;
+  const ok = (e) => e && e.a >= e.b && e.b >= minAxis && e.a <= maxAxis && e.a / e.b < 3.2;
+  for (let it = 0; it < 500; it++) {
+    const S = []; while (S.length < 5) { const p = pts[Math.floor(rnd() * pts.length)]; if (!S.includes(p)) S.push(p); }
+    let e = acFitEllipse(S); if (!ok(e)) continue;
+    let cnt = 0; for (const p of pts) if (acEllipseDist(e, p) < tol) cnt++;
+    if (cnt > bestN) { bestN = cnt; best = e; }
+  }
+  if (!best) return null;
+  for (let r = 0; r < 3; r++) { const inl = pts.filter(p => acEllipseDist(best, p) < tol); const e = acFitEllipse(inl); if (!ok(e)) break; best = e; }
+  const inl = pts.filter(p => acEllipseDist(best, p) < tol);
+  // cobertura angular dos inliers
+  const bins = new Array(24).fill(0); for (const p of inl) { const ang = Math.atan2(p.y - best.cy, p.x - best.cx); bins[Math.min(23, Math.floor((ang + Math.PI) / (2 * Math.PI) * 24))] = 1; }
+  best.inliers = inl.length / pts.length; best.cover = bins.reduce((a, b) => a + b, 0) / 24; return best;
+}
+function acEllipsePoly(e, d, step) { // elipse deslocada para fora em d, horário na tela
+  const per = Math.PI * (3 * (e.a + e.b) - Math.sqrt((3 * e.a + e.b) * (e.a + 3 * e.b))) , N = Math.max(24, Math.round(per / step)), c = Math.cos(e.th), sn = Math.sin(e.th), out = [];
+  for (let i = 0; i < N; i++) { const t = i / N * 2 * Math.PI, ex = e.a * Math.cos(t), ey = e.b * Math.sin(t); let nx = Math.cos(t) / e.a, ny = Math.sin(t) / e.b; const nl = Math.hypot(nx, ny); nx /= nl; ny /= nl;
+    const wx = ex + nx * d, wy = ey + ny * d; out.push({ x: e.cx + wx * c - wy * sn, y: e.cy + wx * sn + wy * c }); }
+  if (acArea(out) < 0) out.reverse(); return out;
+}
+// divide um laço fechado em trechos "dentro do canvas"
+function acRuns(P, inside) {
+  const n = P.length, flags = P.map(inside); if (flags.every(Boolean)) return [{ closed: true, pts: P.slice() }]; if (!flags.some(Boolean)) return [];
+  let s = 0; while (flags[s]) s++; // primeiro ponto fora; começa logo depois
+  const runs = []; let cur = [];
+  for (let k = 1; k <= n; k++) { const i = (s + k) % n; if (flags[i]) cur.push(P[i]); else { if (cur.length) runs.push({ closed: false, pts: cur }); cur = []; } }
+  if (cur.length) runs.push({ closed: false, pts: cur });
+  return runs;
+}
+function acLen(pts) { let s = 0; for (let i = 1; i < pts.length; i++) s += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); return s; }
+function acLongestSub(pts, pred) { // maior trecho contíguo com pred verdadeiro
+  let best = [], cur = [];
+  for (const p of pts) { if (pred(p)) cur.push(p); else { if (acLen(cur) > acLen(best)) best = cur; cur = []; } }
+  if (acLen(cur) > acLen(best)) best = cur; return best;
+}
+function acStartLeft(P) { let k = 0; for (let i = 1; i < P.length; i++) if (P[i].x < P[k].x) k = i; return P.slice(k).concat(P.slice(0, k)); }
+// casco convexo (cadeia monótona) de pontos [x,y] e rasterização
+function acHull(P) {
+  const pts = P.map(q => [q[0], q[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (pts.length < 3) return pts;
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+  for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  lo.pop(); up.pop(); return lo.concat(up);
+}
+function acFillPoly(poly, w, h) { // preenchimento por varredura (polígono convexo ou não)
+  const m = new Uint8Array(w * h), n = poly.length;
+  for (let y = 0; y < h; y++) {
+    const xs = [], yc = y + 0.5;
+    for (let i = 0; i < n; i++) { const a = poly[i], b = poly[(i + 1) % n]; if ((a[1] <= yc && b[1] > yc) || (b[1] <= yc && a[1] > yc)) xs.push(a[0] + (yc - a[1]) / (b[1] - a[1]) * (b[0] - a[0])); }
+    xs.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.round(xs[k] - 0.5)); x <= Math.min(w - 1, Math.round(xs[k + 1] - 0.5)); x++) m[y * w + x] = 1;
+  }
+  return m;
+}
+// pontos de borda fortes (Sobel sobre luminância suavizada), em pixels da imagem reduzida
+function acEdgePoints(rgba, w, h, pct) {
+  const n = w * h, g = new Float32Array(n); for (let i = 0; i < n; i++) g[i] = 0.299 * rgba[4 * i] + 0.587 * rgba[4 * i + 1] + 0.114 * rgba[4 * i + 2];
+  const b = acBlur(g, w, h, 1), mag = new Float32Array(n), vals = [];
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, gx = -b[i - w - 1] - 2 * b[i - 1] - b[i + w - 1] + b[i - w + 1] + 2 * b[i + 1] + b[i + w + 1], gy = -b[i - w - 1] - 2 * b[i - w] - b[i - w + 1] + b[i + w - 1] + 2 * b[i + w] + b[i + w + 1];
+    mag[i] = Math.hypot(gx, gy); vals.push(mag[i]);
+  }
+  vals.sort((p, q) => p - q); const thr = vals[Math.floor(vals.length * pct)], pts = [];
+  for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) { const i = y * w + x; if (mag[i] >= thr && mag[i] >= mag[i - 1] && mag[i] >= mag[i + 1] && mag[i] >= mag[i - w] && mag[i] >= mag[i + w]) pts.push([x + 0.5, y + 0.5]); }
+  return pts;
+}
+// elipse que ENVOLVE o objeto (>= enc dos pontos do casco) e tem mais bordas fortes sobre ela; prefere a menor entre as bem suportadas
+function acEnclosingEllipse(edge, hullPts, tol, minAxis, maxAxis, enc) {
+  if (edge.length < 30 || hullPts.length < 6) return null; const rnd = acRng(21), cands = [];
+  const inside = (e, p) => { const c = Math.cos(e.th), sn = Math.sin(e.th), dx = p.x - e.cx, dy = p.y - e.cy; return ((dx * c + dy * sn) / (e.a * 1.06)) ** 2 + ((-dx * sn + dy * c) / (e.b * 1.06)) ** 2 <= 1; };
+  for (let it = 0; it < 900; it++) {
+    const S = []; while (S.length < 5) { const q = edge[Math.floor(rnd() * edge.length)]; if (!S.includes(q)) S.push(q); }
+    const e = acFitEllipse(S); if (!e || !(e.a >= e.b && e.b >= minAxis && e.a <= maxAxis && e.a / e.b < 2.6)) continue;
+    let ins = 0; for (const q of hullPts) if (inside(e, q)) ins++; if (ins / hullPts.length < enc) continue;
+    let cnt = 0; for (const q of edge) if (acEllipseDist(e, q) < tol) cnt++;
+    cands.push({ e, cnt });
+  }
+  if (!cands.length) return null; const mx = Math.max(...cands.map(c => c.cnt));
+  const good = cands.filter(c => c.cnt >= 0.75 * mx).sort((p, q) => p.e.a * p.e.b - q.e.a * q.e.b)[0];
+  let best = good.e;
+  for (let r = 0; r < 3; r++) { const inl = edge.filter(q => acEllipseDist(best, q) < tol); const e = acFitEllipse(inl); if (!e || !(e.a >= e.b && e.b >= minAxis && e.a <= maxAxis)) break; let ins = 0; for (const q of hullPts) if (inside(e, q)) ins++; if (ins / hullPts.length < enc) break; best = e; }
+  const inl = edge.filter(q => acEllipseDist(best, q) < tol), bins = new Array(24).fill(0);
+  for (const q of inl) bins[Math.min(23, Math.floor((Math.atan2(q.y - best.cy, q.x - best.cx) + Math.PI) / (2 * Math.PI) * 24))] = 1;
+  best.support = inl.length; best.cover = bins.reduce((a, b2) => a + b2, 0) / 24; return best;
+}
+/* </autocontour> */
+
 // ---------- estado ----------
 const FORMATS = { story: [1080, 1920], post: [1080, 1350], square: [1080, 1080] };
 const FONTS = [
@@ -378,6 +741,8 @@ const FONTS = [
   { id: 'pinyon', cat: 'Caligrafia', label: 'Pinyon', family: 'Pinyon Script', style: 'normal', weight: 400, fb: 'cursive' },
   { id: 'bebas', cat: 'Título forte', label: 'BEBAS', family: 'Bebas Neue', style: 'normal', weight: 400, fb: 'Impact, sans-serif' },
   { id: 'elite', cat: 'Máquina de escrever', label: 'Datilografia', family: 'Special Elite', style: 'normal', weight: 400, fb: 'Courier New, monospace' },
+  { id: 'fraunces', cat: 'Editorial', label: 'Fraunces', family: 'Fraunces', style: 'normal', weight: 430, opsz: 30, fb: 'Georgia, serif' },
+  { id: 'newsreader', cat: 'Editorial', label: 'Newsreader', family: 'Newsreader', style: 'normal', weight: 420, opsz: 24, fb: 'Georgia, serif' },
 ];
 const INK = '#141414', RED = '#C8102E', CREAM = '#F4EFE6';
 const DEFAULTS = {
@@ -385,6 +750,7 @@ const DEFAULTS = {
   size: 96, spacing: 2, offset: 0, color: INK, showGuide: false, shadow: false,
   signature: false, sigCorner: 'br', bgColor: CREAM, dim: 0,
   amode: 'write', dur: 7, speed: 160, quality: '1080', strokes: [],
+  theme: 'nanquim', wdVariant: 'grafite', accent: '#DBE826', emAccent: true, logoOn: false, logoMode: 'white', handle: '', mode: 'curve', frame: false, bgStyle: 'plain', lh: 0.96, blockW: 78, acMargin: 30,
 };
 const state = Object.assign({}, DEFAULTS, { strokes: [] }); // strokes: {raw, path}
 let W = 1080, H = 1920;
@@ -409,14 +775,77 @@ function toast(msg, ms, err) {
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = (t) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 function fontDef() { return FONTS.find(f => f.id === state.font) || FONTS[4]; }
-function fontStr(px) { const f = fontDef(); return `${f.style} ${f.weight} ${px}px "${f.family}", ${f.fb}`; }
+function fontStr(px, wt) { const f = fontDef(); return `${f.style} ${wt || f.weight} ${px}px "${f.family}", ${f.fb}`; }
+function fpx(px) { const f = fontDef(); const fs = f.opsz && px > f.opsz ? f.opsz : px; return { fs, k: px / fs }; } // tamanho óptico fixo (o canvas ajusta o contraste ao tamanho em px)
+function boldW() { return fontDef().weight >= 600 ? 900 : 700; }
 function normText() {
-  let t = (state.text || '').replace(/\s+/g, ' ').trim();
+  let t = (state.text || '').replace(/\*/g, '').replace(/\|/g, ' ').replace(/\s+/g, ' ').trim();
+  return state.upper ? t.toLocaleUpperCase('pt-BR') : t;
+}
+function blockSrc() {
+  const t = (state.text || '').replace(/[ \t]+/g, ' ').trim();
   return state.upper ? t.toLocaleUpperCase('pt-BR') : t;
 }
 function sigInk() { return state.color.toLowerCase() === RED.toLowerCase() ? INK : state.color; }
 
 // ---------- fundo ----------
+let noiseTile = null;
+function getNoise() {
+  if (noiseTile) return noiseTile;
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d'), im = x.createImageData(256, 256), r = acRng(1234);
+  for (let i = 0; i < 256 * 256; i++) {
+    const g = (r() + r() + r()) / 3, lum = g > 0.5 ? 255 : 0;
+    im.data[4 * i] = im.data[4 * i + 1] = im.data[4 * i + 2] = lum; im.data[4 * i + 3] = Math.min(255, Math.abs(g - 0.5) * 2 * 120);
+  }
+  x.putImageData(im, 0, 0); noiseTile = c; return c;
+}
+function grainFill(c, x, y, w, h, k) { // grão procedural (determinístico), k = intensidade 0..1
+  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+  c.globalAlpha = k; const pat = c.createPattern(getNoise(), 'repeat');
+  c.scale(1.15, 1.15); c.translate(0, 0); c.fillStyle = pat; c.fillRect(x / 1.15, y / 1.15, w / 1.15, h / 1.15);
+  c.restore();
+}
+function hexLum(h) { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return 0.5; const n = parseInt(m[1], 16); return (0.2126 * (n >> 16) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255; }
+function drawGrain(c, x, y, w, h) {
+  c.fillStyle = state.bgColor; c.fillRect(x, y, w, h);
+  const g = c.createRadialGradient(x + w * 0.5, y + h * 0.42, Math.min(w, h) * 0.1, x + w * 0.5, y + h * 0.5, Math.max(w, h) * 0.75);
+  const lum = hexLum(state.bgColor); g.addColorStop(0, `rgba(255,255,255,${lum > 0.5 ? 0.12 : 0.045})`); g.addColorStop(1, `rgba(0,0,0,${lum > 0.5 ? 0.07 : 0.20})`);
+  c.fillStyle = g; c.fillRect(x, y, w, h);
+  grainFill(c, x, y, w, h, hexLum(state.bgColor) > 0.5 ? 0.35 : 0.55);
+}
+function frameGeom() {
+  const fx = 0.168 * W, fw = 0.70 * W, ft = 0.075 * H, sb = 0.82 * H, inset = 0.009 * W;
+  return { fx, fw, ft, sb, inset, sx: fx + inset, sw: fw - 2 * inset, sy: ft + inset, sh: sb - ft - inset };
+}
+function drawFrameScene(c) { // placa fotografada na praia, em tons de cinza
+  const g = frameGeom(), r = acRng(99);
+  let gr = c.createLinearGradient(0, 0, 0, H * 0.6); gr.addColorStop(0, '#8d8d8d'); gr.addColorStop(1, '#bcbcbc');
+  c.fillStyle = gr; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 16; i++) { // faixas de nuvem
+    c.save(); c.globalAlpha = 0.03 + r() * 0.05; c.fillStyle = r() > 0.5 ? '#ffffff' : '#6a6a6a'; c.beginPath();
+    c.ellipse(W * r(), H * (0.02 + r() * 0.5), W * (0.25 + r() * 0.4), H * (0.008 + r() * 0.02), 0, 0, 7); c.fill(); c.restore();
+  }
+  const hy = H * 0.575, sandY = H * 0.745;
+  gr = c.createLinearGradient(0, hy, 0, sandY); gr.addColorStop(0, '#767676'); gr.addColorStop(1, '#a4a4a4'); c.fillStyle = gr; c.fillRect(0, hy, W, sandY - hy);
+  for (let i = 0; i < 40; i++) { c.fillStyle = `rgba(255,255,255,${0.05 + r() * 0.1})`; c.fillRect(W * r(), hy + (sandY - hy) * r(), W * (0.03 + r() * 0.09), 1.5 + r() * 2); }
+  gr = c.createLinearGradient(0, sandY, 0, H); gr.addColorStop(0, '#c2bab2'); gr.addColorStop(1, '#a89e94'); c.fillStyle = gr; c.fillRect(0, sandY, W, H - sandY);
+  grainFill(c, 0, 0, W, H, 0.5);
+  // sombra suave + base metálica
+  c.save(); c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = W * 0.04; c.shadowOffsetY = W * 0.01; c.fillStyle = '#6d6d6d'; c.fillRect(g.fx, g.ft, g.fw, H - g.ft + 60); c.restore();
+  gr = c.createLinearGradient(0, g.sb, 0, H); gr.addColorStop(0, '#d2c8c0'); gr.addColorStop(0.35, '#b5a89d'); gr.addColorStop(1, '#8f8175');
+  c.fillStyle = gr; c.fillRect(g.fx, g.sb, g.fw, H - g.sb);
+  c.save(); c.beginPath(); c.rect(g.fx, g.sb, g.fw, H - g.sb); c.clip();
+  for (let i = 0; i < 160; i++) { c.fillStyle = r() > 0.5 ? `rgba(255,255,255,${0.03 + r() * 0.06})` : `rgba(0,0,0,${0.03 + r() * 0.05})`; c.fillRect(g.fx, g.sb + (H - g.sb) * r(), g.fw, 1 + r() * 2); }
+  c.restore();
+  // moldura metálica
+  gr = c.createLinearGradient(g.fx, 0, g.fx + g.fw, 0); [[0, '#7f7f7f'], [0.08, '#d8d8d8'], [0.5, '#9d9d9d'], [0.92, '#d2d2d2'], [1, '#777777']].forEach(a => gr.addColorStop(a[0], a[1]));
+  c.fillStyle = gr; c.fillRect(g.fx, g.ft, g.fw, g.sb - g.ft + H * 0.006);
+  c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(g.fx, g.ft, g.fw, Math.max(2, W * 0.002));
+  // tela
+  drawGrain(c, g.sx, g.sy, g.sw, g.sh);
+  c.strokeStyle = 'rgba(255,255,255,.05)'; c.lineWidth = 2; const q = W * 0.016; c.strokeRect(g.sx + q, g.sy + q, g.sw - 2 * q, g.sh - 2 * q);
+}
 function rebuildBg() {
   bg.width = W; bg.height = H;
   bgx.fillStyle = state.bgColor; bgx.fillRect(0, 0, W, H);
@@ -430,7 +859,8 @@ function rebuildBg() {
       bgx.fillStyle = state.dim > 0 ? `rgba(0,0,0,${state.dim / 100})` : `rgba(255,255,255,${-state.dim / 100})`;
       bgx.fillRect(0, 0, W, H);
     }
-  }
+  } else if (state.frame) drawFrameScene(bgx);
+  else if (state.bgStyle === 'grain') drawGrain(bgx, 0, 0, W, H);
 }
 
 function setFormat(f, keepStrokes) {
@@ -441,6 +871,7 @@ function setFormat(f, keepStrokes) {
   }
   state.format = f; W = nw; H = nh;
   cv.width = W; cv.height = H;
+  if (typeof autoReset === 'function' && auto) autoReset();
   rebuildBg(); fit(); requestRender();
 }
 
@@ -467,10 +898,11 @@ function setWorkImage(img) {
   c.width = Math.max(1, Math.round(iw * k)); c.height = Math.max(1, Math.round(ih * k));
   const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height);
   workImg = c; $('#bNoImg').hidden = false;
+  if (auto) autoReset();
   rebuildBg(); requestRender();
 }
 function removeImage() {
-  workImg = null; $('#bNoImg').hidden = true;
+  workImg = null; $('#bNoImg').hidden = true; if (auto) autoReset();
   try { localStorage.removeItem(STORE + '.img'); } catch (e) {}
   rebuildBg(); requestRender();
 }
@@ -483,9 +915,8 @@ function getGlyphs() {
   const str = state.repeat ? t + state.sep : t;
   const key = fontStr(100) + '|' + str;
   if (glyphCache.key === key) return glyphCache.list;
-  meas.font = fontStr(100);
-  const k = state.size / 100;
-  glyphCache = { key, list: Array.from(str).map(ch => ({ ch, w100: meas.measureText(ch).width })) };
+  const F = fpx(100); meas.font = fontStr(F.fs);
+  glyphCache = { key, list: Array.from(str).map(ch => ({ ch, w100: meas.measureText(ch).width * F.k })) };
   return glyphCache.list;
 }
 function scaledGlyphs() {
@@ -495,7 +926,7 @@ function scaledGlyphs() {
 }
 
 function getPath(s) {
-  if (s.path === undefined || s.path === null) s.path = buildPath(s.raw);
+  if (s.path === undefined || s.path === null) { s.path = buildPath(s.raw); if (s.path) s.path.userShift = s.shift || 0; }
   return s.path;
 }
 
@@ -508,13 +939,20 @@ function drawLine(c, path, color, lw, alpha, dash) {
   c.stroke(); c.restore();
 }
 
-function drawSignature(c) {
-  const w = W * 0.19, sc = w / 100, m = W * 0.06;
+function sigRect() {
+  const tr = state.sigCorner === 'tr', w = tr ? W * 0.13 : W * 0.19, sc = w / 100, m = W * 0.06;
+  if (tr) {
+    if (state.frame && !workImg) { const g = frameGeom(); return { x: g.fx + g.fw - 0.07 * W - w, y: g.sy + 0.065 * W, w }; }
+    return { x: W - 0.11 * W - w, y: Math.max(H * 0.055, W * 0.07), w };
+  }
   const x = state.sigCorner === 'bl' ? m : W - m - w;
-  const y = H - m - 60 * sc - (H > W * 1.5 ? H * 0.05 : 0);
+  return { x, y: H - m - 60 * sc - (H > W * 1.5 ? H * 0.05 : 0), w };
+}
+function drawSignature(c) {
+  const r = sigRect(), sc = r.w / 100;
   c.save();
-  c.translate(x, y); c.scale(sc, sc);
-  c.strokeStyle = sigInk(); c.lineWidth = 3.4; c.lineCap = 'round'; c.lineJoin = 'round';
+  c.translate(r.x, r.y); c.scale(sc, sc);
+  c.strokeStyle = sigInk(); c.lineWidth = state.sigCorner === 'tr' ? 5 : 3.4; c.lineCap = 'round'; c.lineJoin = 'round';
   c.beginPath();
   c.moveTo(2, 50);
   c.bezierCurveTo(18, 54, 36, 44, 44, 30);
@@ -523,8 +961,91 @@ function drawSignature(c) {
   c.bezierCurveTo(37, 27, 58, 18, 76, 30);
   c.bezierCurveTo(84, 35, 92, 36, 98, 30);
   c.stroke();
-  c.fillStyle = RED; c.beginPath(); c.arc(98, 49, 4.6, 0, Math.PI * 2); c.fill();
+  c.fillStyle = RED; c.beginPath(); c.arc(98, 49, state.sigCorner === 'tr' ? 6.4 : 4.6, 0, Math.PI * 2); c.fill();
   c.restore();
+}
+
+// ---------- texto em bloco ----------
+const hasLS = (c) => !window.__tntNoLS && ('letterSpacing' in c);
+function runWidth(c, s, t) { if (hasLS(c)) { c.letterSpacing = t + 'px'; return c.measureText(s).width; } let w = 0; for (const ch of s) w += c.measureText(ch).width + t; return w; }
+function drawRun(c, s, x, y, t) { if (hasLS(c)) { c.letterSpacing = t + 'px'; c.fillText(s, x, y); return; } let cx = x; for (const ch of s) { c.fillText(ch, cx, y); cx += c.measureText(ch).width + t; } }
+function parseBlock(src) { // *negrito*, "|" quebra linha
+  const words = []; let cur = null, bold = false;
+  const push = () => { if (cur && cur.runs.length) words.push(cur); cur = null; };
+  for (const ch of src) {
+    if (ch === '*') { bold = !bold; continue; }
+    if (ch === '|' || ch === '\n') { push(); words.push({ br: true }); continue; }
+    if (/\s/.test(ch)) { push(); continue; }
+    if (!cur) cur = { runs: [] };
+    const last = cur.runs[cur.runs.length - 1];
+    if (last && last.b === bold) last.s += ch; else cur.runs.push({ s: ch, b: bold });
+  }
+  push(); return words;
+}
+function layoutBlock(c, size, maxW, track) {
+  const words = parseBlock(blockSrc()), lines = []; let line = { items: [], w: 0 }, count = 0;
+  c.font = fontStr(size); const spW = runWidth(c, ' ', track);
+  for (const wd of words) {
+    if (wd.br) { lines.push(line); line = { items: [], w: 0 }; continue; }
+    let ww = 0; const runs = wd.runs.map(r => { c.font = fontStr(size, r.b ? boldW() : undefined); const w = runWidth(c, r.s, track); ww += w; return { s: r.s, b: r.b, w }; });
+    if (line.items.length && line.w + spW + ww > maxW) { lines.push(line); line = { items: [], w: 0 }; }
+    const x = line.items.length ? line.w + spW : 0;
+    line.items.push({ runs, x, w: ww, idx: count++ }); line.w = x + ww;
+  }
+  lines.push(line);
+  while (lines.length > 1 && !lines[lines.length - 1].items.length) lines.pop();
+  return { lines, count };
+}
+function blockGeom() {
+  if (state.frame && !workImg) { const g = frameGeom(); return { x: g.fx + 0.099 * W, maxW: W * state.blockW / 100, bottom: g.sy + 0.64 * g.sh }; }
+  return { x: W * 0.11, maxW: W * state.blockW / 100, bottom: H * 0.84 };
+}
+function drawBlock(c, o) {
+  if (!blockSrc()) return;
+  const size = state.size, G = blockGeom(), F = fpx(size), fs = F.fs, K = F.k, track = state.spacing / K;
+  c.save(); c.textBaseline = 'alphabetic'; c.textAlign = 'left'; c.fillStyle = state.color;
+  c.scale(K, K);
+  const L = layoutBlock(c, fs, G.maxW / K, track), lhpx = fs * state.lh;
+  const base0 = (G.bottom - state.offset) / K - (L.lines.length - 1) * lhpx;
+  if (state.shadow) { c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = size * 0.18; c.shadowOffsetY = size * 0.03; }
+  const a = o.anim; let nShow = L.count;
+  if (a) nShow = ease(clamp(a.t / (a.dur * 0.8), 0, 1)) * L.count;
+  L.lines.forEach((ln, li) => {
+    const y = base0 + li * lhpx;
+    for (const it of ln.items) {
+      const al = clamp(nShow - it.idx, 0, 1); if (al <= 0) continue;
+      c.globalAlpha = al; let x = G.x / K + it.x;
+      for (const r of it.runs) { c.font = fontStr(fs, r.b ? boldW() : undefined); c.fillStyle = r.b && state.emAccent ? state.accent : state.color; drawRun(c, r.s, x, y, track); x += r.w; }
+    }
+  });
+  if (hasLS(c)) c.letterSpacing = '0px';
+  c.restore();
+}
+
+// ---------- marca: logo + arroba ----------
+let logoImg = null, logoCustom = false; const tintCache = {};
+function loadLogo(src, custom) { const im = new Image(); im.onload = () => { logoImg = im; logoCustom = !!custom; for (const k in tintCache) delete tintCache[k]; $('#bLogoReset').hidden = !logoCustom; requestRender(); }; im.src = src; }
+function tinted(mode) {
+  if (!logoImg) return null; if (mode === 'original') return logoImg;
+  const key = mode + (logoCustom ? 'c' : 'd'); if (tintCache[key]) return tintCache[key];
+  const iw = logoImg.naturalWidth || 320, ih = logoImg.naturalHeight || 320, k = Math.min(1, 640 / Math.max(iw, ih)), c = document.createElement('canvas'); c.width = Math.round(iw * k); c.height = Math.round(ih * k);
+  const x = c.getContext('2d'); x.drawImage(logoImg, 0, 0, c.width, c.height); x.globalCompositeOperation = 'source-in'; x.fillStyle = mode === 'white' ? '#FFFFFF' : '#1E2423'; x.fillRect(0, 0, c.width, c.height);
+  return (tintCache[key] = c);
+}
+function brandGeom() { // posição do logo e do arroba (referência: placa → logo redondo no topo direito do painel)
+  if (state.frame && !workImg) { const g = frameGeom(), d = 0.075 * W; return { lx: g.fx + g.fw - 0.075 * W - d, ly: g.sy + 0.07 * W, d, hx: g.fx + g.fw / 2, hy: -1 }; }
+  const d = 0.07 * W, cy = Math.max(H * 0.066, W * 0.07); return { lx: W - 0.11 * W - d, ly: cy - d / 2, d, hx: W / 2, hy: cy };
+}
+function drawBrand(c) {
+  const G = brandGeom();
+  if (state.handle && G.hy >= 0) {
+    c.save(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = state.color; c.globalAlpha = 0.92; c.font = `500 ${Math.round(W * 0.027)}px "DM Sans", system-ui, sans-serif`;
+    if (hasLS(c)) c.letterSpacing = '0px'; c.fillText(state.handle, G.hx, G.hy); c.restore();
+  }
+  if (!state.logoOn) return;
+  const im = tinted(state.logoMode);
+  if (im) { const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, k = Math.min(G.d / iw, G.d / ih), w = iw * k, h = ih * k; c.drawImage(im, G.lx + (G.d - w) / 2, G.ly + (G.d - h) / 2, w, h); }
+  else { c.save(); c.strokeStyle = state.color; c.globalAlpha = 0.7; c.lineWidth = 3; c.setLineDash([6, 6]); c.beginPath(); c.arc(G.lx + G.d / 2, G.ly + G.d / 2, G.d / 2, 0, 7); c.stroke(); c.restore(); }
 }
 
 // o = {guide, overlay, anim:{mode,t,dur,speed}, live}
@@ -533,26 +1054,26 @@ function drawScene(c, o) {
   c.globalAlpha = 1; c.shadowColor = 'transparent'; c.shadowBlur = 0;
   c.clearRect(0, 0, W, H);
   c.drawImage(bg, 0, 0);
+  const txt = normText();
+  if (state.mode === 'block') { drawBlock(c, o); drawBrand(c); if (state.signature) drawSignature(c); return; }
   const paths = [];
   for (const s of state.strokes) { const p = getPath(s); if (p) paths.push(p); }
   const live = o.live ? buildPath(o.live) : null;
   if (live) paths.push(live);
-  const txt = normText();
 
   if (o.guide && !o.anim) for (const p of paths) drawLine(c, p, state.color, 4, 0.85);
   if (o.overlay && (!txt || o.live) && !(o.guide)) for (const p of paths) drawLine(c, p, RED, 5, 0.75, [14, 12]);
-  if (o.overlay && o.live && o.live.length === 1) { /* ponto inicial */ }
 
   if (txt && paths.length) {
     const glyphs = scaledGlyphs();
     const sp = state.spacing, period = textPeriod(glyphs, sp);
-    c.font = fontStr(state.size);
+    const FP = fpx(state.size); c.font = fontStr(FP.fs);
     c.fillStyle = state.color; c.textBaseline = 'middle'; c.textAlign = 'left';
     if (state.shadow) { c.shadowColor = 'rgba(0,0,0,.5)'; c.shadowBlur = state.size * 0.18; c.shadowOffsetY = state.size * 0.03; }
     const a = o.anim;
     const np = paths.length;
     paths.forEach((path, pi) => {
-      let shift = 0;
+      let shift = path.userShift || 0;
       if (a && a.mode === 'flow') {
         shift = state.repeat ? a.t * a.speed : -period + ((a.t * a.speed) % (path.total + period));
       }
@@ -574,13 +1095,14 @@ function drawScene(c, o) {
         if (al <= 0) continue;
         c.globalAlpha = al;
         const cs = Math.cos(g.a), sn = Math.sin(g.a);
-        c.setTransform(cs, sn, -sn, cs, g.x, g.y);
-        c.fillText(g.ch, -g.w / 2, -state.offset);
+        c.setTransform(cs * FP.k, sn * FP.k, -sn * FP.k, cs * FP.k, g.x, g.y);
+        c.fillText(g.ch, -g.w / 2 / FP.k, -state.offset / FP.k);
       }
     });
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.globalAlpha = 1; c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetY = 0;
   }
+  drawBrand(c);
   if (state.signature) drawSignature(c);
 }
 
@@ -591,7 +1113,7 @@ function requestRender() {
 }
 function renderMain() {
   drawScene(ctx, { guide: state.showGuide, overlay: true, live: drawing ? drawing.raw : null });
-  $('#hint').hidden = state.strokes.length > 0 || !!drawing;
+  $('#hint').hidden = state.mode === 'block' || state.strokes.length > 0 || !!drawing;
 }
 
 // ---------- entrada por toque / mouse ----------
@@ -603,6 +1125,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (recording) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   e.preventDefault();
+  if (state.mode === 'block') { toast('Você está no modo Bloco. Em Texto → Modo do texto, escolha “Curva” para desenhar.', 3200); return; }
   stopPreview();
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -622,6 +1145,7 @@ function endStroke(e) {
   drawing = null;
   const p = buildPath(raw);
   if (p) {
+    state.strokes.forEach(q => q.auto = false);
     state.strokes.push({ raw, path: p });
     if (!normText()) toast('agora escreva sua frase na aba Texto', 2800);
     saveProject();
@@ -664,7 +1188,7 @@ async function ensureFont() {
   const f = fontDef();
   try {
     await Promise.race([
-      document.fonts.load(fontStr(60), 'AaBbÇçãé' + (state.text || '')),
+      Promise.all([document.fonts.load(fontStr(60), 'AaBbÇçãé' + (state.text || '')), document.fonts.load(fontStr(60, boldW()), 'AaBbÇçãé' + (state.text || ''))]),
       new Promise(r => setTimeout(r, 4000)),
     ]);
   } catch (e) {}
@@ -703,13 +1227,21 @@ function swatches(el, colors, key, after) {
 }
 function syncUI() {
   $('#text').value !== state.text && ($('#text').value = state.text);
-  $('#repeat').checked = state.repeat; $('#sepRow').hidden = !state.repeat;
+  $('#repeat').checked = state.repeat; $('#sepRow').hidden = !state.repeat || state.mode === 'block';
   $('#sep').value = state.sep; $('#upper').checked = state.upper;
   $('#shadow').checked = state.shadow; $('#guide').checked = state.showGuide; $('#sig').checked = state.signature;
-  for (const k of ['size', 'spacing', 'offset', 'dur', 'speed', 'dim']) {
+  for (const k of ['size', 'spacing', 'offset', 'dur', 'speed', 'dim', 'lh', 'blockW', 'acMargin']) {
     $('#' + k).value = state[k];
-    $('#' + k + 'V').textContent = k === 'dur' ? state[k] + ' s' : k === 'speed' ? state[k] + ' px/s' : state[k];
+    $('#' + k + 'V').textContent = rangeLabel(k);
   }
+  const blk = state.mode === 'block';
+  $('#rowLh').hidden = !blk; $('#rowBw').hidden = !blk; $('#repeatLbl').hidden = blk; $('#blockNote').hidden = !blk;
+  document.querySelectorAll('#theme button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === state.theme));
+  document.querySelectorAll('#tmode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === state.mode));
+  $('#wdCard').hidden = state.theme !== 'webdiet'; $('#logoOn').checked = state.logoOn; $('#emAccent').checked = state.emAccent; if (document.activeElement !== $('#handle')) $('#handle').value = state.handle;
+  document.querySelectorAll('#wdVar button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === state.wdVariant));
+  document.querySelectorAll('#logoMode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === state.logoMode));
+  $('#frame').checked = state.frame; $('#grain').checked = state.bgStyle === 'grain';
   $('#spdRow').hidden = state.amode !== 'flow';
   document.querySelectorAll('#fmt button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === state.format));
   document.querySelectorAll('#sigC button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === state.sigCorner));
@@ -720,10 +1252,11 @@ function syncUI() {
   document.querySelectorAll('#bgSw button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c.toLowerCase() === state.bgColor.toLowerCase()));
   $('#sigC').style.display = state.signature ? '' : 'none';
 }
+function rangeLabel(k) { const v = state[k]; return k === 'dur' ? v + ' s' : k === 'speed' ? v + ' px/s' : k === 'size' || k === 'spacing' ? String(Math.round(v * 10) / 10) : k === 'lh' ? v.toFixed(2) : k === 'blockW' ? v + '%' : v; }
 function bindRange(k, after) {
   $('#' + k).addEventListener('input', (e) => {
     state[k] = +e.target.value;
-    $('#' + k + 'V').textContent = k === 'dur' ? state[k] + ' s' : k === 'speed' ? state[k] + ' px/s' : state[k];
+    $('#' + k + 'V').textContent = rangeLabel(k);
     if (after) after();
     requestRender();
   });
@@ -766,7 +1299,7 @@ function saveProject() {
     try {
       const o = {};
       for (const k of Object.keys(DEFAULTS)) if (k !== 'strokes') o[k] = state[k];
-      o.strokes = state.strokes.map(s => s.raw.map(p => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]));
+      o.strokes = state.strokes.map(s => ({ p: s.raw.map(p => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]), s: Math.round((s.shift || 0) * 10) / 10 }));
       o.v = VERSION;
       localStorage.setItem(STORE, JSON.stringify(o));
     } catch (e) {}
@@ -792,7 +1325,9 @@ function loadProject() {
     for (const k of Object.keys(DEFAULTS)) if (k !== 'strokes' && s[k] !== undefined && typeof s[k] === typeof DEFAULTS[k]) state[k] = s[k];
     if (!FORMATS[state.format]) state.format = 'story';
     if (!FONTS.find(f => f.id === state.font)) state.font = DEFAULTS.font;
-    if (Array.isArray(s.strokes)) state.strokes = s.strokes.filter(a => Array.isArray(a) && a.length > 1).map(a => ({ raw: a.map(p => ({ x: +p[0], y: +p[1] })), path: null }));
+    if (!['curve', 'block'].includes(state.mode)) state.mode = 'curve';
+    if (!['nanquim', 'webdiet'].includes(state.theme)) state.theme = 'nanquim';
+    if (Array.isArray(s.strokes)) state.strokes = s.strokes.map(a => Array.isArray(a) ? { p: a, s: 0 } : a).filter(a => a && Array.isArray(a.p) && a.p.length > 1).map(a => ({ raw: a.p.map(p => ({ x: +p[0], y: +p[1] })), path: null, shift: +a.s || 0 }));
   } catch (e) {}
 }
 
@@ -843,7 +1378,7 @@ $('#sShare').onclick = async () => {
 async function exportPNG() {
   if (recording) return;
   stopPreview();
-  if (!state.strokes.length) { toast('desenhe uma curva primeiro', 2400, true); return; }
+  if (state.mode !== 'block' && !state.strokes.length) { toast('desenhe uma curva primeiro', 2400, true); return; }
   if (!normText()) { toast('escreva sua frase na aba Texto', 2400, true); showTab('texto'); return; }
   try { const b = await renderPNG(); openSheet(b, `texto-no-traco-${stamp()}.png`, 'image'); }
   catch (e) { toast('falhou ao gerar o PNG', 3000, true); }
@@ -860,7 +1395,7 @@ function stopPreview() { if (preview) { preview = null; $('#bPrev').textContent 
 function togglePreview() {
   if (recording) return;
   if (preview) { stopPreview(); return; }
-  if (!state.strokes.length || !normText()) { toast('desenhe uma curva e escreva a frase antes', 2600, true); return; }
+  if ((state.mode !== 'block' && !state.strokes.length) || !normText()) { toast(state.mode === 'block' ? 'escreva a frase antes' : 'desenhe uma curva e escreva a frase antes', 2600, true); return; }
   ensureFont().then(() => {
     preview = { start: performance.now() };
     $('#bPrev').textContent = '■ Parar';
@@ -878,7 +1413,7 @@ function togglePreview() {
 async function recordVideo() {
   if (recording) return;
   stopPreview();
-  if (!state.strokes.length || !normText()) { toast('desenhe uma curva e escreva a frase antes', 2600, true); return; }
+  if ((state.mode !== 'block' && !state.strokes.length) || !normText()) { toast(state.mode === 'block' ? 'escreva a frase antes' : 'desenhe uma curva e escreva a frase antes', 2600, true); return; }
   const mime = pickMime();
   if (mime === null || !cv.captureStream) {
     toast('Este navegador não grava vídeo a partir do canvas. No iPhone use o Safari (iOS 14.3 ou mais novo), fora de apps como Instagram/WhatsApp. Enquanto isso, exporte em PNG.', 9000, true);
@@ -942,20 +1477,198 @@ $('#bAnim').onclick = () => { showTab('animar'); window.scrollTo({ top: 0, behav
 $('#bPrev').onclick = togglePreview;
 $('#bRec').onclick = recordVideo;
 
+// ---------- temas ----------
+const WD_LOGO = 'data:image/png;base64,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';
+// WebDiet: paletas da marca (fontes das cores em referencias/webdiet/estilo.md)
+const WD_VARIANTS = {
+  grafite: { label: 'Grafite', bgColor: '#343839', color: '#F2EFEF', accent: '#DBE826', bgStyle: 'grain', logoMode: 'white', frame: true, emAccent: false },
+  lima:    { label: 'Lima',    bgColor: '#DBE826', color: '#1E2423', accent: '#1E2423', bgStyle: 'grain', logoMode: 'dark', frame: false, emAccent: false },
+  verde:   { label: 'Verde',   bgColor: '#0F6C53', color: '#FFFFFF', accent: '#F3D93E', bgStyle: 'grain', logoMode: 'white', frame: false, emAccent: true },
+  claro:   { label: 'Claro',   bgColor: '#FFEFE5', color: '#126064', accent: '#FE5E41', bgStyle: 'plain', logoMode: 'original', frame: false, emAccent: true },
+};
+const THEMES = {
+  nanquim: { font: 'caveat', color: INK, bgColor: CREAM, bgStyle: 'plain', frame: false, mode: 'curve', size: 96, spacing: 2, offset: 0, shadow: false, signature: true, sigCorner: 'br', lh: 0.96, blockW: 78, repeat: true, logoOn: false, handle: '' },
+  webdiet: { font: 'fraunces', mode: 'block', size: 88, spacing: -2.6, offset: 0, shadow: false, signature: false, sigCorner: 'br', lh: 0.96, blockW: 56, repeat: false, logoOn: true, handle: '@webdiet.com.br' },
+};
+function applyVariant(id, silent) {
+  const v = WD_VARIANTS[id]; if (!v) return;
+  Object.assign(state, { wdVariant: id, bgColor: v.bgColor, color: v.color, accent: v.accent, bgStyle: v.bgStyle, logoMode: v.logoMode, frame: v.frame, emAccent: v.emAccent });
+  state.blockW = state.frame ? 56 : 78;
+  rebuildBg(); syncUI(); saveProject(); requestRender();
+  if (!silent) toast('WebDiet · ' + v.label, 1600);
+}
+function applyTheme(id) {
+  const t = THEMES[id]; if (!t) return;
+  Object.assign(state, t); state.theme = id;
+  if (id === 'webdiet') { applyVariant(state.wdVariant in WD_VARIANTS ? state.wdVariant : 'grafite', true); }
+  glyphCache.key = ''; rebuildBg(); syncUI(); saveProject(); requestRender();
+  ensureFont().then(() => { glyphCache.key = ''; requestRender(); });
+  toast(id === 'webdiet' ? 'tema WebDiet' : 'tema Nanquim (Victor)', 1800);
+}
+
+function loadLogoFile(file) {
+  const rd = new FileReader();
+  rd.onload = () => { const im = new Image(); im.onload = () => {
+    const k = Math.min(1, 640 / Math.max(im.naturalWidth || 640, im.naturalHeight || 640)), c = document.createElement('canvas'); c.width = Math.round((im.naturalWidth || 640) * k); c.height = Math.round((im.naturalHeight || 640) * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); const d = c.toDataURL('image/png');
+    try { localStorage.setItem(STORE + '.logo', d); } catch (_) {}
+    loadLogo(d, true); state.logoOn = true; syncUI(); saveProject(); toast('logo trocado', 1500);
+  }; im.onerror = () => toast('não consegui abrir esse logo', 3000, true); im.src = rd.result; };
+  rd.readAsDataURL(file);
+}
+// ---------- auto-contorno ----------
+let auto = null;
+function autoSmall() {
+  if (!workImg) return null;
+  const sc = 256 / Math.max(W, H), sw = Math.max(16, Math.round(W * sc)), sh = Math.max(16, Math.round(H * sc));
+  const cvs = document.createElement('canvas'); cvs.width = sw; cvs.height = sh;
+  const x = cvs.getContext('2d', { willReadFrequently: true });
+  const iw = workImg.width, ih = workImg.height, k = Math.max(W / iw, H / ih);
+  x.imageSmoothingQuality = 'high'; x.drawImage(workImg, (W - iw * k) / 2 * sc, (H - ih * k) / 2 * sc, iw * k * sc, ih * k * sc);
+  return { cvs, sw, sh, sc, data: x.getImageData(0, 0, sw, sh).data };
+}
+function autoAnalyze() {
+  const s = autoSmall(); if (!s) return null;
+  const sal = acSaliency(s.data, s.sw, s.sh), cl = acClean(sal.mask, s.sw, s.sh), edt = acEdt(cl.mask, s.sw, s.sh), k = 1 / s.sc;
+  if (cl.area < 0.01) return { s, fail: true };
+  const hull = acHull(acBoundaryPts(cl.union, s.sw, s.sh)), hullMask = acFillPoly(hull, s.sw, s.sh);
+  let hullA = 0; for (let i = 0; i < hullMask.length; i++) hullA += hullMask[i];
+  let uA = 0; for (let i = 0; i < cl.union.length; i++) uA += cl.union[i];
+  const solidity = uA / Math.max(1, hullA), edtHull = acEdt(hullMask, s.sw, s.sh);
+  const base = acContourAt(edt, s.sw, s.sh, 0.5, k), pad = 0.02 * W, diag = Math.hypot(W, H);
+  const inner = base.filter(p => p.x > pad && p.y > pad && p.x < W - pad && p.y < H - pad), step = Math.max(1, Math.floor(inner.length / 320));
+  const pts = inner.filter((p, i) => i % step === 0);
+  let ell = pts.length > 20 ? acRansacEllipse(pts, 0.011 * diag, 0.06 * diag, 3 * diag) : null;
+  if (ell && !(ell.inliers >= 0.4 && ell.cover >= 0.12)) ell = null;
+  // elipse por bordas (prato): envolve o casco do objeto e segue um aro forte da foto
+  const kk = 1 / s.sc, edgeS = acEdgePoints(s.data, s.sw, s.sh, 0.9).map(q => ({ x: q[0] * kk, y: q[1] * kk })).filter(q => q.x > pad && q.y > pad && q.x < W - pad && q.y < H - pad);
+  const hullC = hull.map(q => ({ x: q[0] * kk, y: q[1] * kk })).filter(q => q.x > pad && q.y > pad && q.x < W - pad && q.y < H - pad);
+  const edgeEll = hullC.length > 6 ? acEnclosingEllipse(edgeS.filter((q, i) => i % Math.max(1, Math.floor(edgeS.length / 700)) === 0), hullC, 0.012 * diag, 0.12 * diag, 2.2 * diag, 0.88) : null;
+  if (edgeEll && edgeEll.cover >= 0.1) ell = edgeEll;
+  const shape = ell && ell.inliers >= 0.7 ? 'ellipse' : (solidity > 0.8 || cl.union.nComps > 1) ? 'convex' : 'contour'; // vários blocos relevantes (aro + comida) = objeto composto → casco
+  return { s, sal, cl, edt, edtHull, solidity, ell, shape, cands: [], sel: null, fail: false };
+}
+function autoCandidates() {
+  const A = auto, s = A.s, k = 1 / s.sc, m = state.acMargin, pad = Math.max(16, 0.03 * W);
+  const inside = (p) => p.x >= pad && p.y >= pad && p.x <= W - pad && p.y <= H - pad;
+  const maxS = 0.085 * W, cap = 0.72 * maxS * 0.9, cy = A.cl.cy * k;
+  const poly = (d) => A.shape === 'ellipse' && A.ell ? acEllipsePoly(A.ell, d, 4) : acContourAt(A.shape === 'convex' ? A.edtHull : A.edt, s.sw, s.sh, d * s.sc, k);
+  const out = [], minLen = 0.28 * W;
+  const rl = (a) => acLen(a);
+  const P0 = poly(m), runs0 = P0.length ? acRuns(P0, inside).sort((a, b) => rl(b.pts) - rl(a.pts)) : [];
+  if (runs0.length && rl(runs0[0].pts) > minLen) {
+    const r = runs0[0];
+    if (r.closed) { const q = acStartLeft(r.pts); out.push({ id: 'loop', label: 'Contorno completo', closed: true, pts: q }); }
+    else out.push({ id: 'loop', label: 'Contorno visível', closed: false, pts: r.pts });
+    let top = []; for (const rr of runs0) { const t = acLongestSub(rr.closed ? acStartLeft(rr.pts) : rr.pts, p => p.y <= cy); if (rl(t) > rl(top)) top = t; }
+    if (rl(top) > minLen) { if (top[0].x > top[top.length - 1].x) top = top.slice().reverse(); out.push({ id: 'top', label: 'Arco superior', closed: false, pts: top }); }
+  }
+  const P1 = poly(m + cap), runs1 = P1.length ? acRuns(P1, inside) : [];
+  let bot = []; for (const rr of runs1) { const t = acLongestSub(rr.closed ? acStartLeft(rr.pts) : rr.pts, p => p.y >= cy); if (rl(t) > rl(bot)) bot = t; }
+  if (rl(bot) > minLen) { if (bot[0].x > bot[bot.length - 1].x) bot = bot.slice().reverse(); out.push({ id: 'bottom', label: 'Arco inferior', closed: false, pts: bot }); }
+  // tira candidatos praticamente iguais ao primeiro
+  const mid = (c) => c.pts[Math.floor(c.pts.length / 2)];
+  return out.filter((c, i) => i === 0 || !out.slice(0, i).some(o => Math.abs(rl(o.pts) - rl(c.pts)) / rl(o.pts) < 0.12 && Math.hypot(mid(o).x - mid(c).x, mid(o).y - mid(c).y) < 0.05 * W));
+}
+function textW100(str) { const F = fpx(100); meas.font = fontStr(F.fs); let w = 0, n = 0; for (const ch of Array.from(str)) { w += meas.measureText(ch).width * F.k; n++; } return { w, n }; }
+function autoLum(pts, size) {
+  const s = auto.s, vals = [], N = Math.min(120, pts.length), n = pts.length;
+  for (let i = 0; i < N; i++) {
+    const j = Math.floor(i * (n - 1) / Math.max(1, N - 1)), a = pts[Math.max(0, j - 2)], b = pts[Math.min(n - 1, j + 2)], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+    for (const o of [-0.4, 0, 0.4]) {
+      const x = Math.round((pts[j].x + nx * o * size) * s.sc), y = Math.round((pts[j].y + ny * o * size) * s.sc);
+      if (x < 0 || y < 0 || x >= s.sw || y >= s.sh) continue; const q = 4 * (y * s.sw + x);
+      vals.push((0.2126 * s.data[q] + 0.7152 * s.data[q + 1] + 0.0722 * s.data[q + 2]) / 255);
+    }
+  }
+  if (!vals.length) return { mean: 0.5, sd: 0 };
+  const mean = vals.reduce((a, b) => a + b, 0) / vals.length, sd = Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length);
+  return { mean, sd };
+}
+function autoApply(c) {
+  const t = normText() || 'sua frase aqui', r = 0.02, maxS = 0.085 * W, minS = 30;
+  const L = c.closed ? acLen(c.pts.concat([c.pts[0]])) : acLen(c.pts);
+  const per = (x) => (x.w + x.n * 100 * r) / 100;
+  let size, repeat, shift = 0;
+  if (c.closed) { const p1 = per(textW100(t + state.sep)); const n = Math.max(1, Math.round(L / (p1 * maxS))); size = clamp(L / (n * p1), minS, maxS * 1.35); repeat = true; }
+  else { const p1 = per(textW100(t)); size = Math.max(minS, Math.min(maxS, 0.94 * L / p1)); repeat = false; shift = Math.max(0, (L - size * (p1 - r)) / 2); }
+  const lum = autoLum(c.pts, size), light = lum.mean > 0.56;
+  state.size = size; state.spacing = r * size; state.repeat = repeat; state.offset = 0; state.mode = 'curve';
+  state.color = light ? INK : '#FFFFFF'; state.shadow = Math.abs(lum.mean - 0.5) < 0.16 || lum.sd > 0.2;
+  const raw = (c.closed ? c.pts.concat([c.pts[0]]) : c.pts).map(p => ({ x: p.x, y: p.y }));
+  state.strokes = state.strokes.filter(q => !q.auto); state.strokes.push({ raw, path: null, auto: true, shift });
+  glyphCache.key = ''; syncUI(); saveProject(); requestRender();
+}
+function autoThumb(cv, c) {
+  const s = auto.s, k = cv.width / s.sw; cv.height = Math.round(s.sh * k); const x = cv.getContext('2d');
+  x.drawImage(s.cvs, 0, 0, cv.width, cv.height); x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(0, 0, cv.width, cv.height);
+  x.strokeStyle = '#fff'; x.lineWidth = 3.5; x.lineJoin = 'round'; x.beginPath();
+  c.pts.forEach((p, i) => { const X = p.x * s.sc * k, Y = p.y * s.sc * k; i ? x.lineTo(X, Y) : x.moveTo(X, Y); }); if (c.closed) x.closePath(); x.stroke();
+  x.strokeStyle = '#C8102E'; x.lineWidth = 1.6; x.stroke();
+}
+function autoRenderChips() {
+  const box = $('#acChips'); box.innerHTML = '';
+  auto.cands.forEach((c, i) => {
+    const b = document.createElement('button'); b.className = 'acchip'; b.dataset.id = c.id; b.setAttribute('aria-pressed', auto.sel === c.id);
+    const cvs = document.createElement('canvas'); cvs.width = 96; autoThumb(cvs, c); const sp = document.createElement('span'); sp.textContent = c.label;
+    b.appendChild(cvs); b.appendChild(sp); b.onclick = () => { auto.sel = c.id; autoRenderChips(); autoApply(c); };
+    box.appendChild(b);
+  });
+  $('#acShape').hidden = false; document.querySelector('#acShape [data-s=ellipse]').hidden = !auto.ell;
+  document.querySelectorAll('#acShape button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === auto.shape));
+}
+function autoRefresh(keep) {
+  if (!auto || auto.fail) return;
+  auto.cands = autoCandidates();
+  if (!auto.cands.length) { $('#acChips').innerHTML = ''; $('#acNote').textContent = 'Não achei um trecho do contorno que caiba na tela. Aumente a distância menos ou use outra foto.'; return; }
+  let c = auto.cands.find(q => q.id === (keep ? auto.sel : null)) || auto.cands[0]; auto.sel = c.id;
+  autoRenderChips(); autoApply(c);
+}
+function autoReset() { auto = null; $('#acChips').innerHTML = ''; $('#acShape').hidden = true; $('#acNote').textContent = 'Escolha uma foto e toque no botão: a frase corre sozinha em volta do objeto principal.'; }
+async function autoRun() {
+  if (recording) return;
+  if (!workImg) { toast('escolha uma foto primeiro (Imagem → Escolher da galeria)', 3200, true); return; }
+  if (!normText()) toast('dica: escreva sua frase na aba Texto; por enquanto uso um texto de exemplo', 3200);
+  await ensureFont();
+  $('#bAuto').disabled = true;
+  await new Promise(r => setTimeout(r, 30));
+  try { auto = autoAnalyze(); } catch (e) { auto = null; }
+  $('#bAuto').disabled = false;
+  if (!auto || auto.fail) { auto = null; toast('não achei um objeto principal nessa foto — desenhe a curva à mão', 4200, true); return; }
+  $('#acNote').textContent = (auto.ell ? 'Elipse disponível (útil em prato inteiro). ' : '') + 'Toque num contorno para trocar; “Distância” afasta a frase do objeto. Dá para desfazer ou desenhar por cima.';
+  autoRefresh(false);
+}
+
 // ---------- inicialização ----------
+let autoT;
 function init() {
   loadProject();
   buildFontUI();
-  swatches($('#bgSw'), [CREAM, '#FFFFFF', '#E4D8C3', '#141414', '#C8102E'], 'bgColor', () => { rebuildBg(); });
-  swatches($('#colSw'), [INK, '#FFFFFF', RED], 'color', () => {});
+  swatches($('#bgSw'), [CREAM, '#FFFFFF', '#E4D8C3', '#141414', '#343839', '#C8102E'], 'bgColor', () => { rebuildBg(); });
+  swatches($('#colSw'), [INK, '#FFFFFF', '#EDEDEB', RED], 'color', () => {});
   document.querySelectorAll('#fmt button').forEach(b => b.onclick = () => { setFormat(b.dataset.f); syncUI(); saveProject(); });
   bindSeg('sigC', 'c', 'sigCorner');
+  bindSeg('tmode', 'm', 'mode', () => { glyphCache.key = ''; });
+  document.querySelectorAll('#theme button').forEach(b => b.onclick = () => applyTheme(b.dataset.t));
+  document.querySelectorAll('#acShape button').forEach(b => b.onclick = () => { if (!auto) return; auto.shape = b.dataset.s; autoRefresh(true); });
+  $('#bAuto').onclick = autoRun;
+  document.querySelectorAll('#wdVar button').forEach(b => b.onclick = () => applyVariant(b.dataset.v));
+  bindSeg('logoMode', 'l', 'logoMode'); bindCheck('logoOn', 'logoOn'); bindCheck('emAccent', 'emAccent');
+  $('#handle').addEventListener('input', (e) => { state.handle = e.target.value; saveProject(); requestRender(); });
+  $('#logoFile').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) loadLogoFile(f); });
+  $('#bLogoReset').onclick = () => { try { localStorage.removeItem(STORE + '.logo'); } catch (_) {} loadLogo(WD_LOGO, false); toast('logo padrão', 1500); };
+  loadLogo(WD_LOGO, false);
+  try { const d = localStorage.getItem(STORE + '.logo'); if (d) loadLogo(d, true); } catch (_) {}
   bindSeg('amode', 'm', 'amode');
   bindSeg('qual', 'q', 'quality');
   bindRange('size'); bindRange('spacing'); bindRange('offset'); bindRange('dur'); bindRange('speed');
   bindRange('dim', () => rebuildBg());
+  bindRange('lh'); bindRange('blockW');
+  bindRange('acMargin', () => { clearTimeout(autoT); autoT = setTimeout(() => autoRefresh(true), 40); });
   bindCheck('repeat', 'repeat'); bindCheck('upper', 'upper', () => { glyphCache.key = ''; });
   bindCheck('shadow', 'shadow'); bindCheck('guide', 'showGuide'); bindCheck('sig', 'signature');
+  bindCheck('frame', 'frame', () => { state.blockW = state.frame ? 56 : 78; rebuildBg(); });
+  $('#grain').addEventListener('change', (e) => { state.bgStyle = e.target.checked ? 'grain' : 'plain'; rebuildBg(); syncUI(); saveProject(); requestRender(); });
   $('#sep').addEventListener('change', (e) => { state.sep = e.target.value; saveProject(); requestRender(); });
   $('#text').addEventListener('input', (e) => {
     let v = e.target.value;
@@ -980,7 +1693,7 @@ function init() {
 }
 init();
 
-window.__tnt = { state, geometry: { filterPoints, chaikin, resample, buildPath, pointAt, layoutGlyphs, textPeriod }, renderPNG, drawScene, setFormat, ensureFont, syncUI, rebuildBg, requestRender, setWorkImage, pickMime, VERSION };
+window.__tnt = { state, applyTheme, autoRun, autoApply, getAuto: () => auto, layoutBlock, geometry: { filterPoints, chaikin, resample, buildPath, pointAt, layoutGlyphs, textPeriod }, renderPNG, drawScene, setFormat, ensureFont, syncUI, rebuildBg, requestRender, setWorkImage, pickMime, VERSION };
 })();
 </script>
 </body>
