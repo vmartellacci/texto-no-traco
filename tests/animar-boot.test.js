@@ -1,5 +1,6 @@
 // v1.7: Animar sem travar ("Recomeçar tudo") + arranque no tema destravado e
-// theme-color do navegador. node tests/animar-boot.test.js
+// theme-color do navegador + botão "Recomeçar" no editor Texto no Traço.
+// node tests/animar-boot.test.js
 // Carrega o script principal real de index.html num vm com DOM mínimo, relógio falso
 // e MediaRecorder/canvas falsos. Segue o padrão de tests/vault.test.js (asserts
 // contados, sem framework). O que só dá para confirmar no celular do Victor está
@@ -199,6 +200,7 @@ function makeEnv(opts) {
     navigator: {},
     document: documentStub,
     localStorage: ls,
+    confirm: (msg) => { env.confirmMsg = msg; return env.confirmAnswer !== false; },
     Image: FakeImage,
     MediaRecorder: FakeMediaRecorder,
     URL: { createObjectURL: () => 'blob:fake-' + (++env.blobN), revokeObjectURL: () => {} },
@@ -456,9 +458,132 @@ async function testB() {
   }
 }
 
+// ---------------- "Recomeçar" no editor Texto no Traço ----------------
+function setupTextoProject(e, opts) {
+  const st = e.sb.__tnt.state;
+  st.text = (opts && opts.text !== undefined) ? opts.text : 'minha frase';
+  st.strokes = [{ raw: [{ x: 10, y: 10 }, { x: 50, y: 50 }, { x: 90, y: 10 }], path: null, shift: 0, auto: false, am: null }];
+  st.mode = 'block';
+}
+const bakOf = (e) => { const s = e.sb.localStorage.getItem('tnt.project.v1.bak'); return s ? JSON.parse(s) : null; };
+const curOf = (e) => { const s = e.sb.localStorage.getItem('tnt.project.v1'); return s ? JSON.parse(s) : null; };
+
+async function testRestart() {
+  // R1: Recomeçar zera o projeto e guarda a versão anterior (trancado → WebDiet)
+  {
+    const vault = makeVault();
+    const e = makeEnv({ vault });
+    vault.resolveReady(false);
+    await e.settle();
+    setupTextoProject(e);
+    e.click('#bRestart'); await e.settle();
+    ok(/Recomeçar do zero/.test(e.env.confirmMsg || ''), 'R1: pede confirmação antes de recomeçar');
+    const bak = bakOf(e);
+    ok(bak && bak.text === 'minha frase', 'R1: versão anterior guardada com a frase');
+    ok(bak && bak.strokes.length === 1, 'R1: versão anterior guardada com o traço');
+    const st = e.sb.__tnt.state;
+    ok(st.text === '' && st.strokes.length === 0, 'R1: frase e traço zerados');
+    ok(st.theme === 'webdiet', 'R1: trancado recomeça em WebDiet');
+    ok(e.sb.TNT.chromeName() === 'WebDiet', 'R1: topo continua WebDiet');
+    const cur = curOf(e);
+    ok(cur && cur.text === '' && cur.strokes.length === 0, 'R1: projeto novo guardado');
+    ok(/Recomeçado/.test(e.toastText()), 'R1: avisa que recomeçou e guardou a anterior');
+  }
+  // R2: destravado → recomeça em VivioMed (o Recomeçar decide sozinho, sem passo manual)
+  {
+    const vault = makeVault();
+    const e = makeEnv({ vault });
+    e.sb.TNT.registerTheme(FAKE_THEME);
+    vault.unlocked = true;
+    vault.fire('unlock');
+    vault.resolveReady(true);
+    await e.settle();
+    ok(e.sb.TNT.chromeName() === 'VivioMed', 'R2: destravado abre em VivioMed');
+    e.sb.__tnt.applyTheme('webdiet'); // volta para WebDiet de propósito, com conteúdo, para o Recomeçar decidir
+    setupTextoProject(e);
+    e.click('#bRestart'); await e.settle();
+    ok(e.sb.__tnt.state.theme === 'viviomed', 'R2: destravado recomeça em VivioMed');
+    ok(e.sb.TNT.chromeName() === 'VivioMed', 'R2: topo vira VivioMed');
+    ok(e.metaThemeColor() === '#0B3B4A', 'R2: theme-color acompanha');
+    const bak = bakOf(e);
+    ok(bak && bak.text === 'minha frase', 'R2: versão anterior guardada também destravado');
+  }
+  // R3: trancado recomeça em WebDiet; o destrave que chega depois vira VivioMed sozinho
+  {
+    const vault = makeVault();
+    const e = makeEnv({ vault });
+    vault.resolveReady(false);
+    await e.settle();
+    setupTextoProject(e);
+    e.click('#bRestart'); await e.settle();
+    ok(e.sb.__tnt.state.theme === 'webdiet', 'R3: trancado recomeça em WebDiet');
+    e.sb.TNT.registerTheme(FAKE_THEME);
+    vault.unlocked = true;
+    vault.fire('unlock');
+    await e.settle();
+    ok(e.sb.__tnt.state.theme === 'viviomed', 'R3: destrave depois do recomeço → vira VivioMed sozinho');
+    ok(e.sb.TNT.chromeName() === 'VivioMed', 'R3: topo acompanha o destrave tardio');
+  }
+  // R4: Recomeçar para uma gravação em curso e libera a tela (sem abrir o modal depois)
+  {
+    const e = makeEnv();
+    setupAnim(e);
+    e.click('#bRec'); await e.settle();
+    e.pumpFrames(1, 50); await e.settle();
+    ok(e.bySel('#bRestart').disabled === false, 'R4: Recomeçar nunca é desativado na gravação');
+    ok(e.bySel('#bRec').disabled === true, 'R4: gravando antes do Recomeçar');
+    e.click('#bRestart'); await e.settle();
+    ok(e.bySel('#bRec').disabled === false, 'R4: botões liberados pelo Recomeçar');
+    ok(!e.bySel('#rec').classList.contains('on'), 'R4: overlay some com o Recomeçar');
+    ok(e.env.streams[0].tracks[0].stopped === true, 'R4: track parada pelo Recomeçar');
+    ok(e.sb.__tnt.state.text === '', 'R4: projeto zerado mesmo com gravação em curso');
+    e.clock.advance(5000); await e.settle();
+    ok(!e.bySel('#sheet').classList.contains('on'), 'R4: modal não abre depois do recomeço');
+    ok(/Recomeçado/.test(e.toastText()), 'R4: aviso é o do recomeço, não o da animação');
+  }
+  // R5: cancelar na confirmação não muda nada
+  {
+    const vault = makeVault();
+    const e = makeEnv({ vault });
+    vault.resolveReady(false);
+    await e.settle();
+    setupTextoProject(e);
+    e.env.confirmAnswer = false;
+    e.click('#bRestart'); await e.settle();
+    ok(e.sb.__tnt.state.text === 'minha frase', 'R5: cancelar não muda a frase');
+    ok(e.sb.__tnt.state.strokes.length === 1, 'R5: cancelar não muda o traço');
+    ok(bakOf(e) === null, 'R5: cancelar não guarda versão anterior');
+    ok(e.sb.__tnt.state.theme === 'webdiet', 'R5: cancelar não muda o tema');
+  }
+  // R5b: cancelar durante a gravação mantém a gravação em curso
+  {
+    const e = makeEnv();
+    setupAnim(e);
+    e.click('#bRec'); await e.settle();
+    e.pumpFrames(1, 50); await e.settle();
+    e.env.confirmAnswer = false;
+    e.click('#bRestart'); await e.settle();
+    ok(e.bySel('#bRec').disabled === true, 'R5b: cancelar mantém a gravação');
+    ok(e.bySel('#rec').classList.contains('on'), 'R5b: overlay continua após cancelar');
+    ok(e.sb.__tnt.state.text === 'o tempo é o desenho', 'R5b: cancelar não zera o projeto');
+  }
+  // R6: projeto já novo, sem conteúdo — não há o que guardar, só avisa projeto novo
+  {
+    const vault = makeVault();
+    const e = makeEnv({ vault });
+    vault.resolveReady(false);
+    await e.settle();
+    e.click('#bRestart'); await e.settle();
+    ok(bakOf(e) === null, 'R6: sem conteúdo não há o que guardar');
+    ok(e.toastText() === 'Projeto novo', 'R6: sem conteúdo, só avisa projeto novo');
+    ok(e.sb.__tnt.state.theme === 'webdiet', 'R6: continua WebDiet');
+  }
+}
+
 (async () => {
   await testA();
   await testB();
+  await testRestart();
   console.log('animar-boot tests OK (' + n + ' checks)');
 })().catch((err) => { console.error(err); process.exit(1); });
 

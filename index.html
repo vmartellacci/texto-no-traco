@@ -398,6 +398,7 @@ body.kb .gnav{display:none}
       <button class="btn" id="bFlip">⇄ Inverter</button>
       <button class="btn" id="bClear">Limpar</button>
     </div>
+    <button class="btn" id="bRestart" style="width:100%;margin-top:8px">↺ Recomeçar</button>
   </section>
 
   <section class="panel">
@@ -1842,7 +1843,7 @@ function flipLast() {
   if (s.am && s.auto) { autoPush(s.am); s.am.rev = !s.am.rev; autoShow(s.am, {}); return; }
   s.raw.reverse(); s.path = null; saveProject(); requestRender();
 }
-$('#bUndo').onclick = undo; $('#bClear').onclick = clearAll; $('#bFlip').onclick = flipLast;
+$('#bUndo').onclick = undo; $('#bClear').onclick = clearAll; $('#bFlip').onclick = flipLast; $('#bRestart').onclick = restartTexto; // o Recomeçar fica fora da lista de botões travados na gravação (setRecUI): é saída de emergência, como o "Recomeçar tudo" do Animar
 document.addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && document.activeElement !== $('#text')) { e.preventDefault(); undo(); }
 });
@@ -1959,17 +1960,30 @@ $('#badge').textContent = VERSION;
 // ---------- persistência ----------
 const STORE = 'tnt.project.v1';
 let saveT;
+function serializeProject() { // o projeto atual como seria guardado (mesma serialização do saveProject)
+  const o = {};
+  for (const k of Object.keys(DEFAULTS)) if (k !== 'strokes') o[k] = state[k];
+  o.strokes = state.strokes.map(s => ({ p: s.raw.map(p => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]), s: Math.round((s.shift || 0) * 10) / 10, a: s.auto ? 1 : 0, m: s.am ? { k: s.am.k.map(p => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]), sh: s.am.shape, g: s.am.gap, id: s.am.id, pos: s.am.pos, sz: s.am.sz, sp: s.am.sp, rev: s.am.rev ? 1 : 0, ed: s.am.edited ? 1 : 0 } : undefined }));
+  o.v = VERSION;
+  return o;
+}
 function saveProject() {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
-    try {
-      const o = {};
-      for (const k of Object.keys(DEFAULTS)) if (k !== 'strokes') o[k] = state[k];
-      o.strokes = state.strokes.map(s => ({ p: s.raw.map(p => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]), s: Math.round((s.shift || 0) * 10) / 10, a: s.auto ? 1 : 0, m: s.am ? { k: s.am.k.map(p => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]), sh: s.am.shape, g: s.am.gap, id: s.am.id, pos: s.am.pos, sz: s.am.sz, sp: s.am.sp, rev: s.am.rev ? 1 : 0, ed: s.am.edited ? 1 : 0 } : undefined }));
-      o.v = VERSION;
-      localStorage.setItem(STORE, JSON.stringify(o));
-    } catch (e) {}
+    try { localStorage.setItem(STORE, JSON.stringify(serializeProject())); } catch (e) {}
   }, 250);
+}
+function saveProjectNow() { try { localStorage.setItem(STORE, JSON.stringify(serializeProject())); } catch (e) {} }
+function stashTexto() { // guarda o projeto atual como versão anterior (mesmo mecanismo dos links diretos); nada com conteúdo → não guarda
+  try {
+    try { saveImage(); } catch (e) {} // a foto carregada tem que estar guardada antes de virar "anterior"
+    const hasContent = (state.text || '').trim() || state.strokes.length || workImg || localStorage.getItem(STORE + '.img');
+    if (!hasContent) return false;
+    localStorage.setItem(STORE + '.bak', JSON.stringify(serializeProject()));
+    const im = localStorage.getItem(STORE + '.img');
+    if (im) localStorage.setItem(STORE + '.img.bak', im); else localStorage.removeItem(STORE + '.img.bak');
+    return true;
+  } catch (e) { return false; }
 }
 function saveImage() {
   try {
@@ -2104,13 +2118,13 @@ function forceStopRecording(quiet) { // para a gravação em curso sem esperar o
   cleanupRecording(r);
   return true;
 }
-function resetAnimation() { // "Recomeçar tudo": saída de emergência — cada passo é protegido para funcionar mesmo travado
+function resetAnimation(quiet) { // "Recomeçar tudo": saída de emergência — cada passo é protegido para funcionar mesmo travado
   let had = false;
   try { if (preview) { stopPreview(); had = true; } } catch (e) {}
   try { if (forceStopRecording(true)) had = true; } catch (e) {}
   try { const rt = $('#recTxt'); if (rt) rt.textContent = 'gravando…'; const rb = $('#recBar'); if (rb) rb.style.width = '0%'; } catch (e) {}
   try { requestRender(); } catch (e) {}
-  toast(had ? 'animação reiniciada' : 'animação no início', 1600);
+  if (!quiet) toast(had ? 'animação reiniciada' : 'animação no início', 1600);
 }
 function stopPreview() { if (preview) { preview = null; $('#bPrev').textContent = '▶ Pré-visualizar'; requestRender(); } }
 function togglePreview() {
@@ -2791,6 +2805,20 @@ function importTexto(o) {
   if (o.foto) photo = new Promise((res) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { setWorkImage(im); saveImage(); if (o.auto && o.mode !== 'block') autoRun(); res(true); }; im.onerror = () => res(false); im.src = o.foto; });
   return { backedUp, photo };
 }
+function restartTexto() { // botão "Recomeçar" do editor Texto no Traço: zera o projeto e guarda a versão anterior
+  if (!confirm('Recomeçar do zero?\nA versão atual fica guardada: dá para restaurar na tela inicial.')) return;
+  try { resetAnimation(true); } catch (e) {} // para preview/gravação em curso antes de mexer no projeto (sem aviso próprio: o aviso é o do recomeço)
+  const backedUp = stashTexto();
+  for (const k of Object.keys(DEFAULTS)) if (k !== 'strokes') state[k] = DEFAULTS[k];
+  state.strokes = []; auto = null; if (typeof autoReset === 'function') autoReset();
+  newWebdietProject(); state.tipo = 'texto';
+  const id = unlockedThemeId();
+  if (id) applyTheme(id); else { applyTheme('webdiet'); newProject = true; } // destravado → tema protegido; trancado → WebDiet (o destrave que chegar depois aplica)
+  workImg = null; $('#bNoImg').hidden = true; try { localStorage.removeItem(STORE + '.img'); } catch (e) {}
+  setFormat(state.format); glyphCache.key = ''; rebuildBg(); syncUI(); saveProjectNow(); requestRender();
+  ensureFont().then(() => { glyphCache.key = ''; requestRender(); }).catch(() => {});
+  toast(backedUp ? 'Recomeçado — a versão anterior fica guardada na tela inicial' : 'Projeto novo', backedUp ? 3200 : 1600);
+}
 function restoreTexto() { // troca o projeto atual pelo guardado (e guarda o atual no lugar)
   try {
     const bak = localStorage.getItem(STORE + '.bak'); if (!bak) return false;
@@ -2802,7 +2830,7 @@ function restoreTexto() { // troca o projeto atual pelo guardado (e guarda o atu
   } catch (e) { return false; }
 }
 window.TNT = Object.assign(window.TNT || {}, { VERSION, toast, WD_LOGO, importTexto, restoreTexto, focusText, registerTheme, refresh: () => requestRender(), setChrome, chromeName: () => chromeName, applyBrowserTheme });
-window.__tnt = { debugGlyphs, state, applyTheme, applyVariant, applyLayout, autoRun, autoShow, autoBuild, autoCurve, autoHandleList, autoHit, autoDragStart, autoDragMove, autoDragEnd, autoAdj, autoReadjust, autoSetShape, curAm, autoUI, undo, getAuto: () => auto, layoutBlock, geometry: { filterPoints, chaikin, resample, buildPath, pointAt, layoutGlyphs, textPeriod, validateTrace }, renderPNG, drawScene, setFormat, ensureFont, syncUI, rebuildBg, requestRender, setWorkImage, pickMime, VERSION };
+window.__tnt = { debugGlyphs, state, applyTheme, applyVariant, applyLayout, autoRun, autoShow, autoBuild, autoCurve, autoHandleList, autoHit, autoDragStart, autoDragMove, autoDragEnd, autoAdj, autoReadjust, autoSetShape, curAm, autoUI, undo, restartTexto, stashTexto, getAuto: () => auto, layoutBlock, geometry: { filterPoints, chaikin, resample, buildPath, pointAt, layoutGlyphs, textPeriod, validateTrace }, renderPNG, drawScene, setFormat, ensureFont, syncUI, rebuildBg, requestRender, setWorkImage, pickMime, VERSION };
 })();
 </script>
 <script>
