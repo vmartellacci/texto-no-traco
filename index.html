@@ -121,6 +121,7 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
 .acchip canvas{width:100%;height:auto;border-radius:8px;background:#ddd;display:block}
 .acchip[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
 .seg.two button{min-height:44px}
+.adjbtns{display:flex;gap:8px;margin-top:6px}.adjbtns .btn{flex:1;min-height:48px;padding:0 8px;font-size:14px}.adjbtns .btn[aria-pressed=false]{color:var(--mute)}
 .dotc{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 [hidden]{display:none!important}
 </style>
@@ -128,7 +129,7 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
 <body>
 <header class="top">
   <div class="brand" id="brand"><span class="dot" id="logoDot"></span><b>texto no traço</b></div>
-  <span class="badge" id="badge">v1.2</span>
+  <span class="badge" id="badge">v1.3</span>
 </header>
 
 <main class="app">
@@ -202,11 +203,16 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
         <button class="btn primary" id="bAuto" style="width:100%">✦ Auto-contorno</button>
         <div class="row"><label for="acMargin">Distância</label><input type="range" id="acMargin" min="0" max="160" step="1"><span class="v" id="acMarginV"></span></div>
         <div class="seg two" id="acShape" hidden style="margin-top:8px">
-          <button data-s="contour">Contorno</button>
-          <button data-s="convex">Suave</button>
           <button data-s="ellipse">Elipse</button>
+          <button data-s="smooth">Forma suave</button>
         </div>
         <div class="acchips" id="acChips"></div>
+        <div id="acAdj" hidden>
+          <div class="row"><label for="acPos">Posição</label><input type="range" id="acPos" min="0" max="100" step="1" value="50"><span class="v" id="acPosV"></span></div>
+          <div class="row"><label for="acSize">Tamanho</label><input type="range" id="acSize" min="40" max="115" step="1" value="100"><span class="v" id="acSizeV"></span></div>
+          <div class="row"><label for="acSp">Espaçamento</label><input type="range" id="acSp" min="0" max="30" step="1" value="2"><span class="v" id="acSpV"></span></div>
+          <div class="adjbtns"><button class="btn" id="bAcHandles" aria-pressed="true">Alças: ligadas</button><button class="btn" id="bAcReset">↻ Reajustar automático</button></div>
+        </div>
         <p class="note" id="acNote">Escolha uma foto e toque no botão: a frase corre sozinha em volta do objeto principal. Escreva a frase na aba Texto antes (ou depois e toque no contorno de novo).</p>
       </div>
       <div class="card">
@@ -317,7 +323,7 @@ input[type=text]:focus,select:focus{outline:2px solid var(--ink);outline-offset:
 <script>
 (() => {
 'use strict';
-const VERSION = 'v1.2';
+const VERSION = 'v1.3';
 
 /* <geometry> */
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -426,7 +432,122 @@ function layoutGlyphs(path, glyphs, o) {
   }
   return out;
 }
-/* </geometry> */
+// ---------- tolerância do traço ----------
+// Um traço só recebe texto se as letras conseguirem segui-lo sem deformar.
+// As letras giram junto com a curva (ver layoutGlyphs): curvas fechadas
+// demais, viradas bruscas, cruzamentos e enrolados fazem os glifos se
+// sobreporem. Os limites são generosos de propósito — retas, curvas em S
+// suaves, ondas e arcos normais passam; só traços claramente ilegíveis
+// são recusados. Tudo é calculado do path já reamostrado e do tamanho
+// da fonte, sem nada fora do navegador.
+// path: {pts, step, total} de buildPath; opts: {size (px da fonte), spacing}
+// Retorna {ok, reasons[]} com motivos curtos em pt-BR.
+function validateTrace(path, opts) {
+  const size = Math.max(20, (opts && opts.size) || 96);
+  const spacing = (opts && opts.spacing) || 0;
+  if (!path || !path.pts || path.pts.length < 2 || !(path.total > 12)) {
+    return { ok: false, reasons: ['traço curto demais'] };
+  }
+  const reasons = [];
+  const pts = path.pts, step = path.step || 3, total = path.total;
+  const adv = Math.max(20, 0.5 * size + spacing); // passo médio de um glifo
+  const closed = dist(pts[0], pts[pts.length - 1]) < step * 2;
+  const norm = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+
+  // --- 1. giro por glifo: direção da curva a cada passo de letra ---
+  // heading no centro de cada glifo (corda de ±adv/2, como em layoutGlyphs)
+  const heads = [];
+  for (let s = adv / 2; s <= total - adv / 2 + 1e-6; s += adv) heads.push(angleAt(path, s, adv / 2));
+  const d = []; // variação de direção entre glifos consecutivos
+  for (let i = 0; i < heads.length - 1; i++) d.push(norm(heads[i + 1] - heads[i]));
+  // versão suavizada (média de 3 vizinhos) para medir curvatura sustentada
+  const ds = d.map((v, i) => {
+    const prev = d[i - 1] !== undefined ? d[i - 1] : v;
+    const next = d[i + 1] !== undefined ? d[i + 1] : v;
+    return (prev + v + next) / 3;
+  });
+  if (d.length) {
+    let maxKink = 0, minR = Infinity;
+    for (let i = 0; i < d.length; i++) {
+      maxKink = Math.max(maxKink, Math.abs(d[i]));
+      if (Math.abs(ds[i]) > 1e-6) minR = Math.min(minR, adv / Math.abs(ds[i]));
+    }
+    if (maxKink > 1.22) reasons.push('virada brusca demais para o texto'); // ~70° num só glifo
+    else if (minR < 0.75 * size) reasons.push('curva muito fechada para o texto'); // raio < 0,75× a fonte
+  }
+
+  // --- 2. o traço cruza ou passa muito perto de si mesmo ---
+  // (um só passe por grade espacial; rejeita só quando o trecho afetado
+  // é relevante — um toque pontual, como o círculo que se abre em caminho,
+  // não condena o traço inteiro)
+  const minSelf = 0.4 * size; // abaixo disso as letras de trechos vizinhos se sobrepõem
+  const n = pts.length;
+  const orient = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  const cell = Math.max(minSelf, 4);
+  const grid = new Map();
+  const ckey = (x, y) => Math.floor(x / cell) + ':' + Math.floor(y / cell);
+  for (let i = 0; i < n; i++) {
+    const k = ckey(pts[i].x, pts[i].y);
+    let arr = grid.get(k); if (!arr) grid.set(k, arr = []);
+    arr.push(i);
+  }
+  let crossed = false;
+  const involved = new Uint8Array(n); // pontos que passam perto de outro trecho
+  for (let i = 0; i < n; i++) {
+    const cx = Math.floor(pts[i].x / cell), cy = Math.floor(pts[i].y / cell);
+    for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gy = cy - 1; gy <= cy + 1; gy++) {
+      const arr = grid.get(gx + ':' + gy); if (!arr) continue;
+      for (const j of arr) {
+        if (j <= i + 3) continue; // pares vizinhos ao longo do traço não contam
+        let arc = (j - i) * step;
+        if (closed) arc = Math.min(arc, total - arc); // volta pelo outro lado do laço
+        if (arc <= 2 * adv) continue;
+        if (!crossed && i < n - 1 && j < n - 1) {
+          const a = pts[i], b = pts[i + 1], c = pts[j], e = pts[j + 1];
+          const o1 = orient(a, b, c), o2 = orient(a, b, e), o3 = orient(c, e, a), o4 = orient(c, e, b);
+          if (o1 * o2 < 0 && o3 * o4 < 0) crossed = true; // cruzamento "próprio" (não conta toque de ponta)
+          // dois trechos distantes no traço se tocam no mesmo ponto — mas não
+          // quando o ponto é a ponta do traço: é o caso do círculo que fecha
+          // e abre em caminho novo, onde a saída parte do ponto inicial
+          else if (i * step >= 2 * adv && (j + 1) * step <= total - 2 * adv &&
+            (dist(a, c) < step || dist(a, e) < step || dist(b, c) < step || dist(b, e) < step)) {
+            crossed = true;
+          }
+        }
+        if (dist(pts[i], pts[j]) < minSelf) { involved[i] = 1; involved[j] = 1; }
+      }
+    }
+  }
+  if (crossed) reasons.push('o traço se cruza e as letras se sobrepõem');
+  // sobreposição só reprova quando afeta um trecho relevante do texto:
+  // até ~3 glifos se tocando num ponto (uma junção, como o círculo que
+  // se abre em caminho) é aceitável; mais que isso, ou mais de 8% do traço, não
+  let involvedArc = 0; for (let i = 0; i < n; i++) if (involved[i]) involvedArc += step;
+  if (involvedArc > Math.max(0.08 * total, 3 * adv)) reasons.push('o traço passa muito perto dele mesmo');
+
+  // --- 3. tortuosidade (só para traços abertos sem laço: um círculo que
+  // fecha e abre em caminho novo tem total >> ponta a ponta e é legítimo;
+  // laços já são julgados pelos itens acima, então aqui só entra quem
+  // nunca se aproxima de si mesmo)
+  const endDist = dist(pts[0], pts[n - 1]);
+  if (!closed && !crossed && involvedArc === 0 && endDist > 0.2 * total && total > 3 * endDist) {
+    reasons.push('traço muito enrolado para o texto');
+  }
+
+  // --- 4. reversões: trocas de sentido da curvatura em excesso ---
+  if (ds.length >= 4) {
+    let rev = 0, prevSign = 0;
+    for (let i = 0; i < ds.length; i++) {
+      if (Math.abs(ds[i]) < 0.35) continue; // ~20°: ignora ruído
+      const sgn = ds[i] > 0 ? 1 : -1;
+      if (prevSign && sgn !== prevSign) rev++;
+      prevSign = sgn;
+    }
+    if (rev / (total / 500) > 8) reasons.push('traço com curvas demais para o texto');
+  }
+
+  return { ok: reasons.length === 0, reasons };
+}/* </geometry> */
 
 /* <autocontour> */
 // ---- Auto-contorno: tudo em JS puro, sem API. Entrada: RGBA reduzido (~256 px) ----
@@ -732,6 +853,78 @@ function acEnclosingEllipse(edge, hullPts, tol, minAxis, maxAxis, enc) {
   for (const q of inl) bins[Math.min(23, Math.floor((Math.atan2(q.y - best.cy, q.x - best.cx) + Math.PI) / (2 * Math.PI) * 24))] = 1;
   best.support = inl.length; best.cover = bins.reduce((a, b2) => a + b2, 0) / 24; return best;
 }
+// ---- v1.3: forma suave e ajustável (funções puras) ----
+// spline cúbica periódica (C2) passando pelos nós K, parametrizada por comprimento de corda; devolve pontos densos (sem repetir o primeiro)
+function acSplineClosed(K, per) {
+  const n = K.length; if (n < 3) return K.slice();
+  const t = [0]; for (let i = 0; i < n; i++) t.push(t[i] + Math.max(1e-6, Math.hypot(K[(i + 1) % n].x - K[i].x, K[(i + 1) % n].y - K[i].y)));
+  const h = []; for (let i = 0; i < n; i++) h.push(t[i + 1] - t[i]);
+  const second = (v) => {
+    const A = Array.from({ length: n }, () => new Array(n).fill(0)), r = new Array(n).fill(0);
+    for (let i = 0; i < n; i++) { const ip = (i + n - 1) % n, nx = (i + 1) % n; A[i][ip] += h[ip]; A[i][i] += 2 * (h[ip] + h[i]); A[i][nx] += h[i]; r[i] = 6 * ((v[nx] - v[i]) / h[i] - (v[i] - v[ip]) / h[ip]); }
+    return acSolve(A, r) || new Array(n).fill(0);
+  };
+  const mx = second(K.map(p => p.x)), my = second(K.map(p => p.y)), out = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, hh = h[i];
+    for (let s = 0; s < per; s++) {
+      const u = hh * s / per, a = hh - u, f = (y0, y1, m0, m1) => m0 * a * a * a / (6 * hh) + m1 * u * u * u / (6 * hh) + (y0 / hh - m0 * hh / 6) * a + (y1 / hh - m1 * hh / 6) * u;
+      out.push({ x: f(K[i].x, K[j].x, mx[i], mx[j]), y: f(K[i].y, K[j].y, my[i], my[j]) });
+    }
+  }
+  return out;
+}
+// passa-baixa de um laço fechado reamostrado em N pontos (mantém harmônicos |k| <= H)
+function acLowpassClosed(P, Hk) {
+  const N = P.length, out = [];
+  const cr = [], ci = [];
+  for (let k = -Hk; k <= Hk; k++) { let sr = 0, si = 0; for (let j = 0; j < N; j++) { const a = -2 * Math.PI * k * j / N, c = Math.cos(a), s = Math.sin(a); sr += P[j].x * c - P[j].y * s; si += P[j].x * s + P[j].y * c; } cr.push(sr / N); ci.push(si / N); }
+  for (let j = 0; j < N; j++) { let x = 0, y = 0; for (let k = -Hk; k <= Hk; k++) { const a = 2 * Math.PI * k * j / N, c = Math.cos(a), s = Math.sin(a), r = cr[k + Hk], i = ci[k + Hk]; x += r * c - i * s; y += r * s + i * c; } out.push({ x, y }); }
+  return out;
+}
+// desloca o laço (horário na tela) para fora em d, com tangente em janela larga (sem serrilhado)
+function acOffsetClosed(P, d, w) {
+  const n = P.length, out = [], r = w || 3;
+  for (let i = 0; i < n; i++) { const a = P[(i - r + n) % n], b = P[(i + r) % n]; let tx = b.x - a.x, ty = b.y - a.y; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l; out.push({ x: P[i].x + ty * d, y: P[i].y - tx * d }); }
+  return out;
+}
+function acCentroid(P) { let x = 0, y = 0; for (const p of P) { x += p.x; y += p.y; } return { x: x / P.length, y: y / P.length }; }
+// escolhe nós sobre o laço denso P; os nós se concentram no trecho visível (vis) para ficarem ao alcance do dedo
+function acKnots(P, nK, vis) {
+  const N = P.length, f = P.map(vis); let best = { s: 0, len: 0 };
+  if (f.every(Boolean) || !f.some(Boolean)) { const o = []; for (let j = 0; j < nK; j++) o.push({ x: P[Math.floor(j * N / nK)].x, y: P[Math.floor(j * N / nK)].y }); return o; }
+  let s0 = 0; while (f[s0]) s0++; // primeiro invisível
+  let cur = 0, start = 0;
+  for (let k = 1; k <= N; k++) { const i = (s0 + k) % N; if (f[i]) { if (!cur) start = i; cur++; if (cur > best.len) best = { s: start, len: cur }; } else cur = 0; }
+  const hid = N - best.len, nHid = hid > 0.5 * N ? 3 : hid > 0.2 * N ? 2 : 1, nVis = nK - nHid, idx = [];
+  for (let j = 0; j < nVis; j++) idx.push((best.s + Math.round((best.len - 1) * (0.015 + 0.97 * j / (nVis - 1)))) % N);
+  for (let j = 0; j < nHid; j++) idx.push((best.s + best.len + Math.round(hid * (j + 1) / (nHid + 1))) % N);
+  return idx.map(i => ({ x: P[i].x, y: P[i].y }));
+}
+// ajusta o texto ao comprimento L: tamanho (e espaçamento) automáticos; closed = repetições inteiras que fecham sem emenda
+function acFitText(L, closed, w100, n, o) {
+  const r = o.r != null ? o.r : 0.02, minS = o.minS, maxS = o.maxS;
+  if (closed) {
+    const p1 = w100 / 100 + n * r, reps = Math.max(1, Math.round(L / (p1 * maxS)));
+    const size = Math.min(maxS * 1.35, Math.max(minS, L / (reps * p1)));
+    return { size, spacing: (L / reps - size * w100 / 100) / n, shift: 0, repeat: true, reps, ext: L };
+  }
+  const target = 0.96 * L, base = w100 / 100 + Math.max(0, n - 1) * r;
+  const size = Math.max(minS, Math.min(maxS, target / base));
+  let sp = size * r, ext = size * w100 / 100 + Math.max(0, n - 1) * sp;
+  if (size >= maxS - 1e-6 && n > 1 && ext < target) { sp = Math.min(size * 0.16, (target - size * w100 / 100) / (n - 1)); ext = size * w100 / 100 + (n - 1) * sp; }
+  return { size, spacing: sp, shift: Math.max(0, (L - ext) / 2), repeat: false, reps: 1, ext };
+}
+// elipse robusta (mínimos quadrados aparados): descarta iterativamente os pontos mais distantes
+function acTrimmedEllipse(pts, keep, iters) {
+  let e = acFitEllipse(pts); if (!e) return null;
+  for (let it = 0; it < iters; it++) {
+    const d = pts.map(p => ({ p, d: acEllipseDist(e, p) })).sort((a, b) => a.d - b.d), m = Math.max(8, Math.floor(keep * pts.length));
+    const e2 = acFitEllipse(d.slice(0, m).map(q => q.p)); if (!e2) break; e = e2;
+  }
+  const dd = pts.map(p => acEllipseDist(e, p)).sort((a, b) => a - b); e.med = dd[Math.floor(dd.length / 2)]; e.p90 = dd[Math.floor(dd.length * 0.9)];
+  return e;
+}
 /* </autocontour> */
 
 // ---------- estado ----------
@@ -874,7 +1067,7 @@ function setFormat(f, keepStrokes) {
   const [nw, nh] = FORMATS[f];
   const dy = (nh - H) / 2, dx = (nw - W) / 2;
   if (state.strokes.length && (nh !== H || nw !== W)) {
-    for (const s of state.strokes) { for (const p of s.raw) { p.x += dx; p.y += dy; } s.path = null; }
+    for (const s of state.strokes) { for (const p of s.raw) { p.x += dx; p.y += dy; } s.path = null; if (s.am) { for (const p of s.am.k) { p.x += dx; p.y += dy; } s.am.hist = []; s.am._ck = null; } }
   }
   state.format = f; W = nw; H = nh;
   cv.width = W; cv.height = H;
@@ -1154,6 +1347,7 @@ function requestRender() {
 }
 function renderMain() {
   drawScene(ctx, { guide: state.showGuide, overlay: true, live: drawing ? drawing.raw : null });
+  drawAutoHandles(ctx);
   $('#hint').hidden = state.mode === 'block' || state.strokes.length > 0 || !!drawing;
 }
 
@@ -1170,10 +1364,13 @@ cv.addEventListener('pointerdown', (e) => {
   stopPreview();
   try { cv.setPointerCapture(e.pointerId); } catch (_) {}
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  const hit = autoHit(ptOf(e));
+  if (hit) { autoDragStart(e, hit); requestRender(); return; }
   drawing = { id: e.pointerId, raw: [ptOf(e)] };
   requestRender();
 });
 cv.addEventListener('pointermove', (e) => {
+  if (autoUI.drag) { if (e.pointerId === autoUI.drag.id) { e.preventDefault(); autoDragMove(e); } return; }
   if (!drawing || e.pointerId !== drawing.id) return;
   e.preventDefault();
   const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
@@ -1181,11 +1378,15 @@ cv.addEventListener('pointermove', (e) => {
   requestRender();
 });
 function endStroke(e) {
+  if (autoUI.drag) { if (!e || e.pointerId === autoUI.drag.id) { autoDragEnd(); requestRender(); } return; }
   if (!drawing || (e && e.pointerId !== drawing.id)) return;
   const raw = filterPoints(drawing.raw, 4);
   drawing = null;
   const p = buildPath(raw);
   if (p) {
+    // tolerância do traço: traço ilegível não entra — pede para refazer
+    const v = validateTrace(p, { size: state.size, spacing: state.spacing });
+    if (!v.ok) { toast(v.reasons.join(' · ') + ' — refaça o traço', 4200, true); renderMain(); return; }
     state.strokes.forEach(q => q.auto = false);
     state.strokes.push({ raw, path: p });
     if (!normText()) toast('agora escreva sua frase na aba Texto', 2800);
@@ -1200,7 +1401,12 @@ cv.addEventListener('lostpointercapture', endStroke);
 ['touchstart', 'touchmove'].forEach(t => cv.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 
-function undo() { if (recording) return; state.strokes.pop(); saveProject(); requestRender(); }
+function undo() {
+  if (recording) return;
+  const am = curAm(); if (am && am.hist.length) { autoRestore(am, am.hist.pop()); return; }
+  state.strokes.pop(); const prev = state.strokes[state.strokes.length - 1]; if (prev && prev.am) prev.auto = true;
+  syncUI(); saveProject(); requestRender();
+}
 let clearArm = 0;
 function clearAll() {
   if (recording) return;
@@ -1217,6 +1423,7 @@ function clearAll() {
 function flipLast() {
   const s = state.strokes[state.strokes.length - 1];
   if (!s) return;
+  if (s.am && s.auto) { autoPush(s.am); s.am.rev = !s.am.rev; autoShow(s.am, {}); return; }
   s.raw.reverse(); s.path = null; saveProject(); requestRender();
 }
 $('#bUndo').onclick = undo; $('#bClear').onclick = clearAll; $('#bFlip').onclick = flipLast;
@@ -1292,6 +1499,7 @@ function syncUI() {
   document.querySelectorAll('#colSw button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c.toLowerCase() === state.color.toLowerCase()));
   document.querySelectorAll('#bgSw button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c.toLowerCase() === state.bgColor.toLowerCase()));
   $('#sigC').style.display = state.signature ? '' : 'none';
+  autoSyncAdj();
 }
 function rangeLabel(k) { const v = state[k]; return k === 'dur' ? v + ' s' : k === 'speed' ? v + ' px/s' : k === 'size' || k === 'spacing' ? String(Math.round(v * 10) / 10) : k === 'lh' ? v.toFixed(2) : k === 'blockW' ? v + '%' : v; }
 function bindRange(k, after) {
@@ -1340,7 +1548,7 @@ function saveProject() {
     try {
       const o = {};
       for (const k of Object.keys(DEFAULTS)) if (k !== 'strokes') o[k] = state[k];
-      o.strokes = state.strokes.map(s => ({ p: s.raw.map(p => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]), s: Math.round((s.shift || 0) * 10) / 10 }));
+      o.strokes = state.strokes.map(s => ({ p: s.raw.map(p => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]), s: Math.round((s.shift || 0) * 10) / 10, a: s.auto ? 1 : 0, m: s.am ? { k: s.am.k.map(p => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]), sh: s.am.shape, g: s.am.gap, id: s.am.id, pos: s.am.pos, sz: s.am.sz, sp: s.am.sp, rev: s.am.rev ? 1 : 0, ed: s.am.edited ? 1 : 0 } : undefined }));
       o.v = VERSION;
       localStorage.setItem(STORE, JSON.stringify(o));
     } catch (e) {}
@@ -1359,6 +1567,10 @@ function saveImage() {
     localStorage.removeItem(STORE + '.img'); // grande demais: não guarda
   } catch (e) { try { localStorage.removeItem(STORE + '.img'); } catch (_) {} }
 }
+function autoModelFromSaved(m) {
+  if (!m || !Array.isArray(m.k) || m.k.length < 3 || m.k.some(p => !Array.isArray(p) || !isFinite(p[0]) || !isFinite(p[1]))) return undefined;
+  return { k: m.k.map(p => ({ x: +p[0], y: +p[1] })), shape: m.sh === 'smooth' ? 'smooth' : 'ellipse', gap: isFinite(m.g) ? +m.g : state.acMargin, id: ['loop', 'top', 'bottom'].includes(m.id) ? m.id : 'loop', pos: m.pos == null ? null : +m.pos, sz: +m.sz || 1, sp: m.sp == null ? null : +m.sp, rev: !!m.rev, edited: !!m.ed, hist: [] };
+}
 function loadProject() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || 'null');
@@ -1370,7 +1582,7 @@ function loadProject() {
     if (!['nanquim', 'webdiet'].includes(state.theme)) state.theme = 'nanquim';
     if (!['sobre', 'cartao', 'faixa', 'limpo'].includes(state.layout)) state.layout = 'sobre';
     if (state.theme === 'webdiet') { state.frame = false; if (state.bgStyle === 'grain') state.bgStyle = 'plain'; }
-    if (Array.isArray(s.strokes)) state.strokes = s.strokes.map(a => Array.isArray(a) ? { p: a, s: 0 } : a).filter(a => a && Array.isArray(a.p) && a.p.length > 1).map(a => ({ raw: a.p.map(p => ({ x: +p[0], y: +p[1] })), path: null, shift: +a.s || 0 }));
+    if (Array.isArray(s.strokes)) state.strokes = s.strokes.map(a => Array.isArray(a) ? { p: a, s: 0 } : a).filter(a => a && Array.isArray(a.p) && a.p.length > 1).map(a => ({ raw: a.p.map(p => ({ x: +p[0], y: +p[1] })), path: null, shift: +a.s || 0, auto: !!(a.a && a.m), am: autoModelFromSaved(a.m) }));
   } catch (e) {}
 }
 
@@ -1568,8 +1780,12 @@ function loadLogoFile(file) {
   }; im.onerror = () => toast('não consegui abrir esse logo', 3000, true); im.src = rd.result; };
   rd.readAsDataURL(file);
 }
-// ---------- auto-contorno ----------
-let auto = null;
+// ---------- auto-contorno (v1.3: forma suave e ajustável) ----------
+let auto = null;            // análise da foto (volátil); {stub:true} = só a imagem reduzida (projeto recarregado)
+const AC_NK = 8, AC_OFF = 0.37;   // nº de nós da curva; metade da altura da letra (em tamanhos de fonte)
+const autoUI = { handles: true, drag: null };
+function autoStroke() { for (let i = state.strokes.length - 1; i >= 0; i--) if (state.strokes[i].auto && state.strokes[i].am) return state.strokes[i]; return null; }
+function curAm() { const s = autoStroke(); return s ? s.am : null; }
 function autoSmall() {
   if (!workImg) return null;
   const sc = 256 / Math.max(W, H), sw = Math.max(16, Math.round(W * sc)), sh = Math.max(16, Math.round(H * sc));
@@ -1586,43 +1802,103 @@ function autoAnalyze() {
   const hull = acHull(acBoundaryPts(cl.union, s.sw, s.sh)), hullMask = acFillPoly(hull, s.sw, s.sh);
   let hullA = 0; for (let i = 0; i < hullMask.length; i++) hullA += hullMask[i];
   let uA = 0; for (let i = 0; i < cl.union.length; i++) uA += cl.union[i];
-  const solidity = uA / Math.max(1, hullA), edtHull = acEdt(hullMask, s.sw, s.sh);
-  const base = acContourAt(edt, s.sw, s.sh, 0.5, k), pad = 0.02 * W, diag = Math.hypot(W, H);
-  const inner = base.filter(p => p.x > pad && p.y > pad && p.x < W - pad && p.y < H - pad), step = Math.max(1, Math.floor(inner.length / 320));
-  const pts = inner.filter((p, i) => i % step === 0);
-  let ell = pts.length > 20 ? acRansacEllipse(pts, 0.011 * diag, 0.06 * diag, 3 * diag) : null;
-  if (ell && !(ell.inliers >= 0.4 && ell.cover >= 0.12)) ell = null;
-  // elipse por bordas (prato): envolve o casco do objeto e segue um aro forte da foto
-  const kk = 1 / s.sc, edgeS = acEdgePoints(s.data, s.sw, s.sh, 0.9).map(q => ({ x: q[0] * kk, y: q[1] * kk })).filter(q => q.x > pad && q.y > pad && q.x < W - pad && q.y < H - pad);
-  const hullC = hull.map(q => ({ x: q[0] * kk, y: q[1] * kk })).filter(q => q.x > pad && q.y > pad && q.x < W - pad && q.y < H - pad);
-  const edgeEll = hullC.length > 6 ? acEnclosingEllipse(edgeS.filter((q, i) => i % Math.max(1, Math.floor(edgeS.length / 700)) === 0), hullC, 0.012 * diag, 0.12 * diag, 2.2 * diag, 0.88) : null;
-  if (edgeEll && edgeEll.cover >= 0.1) ell = edgeEll;
-  const shape = ell && ell.inliers >= 0.7 ? 'ellipse' : (solidity > 0.8 || cl.union.nComps > 1) ? 'convex' : 'contour'; // vários blocos relevantes (aro + comida) = objeto composto → casco
-  return { s, sal, cl, edt, edtHull, solidity, ell, shape, cands: [], sel: null, fail: false };
-}
-function autoCandidates() {
-  const A = auto, s = A.s, k = 1 / s.sc, m = state.acMargin, pad = Math.max(16, 0.03 * W);
-  const inside = (p) => p.x >= pad && p.y >= pad && p.x <= W - pad && p.y <= H - pad;
-  const maxS = 0.085 * W, cap = 0.72 * maxS * 0.9, cy = A.cl.cy * k;
-  const poly = (d) => A.shape === 'ellipse' && A.ell ? acEllipsePoly(A.ell, d, 4) : acContourAt(A.shape === 'convex' ? A.edtHull : A.edt, s.sw, s.sh, d * s.sc, k);
-  const out = [], minLen = 0.28 * W;
-  const rl = (a) => acLen(a);
-  const P0 = poly(m), runs0 = P0.length ? acRuns(P0, inside).sort((a, b) => rl(b.pts) - rl(a.pts)) : [];
-  if (runs0.length && rl(runs0[0].pts) > minLen) {
-    const r = runs0[0];
-    if (r.closed) { const q = acStartLeft(r.pts); out.push({ id: 'loop', label: 'Contorno completo', closed: true, pts: q }); }
-    else out.push({ id: 'loop', label: 'Contorno visível', closed: false, pts: r.pts });
-    let top = []; for (const rr of runs0) { const t = acLongestSub(rr.closed ? acStartLeft(rr.pts) : rr.pts, p => p.y <= cy); if (rl(t) > rl(top)) top = t; }
-    if (rl(top) > minLen) { if (top[0].x > top[top.length - 1].x) top = top.slice().reverse(); out.push({ id: 'top', label: 'Arco superior', closed: false, pts: top }); }
+  const solidity = uA / Math.max(1, hullA), edtHull = acEdt(hullMask, s.sw, s.sh), diag = Math.hypot(W, H);
+  // elipse: mínimos quadrados aparados nos pontos de borda da máscara (sem os que encostam na borda da foto)
+  const bp = acBoundaryPts(cl.union, s.sw, s.sh).filter(q => q[0] > 3 && q[1] > 3 && q[0] < s.sw - 3 && q[1] < s.sh - 3).map(q => ({ x: q[0] * k, y: q[1] * k }));
+  let ell = bp.length >= 24 ? acTrimmedEllipse(bp, 0.7, 12) : null;
+  if (ell) {
+    const c = Math.cos(ell.th), sn = Math.sin(ell.th); let tot = 0, inn = 0;
+    for (let y = 0; y < s.sh; y++) for (let x = 0; x < s.sw; x++) if (cl.union[y * s.sw + x]) { tot++; const dx = (x + 0.5) * k - ell.cx, dy = (y + 0.5) * k - ell.cy, u = dx * c + dy * sn, v = -dx * sn + dy * c; if ((u / ell.a) ** 2 + (v / ell.b) ** 2 <= 1.0609) inn++; }
+    // infla (a+δ, b+δ): a distância passa a valer a partir da borda externa do objeto (aro do prato), ignorando o que está longe da elipse
+    const out = []; for (const q of bp) { const dd = acEllipseDist(ell, q), dx = q.x - ell.cx, dy = q.y - ell.cy, u = dx * c + dy * sn, v = -dx * sn + dy * c; if ((u / ell.a) ** 2 + (v / ell.b) ** 2 > 1 && dd < 0.07 * diag) out.push(dd); }
+    out.sort((x, y) => x - y); ell.inflate = out.length >= 8 ? Math.min(0.045 * diag, out[Math.floor(out.length * 0.5)]) : 0;
+    ell.a += ell.inflate; ell.b += ell.inflate;
+    let tot2 = 0, in2 = 0; for (let i = 0; i < cl.mask.length; i++) if (cl.mask[i]) { tot2++; const x = i % s.sw, y = (i / s.sw) | 0, dx = (x + 0.5) * k - ell.cx, dy = (y + 0.5) * k - ell.cy, u = dx * c + dy * sn, v = -dx * sn + dy * c; if ((u / ell.a) ** 2 + (v / ell.b) ** 2 <= 1) in2++; }
+    ell.contain = in2 / Math.max(1, tot2);
+    if (!(ell.a >= ell.b && ell.b > 0.06 * diag && ell.a < 3 * diag && ell.a / ell.b < 3 && ell.contain >= 0.85)) ell = null;
   }
-  const P1 = poly(m + cap), runs1 = P1.length ? acRuns(P1, inside) : [];
-  let bot = []; for (const rr of runs1) { const t = acLongestSub(rr.closed ? acStartLeft(rr.pts) : rr.pts, p => p.y >= cy); if (rl(t) > rl(bot)) bot = t; }
-  if (rl(bot) > minLen) { if (bot[0].x > bot[bot.length - 1].x) bot = bot.slice().reverse(); out.push({ id: 'bottom', label: 'Arco inferior', closed: false, pts: bot }); }
-  // tira candidatos praticamente iguais ao primeiro
-  const mid = (c) => c.pts[Math.floor(c.pts.length / 2)];
-  return out.filter((c, i) => i === 0 || !out.slice(0, i).some(o => Math.abs(rl(o.pts) - rl(c.pts)) / rl(o.pts) < 0.12 && Math.hypot(mid(o).x - mid(c).x, mid(o).y - mid(c).y) < 0.05 * W));
+  const compact = solidity > 0.8 || cl.union.nComps > 1; // vários blocos relevantes (aro + comida) = objeto composto → casco
+  return { s, sal, cl, edt, edtHull, solidity, ell, compact, bp, shape: ell ? 'ellipse' : 'smooth', cands: [], sel: null, fail: false };
+}
+// laço denso fechado (horário) da forma escolhida, afastado `gap` do objeto
+function autoPrimitive(A, shape, gap) {
+  if (shape === 'ellipse' && A.ell) return acEllipsePoly(A.ell, gap, 3);
+  const s = A.s, k = 1 / s.sc;
+  let P = acContourAt(A.compact ? A.edtHull : A.edt, s.sw, s.sh, gap * s.sc, k); if (P.length < 12) return [];
+  P = acResampleClosed(P, Math.max(1.5, acLen(P.concat([P[0]])) / 256));
+  P = acLowpassClosed(P, A.compact ? 3 : 5);
+  if (acArea(P) < 0) P.reverse();
+  return acResampleClosed(P, 3);
+}
+function autoPad() { return Math.max(16, 0.03 * W); }
+function autoInside(p) { const pad = autoPad(); return p.x >= pad && p.y >= pad && p.x <= W - pad && p.y <= H - pad; }
+function autoNewModel(A, shape, keep) {
+  const gap = state.acMargin, P = autoPrimitive(A, shape, gap); if (P.length < 12) return null;
+  return Object.assign({ k: acKnots(P, AC_NK, autoInside), shape, gap, id: 'loop', pos: null, sz: 1, sp: null, rev: false, edited: false, hist: [] }, keep || {});
+}
+function autoCurve(am) { // spline C2 pelos nós, reamostrada a cada ~3 px
+  const key = am.k.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join(';');
+  if (am._ck === key) return am._c;
+  let P = acResampleClosed(acSplineClosed(am.k, 24), 3); if (acArea(P) < 0) P.reverse();
+  am._ck = key; am._c = P; return P;
+}
+// fração de pontos que cairia dentro do objeto (trecho extrapolado da elipse, p.ex. prato cortado pela borda da foto)
+function autoBadFrac(pts) {
+  if (!auto || !auto.cl || !pts.length) return 0; const s = auto.s, u = auto.cl.union; let n = 0;
+  for (const p of pts) { const x = Math.floor(p.x * s.sc), y = Math.floor(p.y * s.sc); if (x >= 0 && y >= 0 && x < s.sw && y < s.sh && u[y * s.sw + x]) n++; }
+  return n / pts.length;
+}
+// fração de pontos com borda real do objeto por perto (o que não tem é trecho extrapolado: objeto cortado pela borda da foto)
+function autoSupport(pts) {
+  if (!auto || !auto.bp || !auto.bp.length || !pts.length) return 1; const R2 = (0.045 * Math.hypot(W, H)) ** 2, bp = auto.bp; let n = 0;
+  for (let i = 0; i < pts.length; i += 3) { const p = pts[i]; for (let j = 0; j < bp.length; j++) { const dx = bp[j].x - p.x, dy = bp[j].y - p.y; if (dx * dx + dy * dy < R2) { n++; break; } } }
+  return n / Math.ceil(pts.length / 3);
+}
+function autoPick(o, id, cy, minLen, chk) {
+  let runs = acRuns(o, autoInside).sort((a, b) => acLen(b.pts) - acLen(a.pts)); if (!runs.length) return null;
+  if (chk) { const ok = runs.filter(r => autoBadFrac(r.pts) < 0.25 && autoSupport(r.pts) >= 0.5); runs = ok.length ? ok : runs.filter(r => id === 'loop' && r === runs[0]).slice(0, 1); if (!runs.length) return null; }
+  if (id === 'loop') { const r = runs[0]; if (acLen(r.closed ? r.pts.concat([r.pts[0]]) : r.pts) < minLen) return null; return r.closed ? { closed: true, pts: acStartLeft(r.pts), label: 'Contorno completo' } : { closed: false, pts: r.pts, label: 'Contorno visível' }; }
+  const top = id === 'top', pred = top ? (p => p.y <= cy) : (p => p.y >= cy);
+  let best = [];
+  for (const rr of runs) {
+    let pts = rr.pts;
+    if (rr.closed) { let k = pts.findIndex(p => !pred(p)); if (k < 0) k = 0; pts = pts.slice(k).concat(pts.slice(0, k)); }
+    const t = acLongestSub(pts, pred); if (acLen(t) > acLen(best)) best = t;
+  }
+  if (acLen(best) < minLen || (chk && (autoBadFrac(best) >= 0.25 || autoSupport(best) < 0.5))) return null;
+  if (best[0].x > best[best.length - 1].x) best = best.slice().reverse(); // legível: sempre da esquerda para a direita
+  return { closed: false, pts: best, label: top ? 'Arco superior' : 'Arco inferior' };
 }
 function textW100(str) { const F = fpx(100); meas.font = fontStr(F.fs); let w = 0, n = 0; for (const ch of Array.from(str)) { w += meas.measureText(ch).width * F.k; n++; } return { w, n }; }
+// tamanho, espaçamento e posição do texto sobre o caminho escolhido (automático + ajustes do usuário)
+function autoFitCand(am, sel) {
+  const t = normText() || 'sua frase aqui', closed = sel.closed, T = textW100(closed ? t + state.sep : t);
+  const L = closed ? acLen(sel.pts.concat([sel.pts[0]])) : acLen(sel.pts), maxS = 0.085 * W, minS = 30;
+  const f = acFitText(L, closed, T.w, T.n, { r: 0.02, minS, maxS });
+  const size = clamp(f.size * am.sz, minS * 0.7, maxS * 1.8), over = !closed && f.ext > 1.02 * L; // over: nem no tamanho mínimo a frase cabe
+  if (closed) {
+    const r = am.sp == null ? 0.02 : am.sp, reps = Math.max(1, Math.round(L / (size * (T.w / 100 + T.n * r)))), period = L / reps;
+    return { size, spacing: (period - size * T.w / 100) / T.n, shift: (am.pos == null ? 0 : am.pos) * period, repeat: true, L, over };
+  }
+  const n1 = Math.max(1, T.n - 1), spacing = am.sp != null ? am.sp * size : am.sz === 1 ? Math.max(0.02 * size, Math.min(0.16 * size, (0.96 * L - size * T.w / 100) / n1)) : 0.02 * size;
+  const ext = size * T.w / 100 + (T.n - 1) * spacing;
+  return { size, spacing, shift: Math.max(0, L - ext) * (am.pos == null ? 0.5 : am.pos), repeat: false, L, over };
+}
+function autoBuild(am, id) {
+  const base = autoCurve(am), cy = acCentroid(base).y, minLen = 0.28 * W; let size = 0.07 * W, out = null;
+  for (let it = 0; it < 4; it++) {
+    const sel = autoPick(acOffsetClosed(base, AC_OFF * size, 4), id, cy, minLen, !am.edited); if (!sel) return null;
+    out = Object.assign({ id }, sel, autoFitCand(am, sel));
+    if (out.over && !am.edited) return null;
+    if (!am.edited && !autoValid(out, am).ok) return null;
+    if (Math.abs(out.size - size) < 0.4) break; size = out.size;
+  }
+  return out;
+}
+function autoCands(am) {
+  const out = ['loop', 'top', 'bottom'].map(id => autoBuild(am, id)).filter(Boolean), rl = (c) => acLen(c.pts), mid = (c) => c.pts[Math.floor(c.pts.length / 2)];
+  return out.filter((c, i) => i === 0 || !out.slice(0, i).some(o => Math.abs(rl(o) - rl(c)) / rl(o) < 0.12 && Math.hypot(mid(o).x - mid(c).x, mid(o).y - mid(c).y) < 0.05 * W));
+}
 function autoLum(pts, size) {
   const s = auto.s, vals = [], N = Math.min(120, pts.length), n = pts.length;
   for (let i = 0; i < N; i++) {
@@ -1637,20 +1913,30 @@ function autoLum(pts, size) {
   const mean = vals.reduce((a, b) => a + b, 0) / vals.length, sd = Math.sqrt(vals.reduce((a, b) => a + (b - mean) ** 2, 0) / vals.length);
   return { mean, sd };
 }
-function autoApply(c) {
-  const t = normText() || 'sua frase aqui', r = 0.02, maxS = 0.085 * W, minS = 30;
-  const L = c.closed ? acLen(c.pts.concat([c.pts[0]])) : acLen(c.pts);
-  const per = (x) => (x.w + x.n * 100 * r) / 100;
-  let size, repeat, shift = 0;
-  if (c.closed) { const p1 = per(textW100(t + state.sep)); const n = Math.max(1, Math.round(L / (p1 * maxS))); size = clamp(L / (n * p1), minS, maxS * 1.35); repeat = true; }
-  else { const p1 = per(textW100(t)); size = Math.max(minS, Math.min(maxS, 0.94 * L / p1)); repeat = false; shift = Math.max(0, (L - size * (p1 - r)) / 2); }
-  const lum = autoLum(c.pts, size), light = lum.mean > 0.56, tLum = hexLum(state.color);
-  state.size = size; state.spacing = r * size; state.repeat = repeat; state.offset = 0; state.mode = 'curve';
-  if (Math.abs(lum.mean - tLum) < 0.28) state.color = light ? INK : '#FFFFFF';
-  state.shadow = Math.abs(lum.mean - 0.5) < 0.16 || lum.sd > 0.2;
+function autoValid(c, am) { // tolerância do traço (validateTrace) no caminho final: contorno muito fechado deforma o texto
   const raw = (c.closed ? c.pts.concat([c.pts[0]]) : c.pts).map(p => ({ x: p.x, y: p.y }));
-  state.strokes = state.strokes.filter(q => !q.auto); state.strokes.push({ raw, path: null, auto: true, shift });
-  glyphCache.key = ''; syncUI(); saveProject(); requestRender();
+  if (am.rev) raw.reverse();
+  const path = buildPath(raw); if (!path) return { ok: false, reasons: ['traço curto demais'], raw };
+  const v = validateTrace(path, { size: c.size, spacing: c.spacing }); v.raw = raw; v.path = path; return v;
+}
+// aplica o candidato; devolve false (sem mexer em nada) se o caminho não passar na tolerância do traço
+function autoApplyCand(am, c, o) {
+  o = o || {};
+  const v = autoValid(c, am);
+  if (!v.ok) { toast(v.reasons.join(' · ') + (o.live ? '' : ' — mude a curva ou a distância'), o.live ? 1400 : 4200, true); return false; }
+  state.size = c.size; state.spacing = c.spacing; state.repeat = c.closed; state.offset = 0; state.mode = 'curve';
+  if (o.color && auto && auto.s) {
+    const lum = autoLum(c.pts, c.size), light = lum.mean > 0.56, tLum = hexLum(state.color);
+    if (Math.abs(lum.mean - tLum) < 0.28) state.color = light ? INK : '#FFFFFF';
+    state.shadow = Math.abs(lum.mean - 0.5) < 0.16 || lum.sd > 0.2;
+  }
+  let st = autoStroke();
+  if (!st || st.am !== am) { state.strokes = state.strokes.filter(q => !q.auto); st = { raw: v.raw, path: null, auto: true, shift: c.shift, am }; state.strokes.push(st); }
+  else { st.raw = v.raw; st.path = null; st.shift = c.shift; }
+  glyphCache.key = '';
+  if (!o.live) { syncUI(); saveProject(); }
+  requestRender();
+  return true;
 }
 function autoThumb(cv, c) {
   const s = auto.s, k = cv.width / s.sw; cv.height = Math.round(s.sh * k); const x = cv.getContext('2d');
@@ -1660,22 +1946,122 @@ function autoThumb(cv, c) {
   x.strokeStyle = '#C8102E'; x.lineWidth = 1.6; x.stroke();
 }
 function autoRenderChips() {
-  const box = $('#acChips'); box.innerHTML = '';
-  auto.cands.forEach((c, i) => {
+  const box = $('#acChips'); box.innerHTML = ''; if (!auto || !auto.s) return;
+  auto.cands.forEach((c) => {
     const b = document.createElement('button'); b.className = 'acchip'; b.dataset.id = c.id; b.setAttribute('aria-pressed', auto.sel === c.id);
     const cvs = document.createElement('canvas'); cvs.width = 96; autoThumb(cvs, c); const sp = document.createElement('span'); sp.textContent = c.label;
-    b.appendChild(cvs); b.appendChild(sp); b.onclick = () => { auto.sel = c.id; autoRenderChips(); autoApply(c); };
+    b.appendChild(cvs); b.appendChild(sp);
+    b.onclick = () => { const am = curAm(); if (!am) return; const old = am.id; autoPush(am); am.id = c.id; if (!autoApplyCand(am, autoBuild(am, c.id) || c, { color: true })) { am.id = old; am.hist.pop(); return; } auto.sel = c.id; autoRenderChips(); };
     box.appendChild(b);
   });
-  $('#acShape').hidden = false; document.querySelector('#acShape [data-s=ellipse]').hidden = !auto.ell;
-  document.querySelectorAll('#acShape button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === auto.shape));
+  $('#acShape').hidden = false;
+  const am = curAm(), cur = am ? am.shape : auto.shape;
+  document.querySelector('#acShape [data-s=ellipse]').hidden = !(auto.stub || auto.ell);
+  document.querySelectorAll('#acShape button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === cur));
 }
-function autoRefresh(keep) {
-  if (!auto || auto.fail) return;
-  auto.cands = autoCandidates();
-  if (!auto.cands.length) { $('#acChips').innerHTML = ''; $('#acNote').textContent = 'Não achei um trecho do contorno que caiba na tela. Aumente a distância menos ou use outra foto.'; return; }
-  let c = auto.cands.find(q => q.id === (keep ? auto.sel : null)) || auto.cands[0]; auto.sel = c.id;
-  autoRenderChips(); autoApply(c);
+// recalcula candidatos a partir do modelo e aplica o escolhido
+function autoShow(am, o) {
+  const cands = autoCands(am);
+  if (!cands.length) { if (auto) { auto.cands = []; $('#acChips').innerHTML = ''; } $('#acNote').textContent = 'Não achei um trecho dessa curva que caiba na tela. Use “Reajustar automático” ou diminua a distância.'; autoSyncAdj(); return false; }
+  const c = cands.find(q => q.id === am.id) || cands[0]; am.id = c.id;
+  if (!auto && workImg) { const s = autoSmall(); if (s) auto = { s, stub: true, fail: false, cands: [], sel: null, ell: null, shape: am.shape }; }
+  if (auto) { auto.cands = cands; auto.sel = c.id; if (!(o && o.live)) autoRenderChips(); }
+  autoApplyCand(am, c, o);
+  return true;
+}
+function autoLive(am) { const c = autoBuild(am, am.id); const ok = !!c && autoApplyCand(am, c, { live: true }); autoSyncAdj(true); return ok; }
+// ---- histórico (desfazer) do modelo ----
+function autoSnap(am) { return JSON.parse(JSON.stringify({ k: am.k, shape: am.shape, gap: am.gap, id: am.id, pos: am.pos, sz: am.sz, sp: am.sp, rev: am.rev, edited: am.edited })); }
+function autoPush(am) { am.hist.push(autoSnap(am)); if (am.hist.length > 60) am.hist.shift(); }
+function autoPushOnce(am) { if (!am._pushed) { autoPush(am); am._pushed = true; } }
+function autoRestore(am, snap) { Object.assign(am, snap); am._ck = null; am._pushed = false; state.acMargin = am.gap; syncUI(); autoShow(am, {}); toast('desfeito', 900); }
+// ---- ajustes ----
+function autoSetGap(am, g) {
+  const d = g - am.gap;
+  if (!am.edited && auto && !auto.stub) { const P = autoPrimitive(auto, am.shape, g); if (P.length >= 12) am.k = acKnots(P, AC_NK, autoInside); }
+  else if (d) { const base = autoCurve(am), off = acOffsetClosed(base, d, 4); am.k = am.k.map(q => { let j = 0, bd = 1e18; for (let i = 0; i < base.length; i++) { const e = (base[i].x - q.x) ** 2 + (base[i].y - q.y) ** 2; if (e < bd) { bd = e; j = i; } } return { x: off[j].x, y: off[j].y }; }); }
+  am.gap = g; am._ck = null;
+}
+function autoGapInput() {
+  const am = curAm(); if (!am) return; autoPushOnce(am);
+  const k0 = am.k, g0 = am.gap; autoSetGap(am, state.acMargin);
+  if (!autoLive(am)) { am.k = k0; am.gap = g0; am._ck = null; state.acMargin = g0; $('#acMargin').value = g0; $('#acMarginV').textContent = rangeLabel('acMargin'); }
+}
+function autoAdj(field, v) { const am = curAm(); if (!am) return; autoPushOnce(am); const old = am[field]; am[field] = v; if (!autoLive(am)) { am[field] = old; autoSyncAdj(true, true); } }
+function autoSyncAdj(live, force) {
+  const box = $('#acAdj'); if (!box) return; const am = curAm(); box.hidden = !am; if (!am) return;
+  const closed = state.repeat, set = (id, v, lab) => { const el = $('#' + id); if (force || document.activeElement !== el) el.value = v; $('#' + id + 'V').textContent = lab; };
+  const pos = Math.round(100 * (am.pos == null ? (closed ? 0 : 0.5) : am.pos));
+  set('acPos', pos, pos + '%'); set('acSize', Math.round(am.sz * 100), Math.round(am.sz * 100) + '%');
+  const sp = $('#acSp'); sp.disabled = closed;
+  const ratio = Math.round(100 * state.spacing / Math.max(1, state.size));
+  set('acSp', am.sp == null ? ratio : Math.round(am.sp * 100), closed ? 'fecha' : am.sp == null ? 'auto' : Math.round(am.sp * 100) + '%');
+  const b = $('#bAcHandles'); b.setAttribute('aria-pressed', autoUI.handles); b.textContent = autoUI.handles ? 'Alças: ligadas' : 'Alças: desligadas';
+}
+function autoReadjust() {
+  const am = curAm(); if (!am) return;
+  if (!workImg) { toast('coloque a foto de novo para reajustar sozinho', 3200, true); return; }
+  if (!auto || auto.stub || !auto.cl) { auto = autoAnalyze(); if (!auto || auto.fail) { auto = null; toast('não achei o objeto principal nessa foto', 3200, true); return; } }
+  const m = autoNewModel(auto, auto.shape, { id: am.id }); if (!m) { toast('não consegui refazer o contorno', 3000, true); return; }
+  autoPush(am); delete m.hist; Object.assign(am, m); am._ck = null;
+  autoShow(am, { color: true }); toast('contorno reajustado — dá para desfazer', 1800);
+}
+function autoSetShape(sh) {
+  const am = curAm(); if (!am) return;
+  if (!auto || auto.stub || !auto.cl) { auto = autoAnalyze(); if (!auto || auto.fail) { auto = null; return; } }
+  if (sh === 'ellipse' && !auto.ell) { toast('não achei uma elipse boa nessa foto', 2200, true); return; }
+  const m = autoNewModel(auto, sh, { id: am.id, sz: am.sz, sp: am.sp, pos: am.pos, rev: am.rev }); if (!m) return;
+  autoPush(am); delete m.hist; Object.assign(am, m); am._ck = null; autoShow(am, {});
+}
+// ---- alças na tela ----
+function autoUIs() { const w = cv.getBoundingClientRect().width; return w > 0 ? W / w : 1; }
+function autoHandleList(am) {
+  const out = [], base = autoCurve(am), pad = autoPad() * 0.5;
+  const cen = acCentroid(base), off = 24 * autoUIs(); // a alça fica um pouco para dentro da linha, para não cobrir a frase
+  am.k.forEach((q, i) => { if (q.x >= pad && q.y >= pad && q.x <= W - pad && q.y <= H - pad) { const dx = cen.x - q.x, dy = cen.y - q.y, l = Math.hypot(dx, dy) || 1; out.push({ t: 'k', i, kx: q.x, ky: q.y, x: q.x + dx / l * off, y: q.y + dy / l * off }); } });
+  const vis = base.map(autoInside); let best = { s: 0, len: 0 }, cur = 0, start = 0;
+  const n = base.length, s0 = vis.indexOf(false);
+  if (s0 < 0) best = { s: 0, len: n }; else for (let k = 1; k <= n; k++) { const i = (s0 + k) % n; if (vis[i]) { if (!cur) start = i; cur++; if (cur > best.len) best = { s: start, len: cur }; } else cur = 0; }
+  if (best.len > 8) {
+    const m = base[(best.s + (best.len >> 1)) % n], c = acCentroid(base), dx = c.x - m.x, dy = c.y - m.y, l = Math.hypot(dx, dy) || 1, d = Math.min(0.1 * W, l * 0.45);
+    out.push({ t: 'm', x: clamp(m.x + dx / l * d, pad, W - pad), y: clamp(m.y + dy / l * d, pad, H - pad) });
+  }
+  return out;
+}
+function autoHit(pt) {
+  const am = curAm(); if (!am || !autoUI.handles || state.mode !== 'curve') return null;
+  const R = 30 * autoUIs(); let best = null, bd = R;
+  for (const h of autoHandleList(am)) { const d = Math.hypot(h.x - pt.x, h.y - pt.y) - (h.t === 'm' ? 4 * autoUIs() : 0); if (d < bd) { bd = d; best = h; } }
+  return best;
+}
+function drawAutoHandles(c) {
+  const am = curAm(); if (!am || !autoUI.handles || state.mode !== 'curve') return;
+  const u = autoUIs(), base = autoCurve(am);
+  c.save(); c.lineJoin = 'round'; c.lineCap = 'round';
+  c.setLineDash([9 * u, 7 * u]); c.lineWidth = 2 * u; c.strokeStyle = 'rgba(255,255,255,.95)'; c.shadowColor = 'rgba(0,0,0,.55)'; c.shadowBlur = 3 * u;
+  c.beginPath(); let pen = false; base.concat([base[0]]).forEach((p) => { if (autoInside(p)) { pen ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y); pen = true; } else pen = false; }); c.stroke();
+  c.setLineDash([]); c.shadowBlur = 0;
+  for (const h of autoHandleList(am)) {
+    const act = autoUI.drag && autoUI.drag.h.t === h.t && autoUI.drag.h.i === h.i;
+    c.beginPath(); c.arc(h.x, h.y, (h.t === 'm' ? 16 : 11) * u * (act ? 1.2 : 1), 0, 6.2832);
+    c.fillStyle = h.t === 'm' ? RED : 'rgba(255,255,255,.96)'; c.fill(); c.lineWidth = 2.6 * u; c.strokeStyle = h.t === 'm' ? '#fff' : RED; c.stroke();
+    if (h.t === 'm') { c.strokeStyle = '#fff'; c.lineWidth = 2.4 * u; const r = 8 * u; c.beginPath(); c.moveTo(h.x - r, h.y); c.lineTo(h.x + r, h.y); c.moveTo(h.x, h.y - r); c.lineTo(h.x, h.y + r); c.stroke(); }
+  }
+  c.restore();
+}
+function autoDragStart(e, h) {
+  const am = curAm(), pt = ptOf(e); autoPush(am); autoUI.drag = { id: e.pointerId, h, dx: (h.t === 'k' ? h.kx : h.x) - pt.x, dy: (h.t === 'k' ? h.ky : h.y) - pt.y, last: pt };
+}
+function autoDragMove(e) {
+  const d = autoUI.drag, am = curAm(); if (!d || !am) return; const pt = ptOf(e), k0 = am.k.map(q => ({ x: q.x, y: q.y })), e0 = am.edited, h0 = d.h, l0 = d.last;
+  if (d.h.t === 'k') am.k[d.h.i] = { x: clamp(pt.x + d.dx, -W, 2 * W), y: clamp(pt.y + d.dy, -H, 2 * H) };
+  else { const mx = pt.x - d.last.x, my = pt.y - d.last.y; am.k = am.k.map(q => ({ x: q.x + mx, y: q.y + my })); d.h = { t: 'm', x: d.h.x + mx, y: d.h.y + my }; }
+  d.last = pt; am.edited = true; am._ck = null;
+  if (!autoLive(am)) { am.k = k0; am.edited = e0; am._ck = null; d.h = h0; d.last = l0; } // recusado pela tolerância do traço: a curva fica onde estava
+}
+function autoDragEnd() {
+  const am = curAm(); autoUI.drag = null; if (!am) return;
+  am._pushed = false; autoShow(am, {}); // atualiza as miniaturas e grava
 }
 function autoReset() { auto = null; $('#acChips').innerHTML = ''; $('#acShape').hidden = true; $('#acNote').textContent = 'Escolha uma foto e toque no botão: a frase corre sozinha em volta do objeto principal.'; }
 async function autoRun() {
@@ -1688,12 +2074,13 @@ async function autoRun() {
   try { auto = autoAnalyze(); } catch (e) { auto = null; }
   $('#bAuto').disabled = false;
   if (!auto || auto.fail) { auto = null; toast('não achei um objeto principal nessa foto — desenhe a curva à mão', 4200, true); return; }
-  $('#acNote').textContent = (auto.ell ? 'Elipse disponível (útil em prato inteiro). ' : '') + 'Toque num contorno para trocar; “Distância” afasta a frase do objeto. Dá para desfazer ou desenhar por cima.';
-  autoRefresh(false);
+  const m = autoNewModel(auto, auto.shape); if (!m) { auto = null; toast('não consegui contornar esse objeto — desenhe a curva à mão', 4200, true); return; }
+  const prev = curAm(); if (prev) { autoPush(prev); m.hist = prev.hist; }
+  $('#acNote').textContent = 'Arraste as bolinhas na foto para ajustar a curva (a bolinha vermelha move tudo). “Posição”, “Tamanho” e “Espaçamento” acertam o texto; “Reajustar automático” volta ao início. Dá para desfazer.';
+  autoShow(m, { color: true });
 }
 
 // ---------- inicialização ----------
-let autoT;
 function init() {
   loadProject();
   buildFontUI();
@@ -1703,7 +2090,13 @@ function init() {
   bindSeg('sigC', 'c', 'sigCorner');
   bindSeg('tmode', 'm', 'mode', () => { glyphCache.key = ''; });
   document.querySelectorAll('#theme button').forEach(b => b.onclick = () => applyTheme(b.dataset.t));
-  document.querySelectorAll('#acShape button').forEach(b => b.onclick = () => { if (!auto) return; auto.shape = b.dataset.s; autoRefresh(true); });
+  document.querySelectorAll('#acShape button').forEach(b => b.onclick = () => autoSetShape(b.dataset.s));
+  [['acPos', (v) => autoAdj('pos', v / 100)], ['acSize', (v) => autoAdj('sz', v / 100)], ['acSp', (v) => autoAdj('sp', v / 100)]].forEach(([id, fn]) => {
+    $('#' + id).addEventListener('input', (e) => fn(+e.target.value));
+    $('#' + id).addEventListener('change', () => { const am = curAm(); if (am) am._pushed = false; saveProject(); });
+  });
+  $('#bAcHandles').onclick = () => { autoUI.handles = !autoUI.handles; autoSyncAdj(); requestRender(); };
+  $('#bAcReset').onclick = autoReadjust;
   $('#bAuto').onclick = autoRun;
   document.querySelectorAll('#wdVar button').forEach(b => b.onclick = () => applyVariant(b.dataset.v));
   document.querySelectorAll('#wdLay button').forEach(b => b.onclick = () => applyLayout(b.dataset.y));
@@ -1718,7 +2111,7 @@ function init() {
   bindRange('size'); bindRange('spacing'); bindRange('offset'); bindRange('dur'); bindRange('speed');
   bindRange('dim', () => rebuildBg());
   bindRange('lh'); bindRange('blockW');
-  bindRange('acMargin', () => { clearTimeout(autoT); autoT = setTimeout(() => autoRefresh(true), 40); });
+  bindRange('acMargin', autoGapInput); $('#acMargin').addEventListener('change', () => { const am = curAm(); if (am) { am._pushed = false; autoShow(am, {}); } });
   bindCheck('repeat', 'repeat'); bindCheck('upper', 'upper', () => { glyphCache.key = ''; });
   bindCheck('shadow', 'shadow'); bindCheck('guide', 'showGuide'); bindCheck('sig', 'signature');
   $('#sep').addEventListener('change', (e) => { state.sep = e.target.value; saveProject(); requestRender(); });
@@ -1745,7 +2138,8 @@ function init() {
 }
 init();
 
-window.__tnt = { state, applyTheme, applyVariant, applyLayout, autoRun, autoApply, getAuto: () => auto, layoutBlock, geometry: { filterPoints, chaikin, resample, buildPath, pointAt, layoutGlyphs, textPeriod }, renderPNG, drawScene, setFormat, ensureFont, syncUI, rebuildBg, requestRender, setWorkImage, pickMime, VERSION };
+function debugGlyphs() { const glyphs = scaledGlyphs(), out = []; for (const s of state.strokes) { const p = getPath(s); if (p) out.push({ total: p.total, glyphs: layoutGlyphs(p, glyphs, { repeat: state.repeat, spacing: state.spacing, shift: p.userShift || 0 }) }); } return out; }
+window.__tnt = { debugGlyphs, state, applyTheme, applyVariant, applyLayout, autoRun, autoShow, autoBuild, autoCurve, autoHandleList, autoHit, autoDragStart, autoDragMove, autoDragEnd, autoAdj, autoReadjust, autoSetShape, curAm, autoUI, undo, getAuto: () => auto, layoutBlock, geometry: { filterPoints, chaikin, resample, buildPath, pointAt, layoutGlyphs, textPeriod, validateTrace }, renderPNG, drawScene, setFormat, ensureFont, syncUI, rebuildBg, requestRender, setWorkImage, pickMime, VERSION };
 })();
 </script>
 </body>

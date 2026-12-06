@@ -1,4 +1,4 @@
-# texto no traço · v1.2
+# texto no traço · v1.3
 
 App ao vivo: https://vmartellacci.github.io/texto-no-traco/
 
@@ -58,3 +58,14 @@ Como alternativa mais simples: **Settings → Pages → Deploy from a branch →
 - Curva e auto-contorno herdam fonte e, quando o contraste deixa, a cor do tema.
 - Nanquim (Victor) segue separado e igual: creme, tinta, Caveat, assinatura.
 - Estudo do feed em `/workspace/referencias/webdiet/estilo.md` e imagens em `referencias/webdiet/feed/`.
+
+## v1.3
+
+**Auto-contorno liso e ajustável.**
+
+- **O que estava torto na v1.2:** o caminho padrão era o contorno do *casco poligonal* de uma máscara irregular: topo quase reto com cantos apertados (curvatura de 0,3 a 6,7 mil-ésimos por px), texto centrado sobre a linha (cruzava o aro do prato), tamanho único e espaçamento fixo.
+- **Agora:** o app ajusta uma **elipse** (mínimos quadrados aparados nas bordas do objeto, inflada até a borda externa) ou uma **forma suave** (casco passa-baixa). A curva final é uma spline cúbica periódica por 8 nós, reamostrada por comprimento de arco; a linha do texto fica deslocada `distância + 0,37 × tamanho`, então a **folga até o objeto é constante**.
+- **Texto ajustado ao arco:** tamanho e espaçamento automáticos preenchem ~96% do arco centrado; em laço fechado o número de repetições é inteiro e o espaçamento fecha a emenda; o arco inferior sempre lê da esquerda para a direita (nunca de cabeça para baixo).
+- **Ajuste à mão (toque):** bolinhas brancas nos nós da curva (concentradas no trecho visível), bolinha vermelha move tudo; controles **Posição**, **Tamanho**, **Espaçamento** e **Distância**; botão **↻ Reajustar automático**; **Alças** liga/desliga. Tudo entra no **Desfazer** (um passo por gesto). PNG e MP4 usam o caminho ajustado; as alças só aparecem na tela. O modelo é gravado no projeto (localStorage).
+- **Tolerância do traço** (`validateTrace`, contribuição do Victor): traço desenhado à mão que vira texto ilegível (virada brusca, curva fechada demais para a fonte, cruzamento, espiral) é recusado com o motivo. O mesmo teste vale para o auto-contorno e para o arrasto das alças: um ajuste que deformaria o texto é recusado e a curva fica onde estava.
+- Testes: `bash tests/check_js.sh`, `node tests/geometry.test.js`, `node tests/autocontour.test.js`, `node tests/smoothness.test.js`, `node tests/trace-tolerance.test.js`, `python3 tests/v13_adjust_test.py` (alças, sliders, desfazer, reajustar, persistência, vídeo, laço fechado, tolerância), `python3 tests/headless_test.py`, `python3 tests/theme_auto_test.py`.
