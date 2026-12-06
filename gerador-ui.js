@@ -6,7 +6,7 @@ const $ = (s) => document.querySelector(s), $$ = (s) => Array.prototype.slice.ca
 const toast = (m, ms, err) => { if (window.TNT && window.TNT.toast) window.TNT.toast(m, ms, err); };
 const TYPES = ['texto', 'cartao', 'carrossel'];
 const TITLES = { texto: 'Texto no Traço', cartao: 'Post com cartão', carrossel: 'Carrossel científico' };
-const GKEY = 'tnt.gen.v1', LAST = 'tnt.lastType', VERSION = (window.TNT && window.TNT.VERSION) || (window.WD && window.WD.VERSION) || 'v1.5';
+const GKEY = 'tnt.gen.v1', LAST = 'tnt.lastType', VERSION = (window.TNT && window.TNT.VERSION) || (window.WD && window.WD.VERSION) || 'v1.6';
 const EXAMPLE = {"estilo": "ofit", "layout": "sobre", "swatch": "grafite", "handle": "@webdiet.com.br", "capa": {"tag": "Estudo · Nature Medicine 2026", "headline": "Tirzepatida emagrece. O *treino de força* protege o que fica", "sub": "Ensaio clínico com 120 adultos, 40 semanas", "rodape": "Arraste para o lado"}, "slides": [{"tipo": "texto", "tag": "O achado", "titulo": "Mesma perda de peso. *Menos* massa magra perdida", "corpo": "120 adultos com obesidade usaram tirzepatida por 40 semanas. Metade também fez treino de resistência três vezes por semana.\n\nO peso caiu igual nos dois grupos: *−22,6 kg* só com a medicação e *−22,3 kg* com treino. A diferença apareceu no que saiu junto com a gordura.", "foto": true}, {"tipo": "dado", "tag": "Os números", "numero": "1,09 kg", "rotulo": "de tecido magro a mais preservado com o treino", "barras": [{"rotulo": "Só tirzepatida", "valor": 4.67, "texto": "−4,67 kg"}, {"rotulo": "Tirzepatida + treino", "valor": 3.57, "texto": "−3,57 kg", "destaque": true}], "corpo": "Perda de tecido magro total (DXA). Diferença de 1,09 kg, IC 95% 0,43 a 1,75; P < 0,001."}, {"tipo": "dado", "tag": "Força", "numero": "+4,7 kg", "rotulo": "no supino com treino. Sem treino, *−4,1 kg*", "tabela": {"cols": ["Só medicação", "Com treino"], "linhas": [["Supino", "−4,1 kg", "+4,7 kg"], ["Puxada", "−4,4 kg", "+8,6 kg"], ["Extensão de joelho", "−4,4 kg", "+5,9 kg"]]}, "corpo": "O grupo do treino ganhou força mesmo emagrecendo 22 kg."}, {"tipo": "lista", "tag": "Na prática", "titulo": "O que levar pro *consultório*", "itens": ["Combine treino de resistência com o GLP-1 desde o início do tratamento.", "No estudo foram 3 sessões por semana, com 91% de adesão.", "Acompanhe força e função, não só o peso: a balança igualou os grupos.", "Proteína não foi testada aqui. Todos só foram orientados a manter a ingestão."]}, {"tipo": "fonte", "tag": "Fonte e limites", "titulo": "De onde vem *isso*", "citacao": "Green DJ, Haynes A, Underwood DR et al. Resistance exercise to attenuate lean mass loss during tirzepatide therapy for obesity: a randomized controlled trial. Nature Medicine, nov. 2026. doi:10.1038/s41591-026-04752-5", "limites": ["A DXA mede tecido magro, não só músculo.", "Estudo aberto, sem placebo e sem braço sem medicação.", "Adultos sedentários, sem diabetes: pode não valer para todos.", "Treino supervisionado em centro ainda é difícil na rotina."], "cta": "Salve e envie pra um colega"}], "miolo": "claro"};
 
 // ------------------------------------------------------------ gerador (cartão / carrossel)
@@ -343,6 +343,79 @@ const Gen = (function () {
   return { open, close, draw, exportAll, setPhoto, importSpec, restore, hasBackup, placeholders, defaults, state: () => ({ type, spec, hasPhoto: !!photo, cur }), exportSpec: () => exportSpec() };
 })();
 
+// ------------------------------------------------------------ v1.6 · conectar com a IA (#conectar) e convite (#convite=<chave>)
+const Conn = (function () {
+  const KEYK = 'wd.mcp.convite', BASE = 'https://webdiet-mcp.vmartellacci.workers.dev/mcp/';
+  const OK = /^[A-Za-z0-9_-]{16,128}$/;
+  let shown = false, tab = 'claude';
+  const key = () => { try { const k = localStorage.getItem(KEYK) || ''; return OK.test(k) ? k : ''; } catch (e) { return ''; } };
+  const url = () => (key() ? BASE + key() : '');
+  const masked = () => { const k = key(); return k ? BASE + '•'.repeat(10) + k.slice(-4) : ''; };
+  function takeInvite(hash) { // devolve true se o hash era um convite (e já limpa a URL)
+    const m = String(hash || '').match(/^#\/?convite=([^&?#]*)/); if (!m) return false;
+    const k = decodeURIComponent(m[1] || '').trim();
+    try { history.replaceState(null, '', location.pathname + '#conectar'); } catch (e) {}
+    if (OK.test(k)) { try { localStorage.setItem(KEYK, k); } catch (e) {} toast('Convite guardado neste aparelho. Agora é só conectar.', 3600); }
+    else toast('Este convite não é válido. Peça um novo ao Victor.', 5000, true);
+    return true;
+  }
+  async function copy(text, msg) {
+    if (!text) { toast('Abra primeiro o link de convite neste aparelho.', 3600, true); return; }
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+      try { const t = document.createElement('textarea'); t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0'; document.body.appendChild(t); t.select(); ok = document.execCommand('copy'); t.remove(); } catch (e2) {}
+    }
+    toast(ok ? msg : 'Não consegui copiar: toque e segure para copiar manualmente.', ok ? 2600 : 4200, !ok);
+  }
+  const TEST = 'Use o WebDiet: busque estudos recentes (últimos 12 meses) sobre creatina em idosos, escolha o de desenho mais forte, leia o artigo e faça um carrossel científico. Me diga qual estudo escolheu e por quê, e me devolva o link do app e a legenda.';
+  const museAsk = () => 'Create a Custom Connector for a new remote MCP server, then connect to it:\nName: WebDiet\nTransport: remote streamable HTTP\nURL: ' + (url() || '<cole aqui o seu endereço>') + '\nAuth: none (the key is already in the URL)';
+  const MUSE_B = 'Você é editor do Instagram científico da WebDiet (nutrição e endocrinologia). Leia o artigo que vou colar e escreva, em português do Brasil e sem inventar números, um carrossel em JSON exatamente neste formato (responda só o JSON):\n' +
+    '{"tipo":"carrossel","estilo":"ofit","layout":"sobre","swatch":"grafite","formato":"post","capa":{"tag":"Estudo · Revista Ano","headline":"Manchete curta com a *palavra-chave* entre asteriscos (até 75 caracteres)","sub":"Uma linha de apoio (até 110)"},' +
+    '"slides":[{"tipo":"texto","tag":"O achado","titulo":"Título (até 70)","corpo":"O que o estudo fez e achou (até 380)"},' +
+    '{"tipo":"dado","tag":"Os números","numero":"1,09 kg","rotulo":"O que o número mede (até 80)","barras":[{"rotulo":"Grupo A","valor":12},{"rotulo":"Grupo B","valor":4}],"corpo":"Contexto curto (até 220)"},' +
+    '{"tipo":"lista","tag":"Na prática","titulo":"O que muda (até 50)","itens":["3 a 5 itens de até 95 caracteres"]},' +
+    '{"tipo":"fonte","tag":"Fonte","titulo":"Fonte e limites","citacao":"Autor et al. Revista. Ano. doi:…","limites":["2 a 4 limitações do estudo"],"cta":"Salve para consultar depois"}]}\n\nArtigo:';
+  const code = () => 'claude mcp add --transport http webdiet ' + (url() || '<seu endereço>');
+  function setTab(t) {
+    tab = t;
+    $$('.ctabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.c === t)));
+    $$('.cpanel').forEach((p) => { p.hidden = p.dataset.p !== t; });
+  }
+  function render() {
+    const u = url();
+    $('#cNeed').hidden = !!u; $('#cHave').hidden = !u; $('#cForget').hidden = !u;
+    $('#cUrl').textContent = u ? (shown ? u : masked()) : '';
+    $('#cShow').textContent = shown ? 'Ocultar' : 'Mostrar';
+    const cl = $('#cClaude'), cu = $('#cCursor');
+    if (u) {
+      cl.href = 'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=WebDiet&connectorUrl=' + encodeURIComponent(u);
+      cu.href = 'cursor://anysphere.cursor-deeplink/mcp/install?name=webdiet&config=' + encodeURIComponent(btoa(JSON.stringify({ url: u })));
+    } else { cl.href = 'https://claude.ai/customize/connectors'; cu.href = '#'; }
+    cl.setAttribute('aria-disabled', String(!u)); cu.setAttribute('aria-disabled', String(!u));
+    $('#cCode').textContent = u ? 'claude mcp add --transport http webdiet ' + (shown ? u : masked()) : code();
+    setTab(tab);
+  }
+  let wired = false;
+  function wire() {
+    if (wired) return; wired = true;
+    $$('.ctabs button').forEach((b) => { b.onclick = () => setTab(b.dataset.c); });
+    $('#cCopy').onclick = () => copy(url(), 'Endereço copiado. Cole na sua IA.');
+    $('#cShow').onclick = () => { shown = !shown; render(); };
+    $('#cTest').onclick = () => copy(TEST, 'Prompt copiado. Cole numa conversa nova com o WebDiet ligado.');
+    $('#cForget').onclick = () => { if (!confirm('Remover o convite deste aparelho? Para voltar, abra o link de convite de novo.')) return; try { localStorage.removeItem(KEYK); } catch (e) {} shown = false; render(); toast('Convite removido deste aparelho', 2400); };
+    $('#cClaude').addEventListener('click', (e) => { if (!url()) { e.preventDefault(); toast('Abra primeiro o link de convite neste aparelho.', 3600, true); } });
+    $('#cCursor').addEventListener('click', (e) => { if (!url()) { e.preventDefault(); toast('Abra primeiro o link de convite neste aparelho.', 3600, true); } });
+    $$('[data-copy]').forEach((b) => { b.onclick = () => {
+      const w = b.dataset.copy;
+      if (w === 'url') copy(url(), 'Endereço copiado. Agora abra o passo 2.');
+      else if (w === 'muse') copy(url() ? museAsk() : '', 'Pedido copiado. Cole numa conversa com o Muse.');
+      else if (w === 'muse-b') copy(MUSE_B, 'Prompt copiado. Cole na IA e, embaixo, o artigo.');
+      else if (w === 'code') copy(url() ? code() : '', 'Comando copiado.');
+    }; });
+  }
+  return { takeInvite, render: () => { wire(); render(); }, hasKey: () => !!key() };
+})();
+
 // ------------------------------------------------------------ seletor de tipo (primeira tela) + links diretos
 const Shell = (function () {
   let cur = null, busy = false;
@@ -367,11 +440,12 @@ const Shell = (function () {
   function show(t) {
     if (cur === 'cartao' || cur === 'carrossel') Gen.close();
     cur = t;
-    $('#picker').hidden = !!t; $('#view-texto').hidden = t !== 'texto'; $('#view-gen').hidden = !(t === 'cartao' || t === 'carrossel');
+    $('#picker').hidden = !!t; $('#view-conectar').hidden = t !== 'conectar'; $('#view-texto').hidden = t !== 'texto'; $('#view-gen').hidden = !(t === 'cartao' || t === 'carrossel');
     $('#typeBar').hidden = !t; $('#homeBtn').hidden = !t;
     $$('#typeBar button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.type === t)));
-    document.title = t ? TITLES[t] + ' · WebDiet posts' : 'WebDiet posts · texto no traço';
-    if (t) { try { localStorage.setItem(LAST, t); } catch (e) {} } else markContinue();
+    $('#typeBar').hidden = !t || t === 'conectar';
+    document.title = t === 'conectar' ? 'Conectar com minha IA · WebDiet posts' : t ? TITLES[t] + ' · WebDiet posts' : 'WebDiet posts · texto no traço';
+    if (t === 'conectar') Conn.render(); else if (t) { try { localStorage.setItem(LAST, t); } catch (e) {} } else markContinue();
     if (t === 'cartao' || t === 'carrossel') Gen.open(t);
     window.scrollTo(0, 0);
     setTimeout(() => window.dispatchEvent(new Event('resize')), 30);
@@ -393,6 +467,7 @@ const Shell = (function () {
   const cleanUrl = (t) => { try { history.replaceState(null, '', location.pathname + (t ? '#' + t : '')); } catch (e) {} };
   // abre #tipo?spec=… / ?specUrl=… / (texto) ?text=…; nunca apaga o projeto atual sem guardar uma cópia
   async function route() {
+    if (Conn.takeInvite(location.hash) || /^#\/?conectar\b/.test(location.hash || '')) { show('conectar'); return; }
     const rt = WDSpec.parseRoute(location.hash, location.search);
     if (!rt.hasLink) { show(rt.type); return; }
     if (busy) return; busy = true; show(null);
@@ -427,6 +502,7 @@ const Shell = (function () {
     $$('.tcard').forEach((c) => { c.onclick = () => go(c.dataset.go); });
     $$('#typeBar button').forEach((b) => { b.onclick = () => go(b.dataset.type); });
     $('#homeBtn').onclick = () => go(null);
+    $('#connCard').onclick = () => go('conectar');
     window.addEventListener('hashchange', route);
     route();
   }

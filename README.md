@@ -1,4 +1,4 @@
-# WebDiet posts (texto no traço) · v1.5
+# WebDiet posts (texto no traço) · v1.6
 
 App ao vivo: https://vmartellacci.github.io/texto-no-traco/
 
@@ -109,3 +109,9 @@ Auditoria de uso em 390×844 (toque), como nutricionista no primeiro uso. Corrig
 **Arquivos novos**: `spec.js`, `SPEC.md`. **Build**: a partir da v1.5 o `index.html` e o `gerador-ui.js` vêm de `build-notes/build_v15.sh` (cópias da v1.4 + `patch_v15*.py`); `gerador.js` é editado direto.
 
 **Testes novos**: `node tests/spec.test.js`, `python3 tests/v15_journey_test.py`. Auditoria e capturas antes/depois: `audit/` (`v14/` = ao vivo antes, `v15/` = depois).
+
+## v1.6 · Conectar com minha IA
+- **Cartão novo na tela inicial** e rota **`#conectar`**: mostra o endereço MCP pessoal com o botão **Copiar endereço**, abas para **Claude** (botão que abre o claude.ai com o conector já preenchido), **ChatGPT**, **Grok**, **Muse** (dizendo com franqueza que não há caminho oficial e oferecendo o plano B por JSON) e **Outros** (Cursor com instalação em um toque, Claude Code, VS Code). Termina com **Teste agora**, que copia um prompt pronto.
+- **Convite**: `…/texto-no-traco/#convite=<chave>` guarda a chave **só neste aparelho** (`localStorage`, `wd.mcp.convite`), tira a chave da URL na hora e abre `#conectar`. A chave **não está no código do site**. Sem convite, a tela explica que é preciso um. Dá para remover o convite pelo link no rodapé da tela.
+- O endereço aparece mascarado (`…/mcp/••••••••••ABCD`). **Mostrar** revela e **Copiar** copia o endereço completo.
+- **Build**: `build-notes/build_v16.sh` (v1.5 + `patch_v16_conectar.py`). **Teste**: `python3 tests/v16_conectar_test.py`, com chave falsa.

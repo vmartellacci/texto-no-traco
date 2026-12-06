@@ -1,4 +1,4 @@
-# SPEC · links diretos do WebDiet posts (v1.5)
+# SPEC · links diretos do WebDiet posts (v1.6)
 
 Contrato para quem gera posts de fora (integração MCP, scripts, outros apps). A validação roda em `spec.js` (mesmo código no navegador e no Node: `require('./spec.js')`).
 
@@ -18,6 +18,10 @@ Base: `https://vmartellacci.github.io/texto-no-traco/`
 - Se o link não traz o tipo (`#?spec=…`), vale o campo `tipo` do JSON (`texto`, `cartao`, `carrossel`). Apelidos: `card`, `cartão`, `carousel`, `text`.
 - `specUrl`: só **https**, sem endereços locais, resposta JSON de até 200 KB, 12 s de limite e **CORS liberado** (`Access-Control-Allow-Origin: *`). O corpo pode ser o spec ou `{"tipo":"carrossel","spec":{…}}`.
 - Depois de aberto, a URL é limpa (`#carrossel`): recarregar não importa de novo.
+
+### Rotas especiais (v1.6)
+- `#conectar`: tela “Conectar com minha IA”.
+- `#convite=<chave>`: guarda a chave de acesso ao servidor MCP neste aparelho, tira a chave da URL e abre `#conectar`. Não mexe em nenhum post.
 
 ### Nunca sobrescreve em silêncio
 O link cria um **projeto novo** do tipo pedido. Se já havia trabalho nesse tipo, ele vira a **versão anterior** (backup no aparelho). O app mostra "Aberto de um link. Seu projeto anterior ficou guardado" com o botão **Restaurar o anterior**, e a tela inicial ganha "Versão anterior guardada… Restaurar". Existe 1 versão anterior por tipo (o Restaurar troca atual ↔ anterior). Projetos ainda em branco não geram backup.
