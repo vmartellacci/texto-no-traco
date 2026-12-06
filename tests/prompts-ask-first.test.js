@@ -20,6 +20,8 @@ for (const [nome, p] of [['TEST', TEST], ['MUSE_B', MUSE_B]]) {
   ok(p.includes('me pergunte'), nome + ': pede para perguntar antes de gerar');
   ok(p.includes('VivioMed, sempre'), nome + ': tema é VivioMed, sempre');
   ok(!p.includes('qual tema — WebDiet ou VivioMed'), nome + ': não pergunta o tema');
+  ok(p.includes('não pergunte as regras da marca'), nome + ': VivioMed não pergunta regras da marca');
+  ok(p.includes('sem @webdiet.com.br nem #webdiet'), nome + ': VivioMed sem marcas WebDiet');
   ok(p.includes('carrossel'), nome + ': oferece carrossel');
   ok(p.includes('post com cartão'), nome + ': oferece post com cartão');
   ok(p.includes('texto no traço'), nome + ': oferece texto no traço');
