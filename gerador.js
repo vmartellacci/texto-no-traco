@@ -4,7 +4,7 @@
    Fraunces + DM Sans, grafite / lima / verde / claro, símbolo e @webdiet.com.br. */
 (function (root) {
 'use strict';
-const VERSION = 'v1.4';
+const VERSION = 'v1.5';
 const LOGO = 'data:image/png;base64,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';
 
 // ------------------------------------------------------------ paleta
@@ -149,7 +149,13 @@ function measureRun(ctx, kind, size, weight, s, track) {
   const w = ctx.measureText(s).width * F.K; ctx.restore(); return w;
 }
 // o = {kind,size,weight,emWeight,lh,maxW,track,balance}
-function layoutText(ctx, str, o) {
+function layoutText(ctx, str, o) { // com maxH: reduz a fonte até caber na altura (texto longo não vaza da arte)
+  if (!o.maxH) return layoutText0(ctx, str, o);
+  let k = 1, L;
+  for (let i = 0; i < 12; i++, k *= 0.92) { L = layoutText0(ctx, str, Object.assign({}, o, { size: Math.max(14, Math.round(o.size * k)), track: (o.track || 0) * k })); if (L.height <= o.maxH) break; }
+  L.shrunk = k < 0.99 || undefined; return L;
+}
+function layoutText0(ctx, str, o) {
   const words = parseRuns(str), emW = o.emWeight || o.weight;
   const run = (maxW) => {
     const lines = []; let line = { items: [], w: 0 };
@@ -298,19 +304,27 @@ async function renderCover(ctx, W, H, S, M, spec, photo, slide, col0, idx, total
   const headSize = Math.round(W * (layout === 'cartao' ? 0.062 : 0.078));
   if (layout === 'cartao') {
     const col = Object.assign({}, col0), pad = Math.round(W * 0.055), maxCardW = W * 0.78;
-    const hOpt = { kind: 'serif', size: headSize, weight: 400, emWeight: 700, lh: 1.04, track: -headSize * 0.02, maxW: maxCardW - 2 * pad, balance: true, optical: true };
-    const Lh = layoutText(ctx, head, hOpt);
-    const subOpt = { kind: 'sans', size: Math.round(W * 0.027), weight: 400, lh: 1.32, track: 0, maxW: maxCardW - 2 * pad };
-    const Ls = sub ? layoutText(ctx, sub, subOpt) : null;
-    const pillH = tag ? Math.round(21 * 2.4) : 0, gap1 = tag ? Math.round(W * 0.03) : 0, gap2 = sub ? Math.round(W * 0.036) : 0;
-    const contentH = pillH + gap1 + Lh.height + (Ls ? gap2 + Ls.height : 0);
-    const cw = Math.min(maxCardW, Math.max(Lh.width, Ls ? Ls.width : 0, tag ? measureRun(ctx, 'sans', 21, 700, tag.toUpperCase(), 1.5) + 50 : 0, W * 0.5) + 2 * pad), ch = contentH + 2 * pad;
+    // cabe o texto no cartão: reduz a fonte até o cartão ocupar no máximo ~62% da altura (manchete longa não quebra mais)
+    let Lh, Ls, pillH, gap1, gap2, contentH, cw, ch, k = 1;
+    for (let it = 0; it < 9; it++, k *= 0.88) {
+      const hs = Math.max(26, Math.round(headSize * k)), ss = Math.max(20, Math.round(W * 0.027 * Math.max(k, 0.8)));
+      const hOpt = { kind: 'serif', size: hs, weight: 400, emWeight: 700, lh: 1.04, track: -hs * 0.02, maxW: maxCardW - 2 * pad, balance: true, optical: true };
+      Lh = layoutText(ctx, head, hOpt);
+      const subOpt = { kind: 'sans', size: ss, weight: 400, lh: 1.32, track: 0, maxW: maxCardW - 2 * pad };
+      Ls = sub ? layoutText(ctx, sub, subOpt) : null;
+      pillH = tag ? Math.round(21 * 2.4) : 0; gap1 = tag ? Math.round(W * 0.03) : 0; gap2 = sub ? Math.round(W * 0.036) : 0;
+      contentH = pillH + gap1 + Lh.height + (Ls ? gap2 + Ls.height : 0);
+      cw = Math.min(maxCardW, Math.max(Lh.width, Ls ? Ls.width : 0, tag ? measureRun(ctx, 'sans', 21, 700, tag.toUpperCase(), 1.5) + 50 : 0, W * 0.5) + 2 * pad); ch = contentH + 2 * pad;
+      if (ch <= H * 0.62) break;
+    }
+    if (k < 0.99) info.aviso = 'texto longo: a fonte foi reduzida para caber. Considere encurtar a manchete.';
     // busca a posição com menos sujeito sob o cartão
     const xs = [M, (W - cw) / 2, W - M - cw], cands = [];
     for (const x of xs) for (let y = H * 0.115; y <= H - M * 1.2 - ch; y += H * 0.015) {
       const mass = massIn(sal, x / W, y / H, (x + cw) / W, (y + ch) / H), pref = Math.abs((y + ch) - H * 0.93) / H * 0.8, side = x === M ? 0.012 : (x === W - M - cw ? 0.006 : 0.03);
       cands.push({ x, y, score: mass * 1.0 + pref * 0.22 + side });
     }
+    if (!cands.length) cands.push({ x: xs[1], y: Math.max(H * 0.115, H - M * 1.2 - ch), score: 0 });
     cands.sort((a, b) => a.score - b.score); const best = cands[0];
     const bx = best.x, by = clamp(best.y + dy, H * 0.12, H - M * 1.2 - ch);
     info.placement = { card: [Math.round(bx), Math.round(by), Math.round(cw), Math.round(ch)], mass: +best.score.toFixed(3) };
@@ -331,7 +345,7 @@ async function renderCover(ctx, W, H, S, M, spec, photo, slide, col0, idx, total
   const accent = COVER_ACCENT[sw0(spec)] || '#DBE826';
   const colDark = Object.assign({}, col0, { text: '#F7F5F2', muted: 'rgba(247,245,242,.88)', accent, emphasis: 'color', pillBg: accent === '#DBE826' || accent === '#F3D93E' ? accent : '#FFFFFF', pillFg: INK, logo: '#FFFFFF', rule: 'rgba(255,255,255,.4)' });
   const colInk = Object.assign({}, col0, { text: INK, muted: 'rgba(30,36,35,.70)', accent: INK, emphasis: 'chip', chipBg: '#DBE826', chipFg: INK, pillBg: '#1E2423', pillFg: '#DBE826', logo: INK, rule: 'rgba(30,36,35,.4)' });
-  const hOpt = { kind: 'serif', size: headSize, weight: 600, emWeight: 700, lh: 1.02, track: -headSize * 0.022, maxW: W - 2 * M - (sub ? 0 : 40) - W * 0.06, balance: true, optical: true };
+  const hOpt = { kind: 'serif', size: headSize, weight: 600, emWeight: 700, lh: 1.02, track: -headSize * 0.022, maxW: W - 2 * M - (sub ? 0 : 40) - W * 0.06, balance: true, optical: true, maxH: H * 0.44 };
   const Lh = layoutText(ctx, head, hOpt);
   const subOpt = { kind: 'sans', size: Math.round(W * 0.03), weight: 400, lh: 1.32, track: 0, maxW: W - 2 * M - W * 0.1 };
   const Ls = sub ? layoutText(ctx, sub, subOpt) : null;
@@ -388,7 +402,7 @@ async function renderFaixa(ctx, W, H, S, M, spec, photo, slide, col0, idx, total
   let yy = Math.round(H * 0.125);
   if (slide.tag) { const p = pill(ctx, slide.tag, M, yy, col); yy += p.h + Math.round(H * 0.026); }
   const size = Math.round(W * 0.08);
-  const Lh = layoutText(ctx, slide.headline || '', { kind: 'serif', size, weight: 400, emWeight: 700, lh: 1.0, track: -size * 0.022, maxW: W - 2 * M, balance: true, optical: true });
+  const Lh = layoutText(ctx, slide.headline || '', { kind: 'serif', size, weight: 400, emWeight: 700, lh: 1.0, track: -size * 0.022, maxW: W - 2 * M, balance: true, optical: true, maxH: H * 0.34 }); if (Lh.shrunk) info.aviso = 'manchete longa: a fonte foi reduzida para caber';
   drawLayout(ctx, Lh, M, yy, safeEmphasis(col, lumHex(col.bg))); yy += Lh.height + Math.round(H * 0.026);
   let Ls = null; if (slide.sub) { Ls = layoutText(ctx, slide.sub, { kind: 'sans', size: Math.round(W * 0.03), weight: 400, lh: 1.32, track: 0, maxW: W - 2 * M }); drawLayout(ctx, Ls, M, yy, { text: col.muted, emphasis: 'bold', accent: col.text }); yy += Ls.height + Math.round(H * 0.03); }
   const footY = H - Math.round(H * 0.066), bottom = footY - Math.round(H * 0.055);
@@ -408,7 +422,7 @@ async function renderTypoCover(ctx, W, H, S, M, spec, photo, slide, col0, idx, t
   let yy = Math.round(H * (spec.formato === 'story' ? 0.2 : 0.2));
   if (slide.tag) { const p = pill(ctx, slide.tag, M, yy, col); yy += p.h + Math.round(H * 0.035); }
   const size = Math.round(W * 0.105);
-  const Lh = layoutText(ctx, slide.headline || '', { kind: 'serif', size, weight: 400, emWeight: 700, lh: 1.0, track: -size * 0.024, maxW: W - 2 * M, balance: true, optical: true });
+  const Lh = layoutText(ctx, slide.headline || '', { kind: 'serif', size, weight: 400, emWeight: 700, lh: 1.0, track: -size * 0.024, maxW: W - 2 * M, balance: true, optical: true, maxH: H * 0.46 }); if (Lh.shrunk) info.aviso = 'manchete longa: a fonte foi reduzida para caber';
   drawLayout(ctx, Lh, M, yy, safeEmphasis(col, lumHex(col.bg))); yy += Lh.height + Math.round(H * 0.035);
   if (slide.sub) { const Ls = layoutText(ctx, slide.sub, { kind: 'sans', size: Math.round(W * 0.032), weight: 400, lh: 1.32, track: 0, maxW: W - 2 * M - W * 0.06 }); drawLayout(ctx, Ls, M, yy, { text: col.muted, emphasis: 'bold', accent: col.text }); }
   footerRule(ctx, W, H, M, col, slide.rodape || (total > 1 ? 'Arraste para o lado' : 'Saiba mais na legenda'), idx + 1, total);
@@ -423,7 +437,7 @@ async function renderInterior(ctx, W, H, S, M, spec, photo, slide, col0, idx, to
   await lockup(ctx, M, Math.round(H * 0.06), col, W, handle, false); counter(ctx, W, H, M, col, idx, total);
   const footY = H - Math.round(H * 0.066), bottomLimit = footY - Math.round(H * 0.05);
   let yy = Math.round(H * 0.125); const emc = safeEmphasis(col, lumHex(col.bg));
-  const T = (str, size, o) => layoutText(ctx, str, Object.assign({ kind: 'serif', size, weight: 700, emWeight: 700, lh: 0.98, track: -size * 0.024, maxW: W - 2 * M, balance: true, optical: true }, o || {}));
+  const T = (str, size, o) => layoutText(ctx, str, Object.assign({ kind: 'serif', size, weight: 700, emWeight: 700, lh: 0.98, track: -size * 0.024, maxW: W - 2 * M, balance: true, optical: true, maxH: H * 0.3 }, o || {}));
   const bodyOpt = { kind: 'sans', size: Math.round(W * 0.0335), weight: 400, lh: 1.36, track: 0, maxW: W - 2 * M };
   const bodyCol = { text: col.dark ? 'rgba(242,239,239,.88)' : col.text, emphasis: 'bold', accent: col.text };
   const para = (txt, y) => { // vários parágrafos separados por linha em branco

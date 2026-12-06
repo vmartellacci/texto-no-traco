@@ -1,4 +1,4 @@
-# WebDiet posts (texto no traço) · v1.4
+# WebDiet posts (texto no traço) · v1.5
 
 App ao vivo: https://vmartellacci.github.io/texto-no-traco/
 
@@ -92,3 +92,20 @@ Para trocar de tipo: barra no topo (Texto no traço · Cartão · Carrossel) ou 
 **Testes.** `bash tests/check_js.sh`, `node tests/geometry.test.js`, `node tests/autocontour.test.js`, `node tests/smoothness.test.js`, `node tests/trace-tolerance.test.js`, `python3 tests/v13_adjust_test.py`, `python3 tests/headless_test.py`, `python3 tests/theme_auto_test.py` e o novo `python3 tests/v14_types_test.py` (tela de escolha, os três tipos em 390×844 com exportação de PNG, persistência, Nanquim idêntico à v1.3, rolagem horizontal, alvos de toque). Capturas em `samples/v14-*.png`. A foto de teste `tests/photo-glp1-cc-by.jpg` é de Shixart1985 (Wikimedia Commons, CC BY 2.0).
 
 **Limites.** A busca de fotos roda no navegador (Openverse e Wikimedia têm CORS); alguns servidores bloqueiam: nesse caso baixe e escolha da galeria. Foto de terceiros só com autorização. O gerador não confere números de estudo. Um projeto salvo por tipo (não há lista de projetos).
+
+## v1.5 · jornada revisada + links diretos
+
+Auditoria de uso em 390×844 (toque), como nutricionista no primeiro uso. Corrigido:
+
+- **Manchete longa travava o Post com cartão com foto** (prévia congelava com "Erro ao desenhar"). Agora o texto encolhe para caber (cartão, sobre a foto, faixa, tipográfico e títulos dos slides) e avisa.
+- **Post com cartão começa vazio**: a prévia mostra um exemplo em cinza ("Texto de exemplo…"), o campo fica limpo (antes exportava "Escreva sua manchete aqui" sem avisar). Exportar sem manchete leva ao campo; carrossel com textos de modelo pede confirmação.
+- **Primeiro uso do Texto no Traço**: abre na aba Texto; tocar no palco vazio abre o campo; foto e "frase em volta do objeto" também estão na aba Texto (fluxo inteiro sem trocar de aba). Na aba Fundo a foto vem primeiro.
+- **Carrossel**: cartão de primeiro uso com "Ver exemplo pronto" (antes ficava no fim da aba Slides); sem confirmação quando o projeto está intocado.
+- Botões **Próximo →** no fim de cada aba; busca de foto rola até os resultados e diz se a internet falhou; **Recomeçar** (antes "Novo") guarda a versão anterior; "Versão anterior guardada. Restaurar" na tela inicial.
+- Textos: "Película" → "Escurecer", "Alças" → "Bolinhas", "Etiqueta (pílula)" → "selo no topo", "JSON" → "Avançado: copiar ou colar o post". Selo "em andamento" não cobre mais o título. Em teclado aberto, a prévia encolhe.
+
+**Links diretos** (contrato em [`SPEC.md`](SPEC.md)): `#carrossel?spec=<base64url JSON>`, `#cartao?spec=…`, `#texto?text=…&theme=…`, e `?specUrl=<https>`. Abrem como projeto novo; o anterior vira backup restaurável. Validação em `spec.js`.
+
+**Arquivos novos**: `spec.js`, `SPEC.md`. **Build**: a partir da v1.5 o `index.html` e o `gerador-ui.js` vêm de `build-notes/build_v15.sh` (cópias da v1.4 + `patch_v15*.py`); `gerador.js` é editado direto.
+
+**Testes novos**: `node tests/spec.test.js`, `python3 tests/v15_journey_test.py`. Auditoria e capturas antes/depois: `audit/` (`v14/` = ao vivo antes, `v15/` = depois).

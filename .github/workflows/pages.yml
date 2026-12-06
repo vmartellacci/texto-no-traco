@@ -26,7 +26,7 @@ jobs:
           import base64, pathlib, shutil
           root = pathlib.Path('.')
           site = pathlib.Path('_site')
-          for name in ['index.html', 'gerador.js', 'gerador-ui.js', 'README.md', 'manifest.json', 'icon.svg', '.nojekyll']:
+          for name in ['index.html', 'gerador.js', 'gerador-ui.js', 'spec.js', 'README.md', 'SPEC.md', 'manifest.json', 'icon.svg', '.nojekyll']:
               src = root / name
               if src.exists():
                   shutil.copy2(src, site / name)
