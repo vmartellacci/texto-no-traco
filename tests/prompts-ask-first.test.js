@@ -26,6 +26,12 @@ for (const [nome, p] of [['TEST', TEST], ['MUSE_B', MUSE_B]]) {
   ok(p.includes('Grafite') && p.includes('Lima') && p.includes('Verde') && p.includes('Claro'), nome + ': pergunta a variante (Grafite, Lima, Verde, Claro)');
   ok(p.includes('Post 1080') && p.includes('Story 1080'), nome + ': pergunta o formato (Post, Story)');
   ok(/varie a cada post/i.test(p), nome + ': manda variar o visual quando ele não escolher');
+  // Refinamento estético: as mesmas regras do guia de estilo e do renderizador
+  ok(p.includes('combinar com a população do estudo'), nome + ': foto coerente com a população do estudo');
+  ok(p.includes('rosto visível') && p.includes('segunda pessoa na borda'), nome + ': foto com sujeito no quadro e sem segunda pessoa na borda');
+  ok(p.includes('crédito CC BY') && /na capa/.test(p), nome + ': crédito CC BY também na capa');
+  ok(p.includes('barras são proporcionais') && p.includes('destaque é por cor'), nome + ': slide de dados com barras proporcionais e destaque por cor');
+  ok(p.includes('caber nos limites') && p.includes('sem deixar a metade de baixo vazia'), nome + ': texto dentro da capacidade e slide sem vazio embaixo');
 }
 
 // Os três JSONs de exemplo do MUSE_B são válidos e carregam o tema.
