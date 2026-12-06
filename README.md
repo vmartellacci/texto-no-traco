@@ -1,4 +1,4 @@
-# texto no traço · v1.0
+# texto no traço · v1.2
 
 App ao vivo: https://vmartellacci.github.io/texto-no-traco/
 
@@ -47,3 +47,14 @@ Como alternativa mais simples: **Settings → Pages → Deploy from a branch →
 - **Logo do tema**: o símbolo da WebDiet vem embutido (Victor é sócio e autorizou). Dá para trocar por outro PNG/SVG/JPG; a troca fica só no aparelho (localStorage).
 - **Auto-contorno**: com uma foto, o botão ✦ acha o objeto principal (cor Lab contra os cantos + branco de prato, morfologia, contorno + casco convexo/elipse, tudo em JS no navegador, sem API) e propõe a frase correndo por fora dele (contorno completo/visível, arco superior, arco inferior). O resultado é um traço comum: dá para desfazer, animar, exportar ou desenhar por cima.
 - Testes: `node tests/geometry.test.js`, `node tests/autocontour.test.js`, `tests/check_js.sh`, `python3 tests/headless_test.py`, `python3 tests/theme_auto_test.py`.
+
+
+## v1.2
+
+- O tema WebDiet passou a ser só a **identidade** (paleta, Fraunces, logo, @handle, ênfase de `*palavra*`, famílias de layout). Não impõe mais a cena da placa na praia nem o painel com grão.
+- O fundo é a foto do usuário (com véu, cartão ou faixa de cor, como no feed) ou uma cor lisa da marca.
+- As variantes Grafite, Lima, Verde e Claro são swatches: um toque acerta fundo, texto, acento e o tint do logo.
+- Quatro layouts opcionais, todos pensados para funcionar por cima da foto: *Sobre a foto*, *Cartão*, *Faixa* e *Tipográfico*.
+- Curva e auto-contorno herdam fonte e, quando o contraste deixa, a cor do tema.
+- Nanquim (Victor) segue separado e igual: creme, tinta, Caveat, assinatura.
+- Estudo do feed em `/workspace/referencias/webdiet/estilo.md` e imagens em `referencias/webdiet/feed/`.

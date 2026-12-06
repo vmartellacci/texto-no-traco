@@ -18,8 +18,9 @@ with sync_playwright() as pw:
     results['badge']=page.inner_text('#badge')
     # ---- tema WebDiet (marca): variantes, logo embutido, arroba
     page.click('[data-f=post]')
-    page.dispatch_event('#theme [data-t=webdiet]','click'); page.wait_for_timeout(500)
-    results['theme_state']=page.evaluate("(({theme,wdVariant,mode,font,frame,bgStyle,color,bgColor,accent,logoOn,logoMode,signature,handle})=>({theme,wdVariant,mode,font,frame,bgStyle,color,bgColor,accent,logoOn,logoMode,signature,handle}))(__tnt.state)")
+    page.dispatch_event('#theme [data-t=webdiet]','click'); page.wait_for_timeout(400)
+    page.dispatch_event('#wdLay [data-y=limpo]','click'); page.wait_for_timeout(300)
+    results['theme_state']=page.evaluate("(({theme,wdVariant,layout,mode,font,frame,bgStyle,color,bgColor,accent,logoOn,logoMode,signature,handle})=>({theme,wdVariant,layout,mode,font,frame,bgStyle,color,bgColor,accent,logoOn,logoMode,signature,handle}))(__tnt.state)")
     page.click('[data-tab=texto]')
     REF='Qual seu plano para os *próximos* meses?'; SIL='A gente escreve o que o *silêncio* não diz.'
     def go(fmt):
@@ -43,7 +44,37 @@ with sync_playwright() as pw:
     results['custom_logo_set']=page.evaluate("!!localStorage.getItem('tnt.project.v1.logo')")
     page.dispatch_event('#bLogoReset','click'); page.wait_for_timeout(200)
     results['custom_logo_reset']=page.evaluate("!localStorage.getItem('tnt.project.v1.logo')")
+    # cor lisa (já renderizada acima) + foto de teste em cada layout
+    page.click('[data-tab=fundo]'); page.dispatch_event('#wdVar [data-v=grafite]','click'); go('post')
+    page.click('[data-tab=texto]'); page.fill('#text','Comida de verdade, feita com *calma*.'); page.wait_for_timeout(200)
+    page.click('[data-tab=fundo]'); page.set_input_files('#file',PHOTO); page.wait_for_timeout(800)
+    for lay in ('sobre','cartao','faixa','limpo'):
+        page.dispatch_event(f'#wdLay [data-y={lay}]','click'); page.wait_for_timeout(400)
+        results['foto_'+lay]=png(page,f'webdiet-foto-{lay}.png')
+        results['foto_'+lay+'_state']=page.evaluate("(({layout,font,color,bgColor,logoOn,mode,frame})=>({layout,font,color,bgColor,logoOn,mode,frame}))(__tnt.state)")
+    # auto-contorno no tema WebDiet (fonte e cor do tema)
+    page.dispatch_event('#wdLay [data-y=sobre]','click')
+    page.click('[data-tab=texto]'); page.fill('#text','Comida de verdade, feita com calma.')
+    page.click('[data-tab=fundo]'); page.dispatch_event('#bAuto','click'); page.wait_for_timeout(1800)
+    info=page.evaluate("(()=>{const A=__tnt.getAuto();return A?{shape:A.shape,cands:A.cands.map(c=>c.id),area:+A.cl.area.toFixed(3)}:null})()")
+    results['wd_auto_post']=info
+    if info:
+        cid=info['cands'][0]
+        page.dispatch_event(f'.acchip[data-id={cid}]','click'); page.wait_for_timeout(300)
+        results['wd_auto_post_file']=png(page,'webdiet-foto-auto-post.png')
+        results['wd_auto_post_st']=page.evaluate("(({font,color,mode,size})=>({font,color,mode,size:Math.round(size)}))(__tnt.state)")
+    page.click('[data-f=story]'); page.wait_for_timeout(300)
+    page.dispatch_event('#bClear','click'); page.dispatch_event('#bClear','click')
+    page.set_input_files('#file',PHOTO); page.wait_for_timeout(800)
+    page.click('[data-tab=texto]'); page.fill('#text','Comida de verdade, feita com calma.')
+    page.click('[data-tab=fundo]'); page.dispatch_event('#bAuto','click'); page.wait_for_timeout(1800)
+    info2=page.evaluate("(()=>{const A=__tnt.getAuto();return A?{cands:A.cands.map(c=>c.id)}:null})()")
+    results['wd_auto_story']=info2
+    if info2 and info2['cands']:
+        page.dispatch_event(f".acchip[data-id={info2['cands'][0]}]",'click'); page.wait_for_timeout(300)
+        results['wd_auto_story_file']=png(page,'webdiet-foto-auto-story.png')
     # troca de tema inverte a identidade inteira
+    page.dispatch_event('#bNoImg','click'); page.wait_for_timeout(200)
     page.dispatch_event('#theme [data-t=nanquim]','click'); page.wait_for_timeout(300)
     results['nanquim_state']=page.evaluate("(({theme,mode,font,frame,color,bgColor,logoOn,signature,handle})=>({theme,mode,font,frame,color,bgColor,logoOn,signature,handle}))(__tnt.state)")
     results['nanquim_png']=png(page,'nanquim-tema-vazio.png')
