@@ -32,7 +32,7 @@ with sync_playwright() as pw:
     page=ctx.new_page()
     page.on('pageerror',lambda e:errs.append(str(e)))
     page.on('console',lambda m: errs.append('console.error: '+m.text) if m.type=='error' and 'fonts.g' not in m.text and 'ERR_' not in m.text and 'Failed to load resource' not in m.text else None)
-    page.goto('file://'+os.path.join(ROOT,'index.html')+'#texto')
+    page.goto('file://'+os.path.join(ROOT,'index.html')+'#texto'); page.wait_for_selector('#cv'); page.evaluate("document.querySelector('[data-tab=fundo]').click()")
     page.wait_for_selector('#cv')
     page.evaluate("__tnt.applyTheme('nanquim')"); page.wait_for_timeout(300)  # v1.4: o app abre em WebDiet; estes exemplos são do tema Nanquim
     results['badge']=page.inner_text('#badge')
