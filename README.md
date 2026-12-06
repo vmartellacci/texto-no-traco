@@ -115,3 +115,7 @@ Auditoria de uso em 390×844 (toque), como nutricionista no primeiro uso. Corrig
 - **Convite**: `…/texto-no-traco/#convite=<chave>` guarda a chave **só neste aparelho** (`localStorage`, `wd.mcp.convite`), tira a chave da URL na hora e abre `#conectar`. A chave **não está no código do site**. Sem convite, a tela explica que é preciso um. Dá para remover o convite pelo link no rodapé da tela.
 - O endereço aparece mascarado (`…/mcp/••••••••••ABCD`). **Mostrar** revela e **Copiar** copia o endereço completo.
 - **Build**: `build-notes/build_v16.sh` (v1.5 + `patch_v16_conectar.py`). **Teste**: `python3 tests/v16_conectar_test.py`, com chave falsa.
+
+
+## v1.7 · tema protegido
+Temas protegidos ficam cifrados em `pack.js` (AES-GCM 256, chave PBKDF2-SHA256 com 310 mil voltas, sal e IV aleatórios) e são abertos no navegador por `vault.js` com a senha. O código público não tem nenhum dado do tema. "Lembrar neste aparelho" guarda só a chave derivada; "Bloquear" apaga a chave e devolve os projetos ao tema padrão.

@@ -40,7 +40,8 @@ Campos desconhecidos geram aviso e são ignorados. Texto aceita `*palavra*` (des
 | `tipo` | string | do link | `cartao` \| `carrossel` (opcional se o link já diz) |
 | `capa` | objeto | — | **obrigatório** |
 | `slides` | lista | `[]` | só no carrossel; **máx. 9** (capa + 9 = 10 imagens). Ignorado no cartão |
-| `layout` | string | `cartao` (cartão) / `sobre` (carrossel) | `cartao` \| `sobre` \| `faixa` \| `tipografico` (alias `limpo`) |
+| `tema` | string | `webdiet` | `webdiet` \| `viviomed`. O `viviomed` é protegido por senha: o link pede a senha primeiro; se não for liberada, abre no WebDiet |
+| `layout` | string | `cartao` (cartão) / `sobre` (carrossel) | `cartao` \| `sobre` \| `faixa` \| `tipografico` (alias `limpo`); `blocos` só no tema protegido |
 | `swatch` | string | `grafite` | `grafite` \| `lima` \| `verde` \| `claro` |
 | `miolo` | string | `claro` | `claro` \| `escuro` (fundo dos slides internos) |
 | `formato` | string | `post` | `post` (1080×1350) \| `story` (1080×1920) |
@@ -90,7 +91,7 @@ Parâmetros de URL (ou as mesmas chaves num JSON via `spec=`):
 | Parâmetro | Padrão | Valores |
 |---|---|---|
 | `text` | — (**obrigatório**) | frase, ≤ 280 |
-| `theme` | `webdiet` | `webdiet` \| `nanquim` |
+| `theme` | `webdiet` | `webdiet` \| `nanquim` \| `viviomed` (protegido por senha: o link pede a senha antes de abrir) |
 | `mode` | `block` | `block` (linhas à esquerda) \| `curve` (traço; com `foto` + `auto=1` o contorno é automático) |
 | `format` | `story` | `story` (1080×1920) \| `post` (1080×1350) \| `square` (1080×1080) |
 | `variant` | `grafite` | `grafite` \| `lima` \| `verde` \| `claro` (só tema WebDiet) |
