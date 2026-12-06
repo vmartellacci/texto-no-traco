@@ -93,7 +93,7 @@ const Gen = (function () {
   }
   let linkNote = null;
   let pendingGen = null; // tema protegido trancado no projeto aberto: { tema, handle } — a arroba só volta se destravar
-  function exportSpec() { const o = clone(spec); o.estilo = 'ofit'; if (!o.posicao) delete o.posicao; return o; }
+  function exportSpec() { const o = clone(spec); o.estilo = 'ofit'; if (!o.posicao) delete o.posicao; delete o.publicado; return o; } // publicado não vai para o JSON: é estado local, não conteúdo
 
   // ---- controles <-> spec
   const SEGS = [['gLay', 'layout'], ['gSwatch', 'swatch'], ['gMiolo', 'miolo'], ['gFmt', 'formato'], ['gTxm', 'textoModo'], ['gPos2', 'posicao']];
@@ -111,6 +111,7 @@ const Gen = (function () {
     $('#gExport').textContent = car ? 'Exportar PNGs' : 'Exportar PNG';
     $('#gNovo').textContent = 'Recomeçar';
     if (window.TNT && window.TNT.applyBrowserTheme) { try { window.TNT.applyBrowserTheme(); } catch (e) {} } // a barra do navegador acompanha o tema/swatch do gerador
+    syncPublish(); // o botão Publicar só aparece com o Instagram conectado
   }
   function readText() {
     spec.capa = { tag: $('#gTag').value, headline: $('#gHead').value, sub: $('#gSub').value, rodape: $('#gRod').value };
@@ -315,6 +316,70 @@ const Gen = (function () {
     toast('compartilhar não disponível aqui: use “Baixar”', 3500);
   }
 
+  // ---- publicar no Instagram (só com o toque do Victor, depois de revisar)
+  // A legenda é a manchete + subtítulo + arroba, sem os * de destaque. O estado
+  // de publicado fica guardado na spec salva (spec.publicado), então reabrir o
+  // post não republica por acidente: o botão vira "Publicado ✓" com o link.
+  function publishCaption(sp) {
+    const plain = (s) => String(s || '').replace(/\*/g, '').trim();
+    const c = (sp && sp.capa) || {};
+    return [plain(c.headline), plain(c.sub), String((sp && sp.handle) || '').trim()].filter(Boolean).join('\n');
+  }
+  function publishButtonState(o) {
+    if (o.published) return 'done';
+    if (!o.connected) return 'hidden';
+    return o.publishing ? 'publishing' : 'ready';
+  }
+  let publishing = false, pubError = null;
+  function syncPublish() {
+    const b = $('#gPublish'); if (!b) return;
+    const Ig = window.TNTIg;
+    const st = publishButtonState({ connected: !!(Ig && Ig.isConnected()), published: !!(spec && spec.publicado), publishing });
+    b.hidden = st === 'hidden';
+    b.disabled = st === 'done' || st === 'publishing';
+    b.textContent = st === 'done' ? 'Publicado ✓' : st === 'publishing' ? 'Publicando…' : 'Publicar no Instagram';
+    const r = $('#gPubResult');
+    if (!r) return;
+    if (spec && spec.publicado) {
+      r.hidden = false; r.innerHTML = ''; r.textContent = 'Publicado no Instagram · ';
+      const a = document.createElement('a'); a.href = spec.publicado.post_url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Ver o post publicado'; r.appendChild(a);
+    } else if (pubError) { r.hidden = false; r.textContent = pubError; }
+    else { r.hidden = true; r.textContent = ''; }
+  }
+  async function publish() {
+    if (publishing || !spec || spec.publicado) return; // já publicado: não reenvia
+    if (!window.TNTIg || !window.TNTIg.isConnected()) { toast('Conecte o Instagram primeiro, na tela inicial.', 3600, true); return; }
+    if (!preflight()) return;
+    publishing = true; pubError = null; syncPublish();
+    try {
+      await WD.loadFonts();
+      const outs = await WD.renderAll(exportSpec(), photo);
+      const fd = new FormData();
+      for (let i = 0; i < outs.length; i++) {
+        const blob = await toBlob(outs[i].canvas);
+        fd.append('images', blob, 'slide-' + String(i + 1).padStart(2, '0') + '.png');
+      }
+      fd.append('caption', publishCaption(spec));
+      fd.append('type', type);
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 60000);
+      let r = null, j = null;
+      try {
+        r = await fetch(window.TNTIg.workerOrigin() + '/instagram/publish', { method: 'POST', signal: ctl.signal, credentials: 'omit', body: fd });
+        try { j = await r.json(); } catch (e) {}
+      } catch (e) { r = null; }
+      finally { clearTimeout(to); }
+      if (!r || !r.ok || !j || !j.post_url) {
+        pubError = (j && j.error) || 'Não consegui publicar no Instagram. Confira a conexão e tente de novo.';
+        toast(pubError, 5000, true);
+      } else {
+        spec.publicado = { post_url: j.post_url, media_id: j.media_id, at: Date.now() };
+        saveStore();
+        toast('Publicado no Instagram ✓', 3600);
+      }
+    } catch (e) { pubError = 'Não consegui publicar no Instagram. Confira a conexão e tente de novo.'; toast(pubError, 5000, true); }
+    publishing = false; syncPublish();
+  }
+
   // ---- abas / eventos
   function showTab(n) { tab = n; $$('#gTabs .tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.gtab === n))); ['foto', 'texto', 'slides', 'estilo'].forEach((x) => { $('#gp-' + x).hidden = x !== n; }); if (n === 'slides') { buildSlides(); jsonOut(); if (cur === 0 && spec.slides.length) { cur = 1; openIdx = 0; buildSlides(); schedule(); } } if (n === 'texto') { cur = 0; schedule(); } }
   // ---- temas protegidos (cofre)
@@ -414,6 +479,7 @@ const Gen = (function () {
     $('#gNovo').onclick = () => { if (!livePristine()) { if (!confirm('Recomeçar do zero?\nA versão atual fica guardada: dá para restaurar na tela inicial.')) return; saveStore(); stash(type); } spec = defaults(type); applyUnlockedToNew(); photo = null; photoSrc = ''; savePhoto(); $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1; syncUI(); buildSlides(); saveStore(); showTab('texto'); };
     $$('[data-gnext]').forEach((b) => { b.onclick = () => { let n = b.dataset.gnext; if (n === 'NEXT') n = type === 'carrossel' ? 'slides' : 'estilo'; showTab(n); window.scrollTo(0, 0); }; });
     $('#gExport').onclick = exportAll; $('#gShare').onclick = share; $('#gSheetClose').onclick = closeSheet;
+    $('#gPublish').onclick = publish;
     $('#gsheet').addEventListener('click', (e) => { if (e.target.id === 'gsheet') closeSheet(); });
     $('#gp-slides details.jsn').addEventListener('toggle', jsonOut);
     window.addEventListener('resize', fitCanvas); if (window.ResizeObserver) new ResizeObserver(fitCanvas).observe($('#view-gen .stage'));
@@ -429,9 +495,10 @@ const Gen = (function () {
     $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1;
     if (spec.capa) { if (spec.capa.headline === SAMPLE_H) spec.capa.headline = ''; if (spec.capa.sub === SAMPLE_S) spec.capa.sub = ''; }
     skipSave = false; syncUI(); showTab(t === 'carrossel' && tab === 'slides' ? 'slides' : (tab === 'slides' ? 'foto' : tab)); schedule(); hint();
+    if (window.TNTIg) window.TNTIg.check(false); // atualiza o status do Instagram (o botão Publicar aparece se conectado)
   }
   function close() { if (ready && !skipSave) saveStore(); }
-  return { open, close, draw, exportAll, setPhoto, importSpec, restore, hasBackup, placeholders, defaults, state: () => ({ type, spec, hasPhoto: !!photo, cur }), exportSpec: () => exportSpec(), setTema, revertLocked, applyUnlockedToNew };
+  return { open, close, draw, exportAll, setPhoto, importSpec, restore, hasBackup, placeholders, defaults, state: () => ({ type, spec, hasPhoto: !!photo, cur }), exportSpec: () => exportSpec(), setTema, revertLocked, applyUnlockedToNew, publish, syncPublish, publishCaption, publishButtonState };
 })();
 
 // ------------------------------------------------------------ v1.6 · conectar com a IA (#conectar) e convite (#convite=<chave>)
@@ -596,6 +663,125 @@ const Conn = (function () {
   return { takeInvite, render: () => { wire(); render(); }, hasKey: () => !!key(), syncCard, ping: testPing, pingText, statusOf };
 })();
 
+// ------------------------------------------------------------ v1.7 · conectar o Instagram da VivioMed (#instagram)
+const Ig = (function () {
+  const PUBLIC_ORIGIN = 'https://webdiet-mcp.vmartellacci.workers.dev';
+  const CHECK_TIMEOUT = 8000, AUTO_MIN = 60 * 1000;
+  let checking = false, lastCheck = 0, last = null; // last: {connected, username} | {connected:false, failed:true}
+  // A base do Worker é a mesma do MCP: o endereço guardado no aparelho é do
+  // mesmo Worker; sem ele, vale a origem pública. Nada de segredo aqui.
+  const workerOrigin = () => {
+    try { const k = localStorage.getItem('wd.mcp.convite'); if (k) return new URL(PUBLIC_ORIGIN + '/mcp/' + k).origin; } catch (e) {}
+    return PUBLIC_ORIGIN;
+  };
+  const isConnected = () => !!(last && last.connected);
+  // ---- aba Instagram: perfil + últimos posts, de verdade, do Worker /instagram/feed
+  let feedLoading = false, lastFeedAt = 0, lastFeed = null; // null = nunca carregado; {failed:true} | {connected, profile, media}
+  async function fetchFeed() {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), CHECK_TIMEOUT);
+    try {
+      const r = await fetch(workerOrigin() + '/instagram/feed', { method: 'GET', signal: ctl.signal, credentials: 'omit' });
+      if (!r.ok) return { failed: true };
+      const j = await r.json();
+      if (!j.connected) return { connected: false };
+      return { connected: true, profile: j.profile || {}, media: j.media || [] };
+    } catch (e) { return { failed: true }; }
+    finally { clearTimeout(to); }
+  }
+  function drawFeed() {
+    const prof = $('#igProfile'), note = $('#igFeedNote'), grid = $('#igGrid');
+    if (!prof || !grid) return;
+    if (!lastFeed) { prof.hidden = true; if (grid) grid.innerHTML = ''; if (note) note.hidden = true; return; }
+    if (lastFeed.failed) { prof.hidden = true; grid.innerHTML = ''; if (note) { note.hidden = false; note.textContent = 'Não consegui carregar o Instagram agora. Toque em Verificar de novo.'; } return; }
+    if (!lastFeed.connected) { prof.hidden = true; if (grid) grid.innerHTML = ''; if (note) note.hidden = true; return; }
+    const p = lastFeed.profile || {};
+    prof.hidden = false;
+    if (note) note.hidden = true;
+    const av = $('#igAvatar'); if (av) { if (p.profile_picture_url) { av.src = p.profile_picture_url; av.hidden = false; } else av.hidden = true; }
+    const nm = $('#igName'); if (nm) nm.textContent = p.name || ('@' + (p.username || ''));
+    const hd = $('#igHandle'); if (hd) hd.textContent = p.username ? '@' + p.username : '';
+    const bio = $('#igBio'); if (bio) bio.textContent = p.biography || '';
+    const ct = $('#igCounts'); if (ct) {
+      const parts = [];
+      if (typeof p.followers_count === 'number') parts.push(p.followers_count.toLocaleString('pt-BR') + ' seguidores');
+      if (typeof p.media_count === 'number') parts.push(p.media_count.toLocaleString('pt-BR') + ' posts');
+      ct.textContent = parts.join(' · ');
+    }
+    grid.innerHTML = '';
+    (lastFeed.media || []).forEach((m) => {
+      const src = m.thumbnail_url || m.media_url; if (!src) return;
+      const a = document.createElement('a'); a.href = m.permalink || '#'; a.target = '_blank'; a.rel = 'noopener';
+      const img = document.createElement('img'); img.src = src; img.alt = (m.caption || '').slice(0, 80); img.loading = 'lazy';
+      a.appendChild(img); grid.appendChild(a);
+    });
+    if (note) { if (!(lastFeed.media || []).length) { note.hidden = false; note.textContent = 'Nenhum post publicado ainda.'; } else note.hidden = true; }
+  }
+  async function loadFeed(force) {
+    if (feedLoading || !isConnected()) return lastFeed;
+    if (!force && Date.now() - lastFeedAt < AUTO_MIN && lastFeed) return lastFeed;
+    feedLoading = true;
+    try { lastFeed = await fetchFeed(); } catch (e) { lastFeed = { failed: true }; }
+    feedLoading = false; lastFeedAt = Date.now(); drawFeed();
+    return lastFeed;
+  }
+  function statusOf(o) { return o.checking ? 'checking' : o.connected ? 'on' : o.failed ? 'fail' : 'off'; }
+  function statusText(st, username) {
+    if (st === 'on') return 'Conectado como @' + (username || '');
+    if (st === 'checking') return 'Verificando a conexão…';
+    if (st === 'fail') return 'Não consegui verificar';
+    return 'Instagram não conectado';
+  }
+  const STATUS_SUB = {
+    on: 'Os posts VivioMed podem ser publicados automaticamente nessa conta — sempre com a sua aprovação.',
+    off: 'Toque em Conectar Instagram e escolha a conta no Facebook.',
+    checking: 'Aguarde um instante.',
+    fail: 'Confira a rede e toque em Verificar de novo.',
+  };
+  async function fetchStatus() {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), CHECK_TIMEOUT);
+    try {
+      const r = await fetch(workerOrigin() + '/instagram/status', { method: 'GET', signal: ctl.signal, credentials: 'omit' });
+      if (!r.ok) return { connected: false, failed: true };
+      const j = await r.json();
+      return { connected: !!j.connected, username: j.username || '', failed: false };
+    } catch (e) { return { connected: false, failed: true }; }
+    finally { clearTimeout(to); }
+  }
+  function renderStatus() {
+    const st = statusOf({ connected: isConnected(), checking, failed: !!(last && last.failed), now: Date.now() });
+    const box = $('#igStatus'); if (box) box.className = 'cstatus ' + st;
+    const ti = $('#igStatusTitle'); if (ti) ti.textContent = statusText(st, last && last.username);
+    const su = $('#igStatusSub'); if (su) su.textContent = STATUS_SUB[st];
+    const b = $('#igCheck'); if (b) b.disabled = checking;
+    const a = $('#igConnect'); if (a) a.href = workerOrigin() + '/instagram/connect';
+  }
+  function syncCard() { // o selo do cartão da Home: "Conectado" só com confirmação do servidor
+    const b = $('#igState'); if (!b) return;
+    if (!isConnected()) { b.hidden = true; return; }
+    b.hidden = false; b.textContent = 'Conectado'; b.classList.toggle('on', true);
+  }
+  async function check(manual) {
+    if (checking) return last;
+    checking = true; renderStatus();
+    try { last = await fetchStatus(); } catch (e) { last = { connected: false, failed: true }; }
+    checking = false; lastCheck = Date.now(); renderStatus(); syncCard();
+    if (window.TNTGen && window.TNTGen.syncPublish) window.TNTGen.syncPublish(); // o botão Publicar só aparece conectado
+    if (last && last.connected) loadFeed(manual); // manual ("Verificar de novo") força recarregar o feed; automático usa o cache de 60 s
+    return last;
+  }
+  let wired = false;
+  function wire() {
+    if (wired) return; wired = true;
+    $('#igCheck').onclick = () => check(true);
+  }
+  function render() {
+    wire(); renderStatus(); syncCard(); drawFeed();
+    if (!checking && Date.now() - lastCheck > AUTO_MIN) check(false);
+    else if (isConnected()) loadFeed(false);
+  }
+  return { render, syncCard, check, statusOf, statusText, workerOrigin, isConnected, loadFeed, feedState: () => lastFeed, drawFeed };
+})();
+
 // ------------------------------------------------------------ seletor de tipo (primeira tela) + links diretos
 const Shell = (function () {
   let cur = null, busy = false;
@@ -620,14 +806,14 @@ const Shell = (function () {
   function show(t) {
     if (cur === 'cartao' || cur === 'carrossel') Gen.close();
     cur = t;
-    $('#picker').hidden = !!t; $('#view-conectar').hidden = t !== 'conectar'; $('#view-texto').hidden = t !== 'texto'; $('#view-gen').hidden = !(t === 'cartao' || t === 'carrossel');
+    $('#picker').hidden = !!t; $('#view-conectar').hidden = t !== 'conectar'; $('#view-instagram').hidden = t !== 'instagram'; $('#view-texto').hidden = t !== 'texto'; $('#view-gen').hidden = !(t === 'cartao' || t === 'carrossel');
     $('#typeBar').hidden = !t; $('#homeBtn').hidden = !t;
     $$('#typeBar button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.type === t)));
-    $('#typeBar').hidden = !t || t === 'conectar';
+    $('#typeBar').hidden = !t || t === 'conectar' || t === 'instagram';
     const bn = (window.TNT && window.TNT.chromeName && window.TNT.chromeName()) || 'WebDiet';
-    document.title = t === 'conectar' ? 'Conectar com minha IA · ' + bn + ' posts' : t ? TITLES[t] + ' · ' + bn + ' posts' : bn + ' posts · texto no traço';
-    if (t === 'conectar') Conn.render(); else if (t) { try { localStorage.setItem(LAST, t); } catch (e) {} } else markContinue();
-    Conn.syncCard();
+    document.title = t === 'conectar' ? 'Conectar com minha IA · ' + bn + ' posts' : t === 'instagram' ? 'Conectar Instagram · ' + bn + ' posts' : t ? TITLES[t] + ' · ' + bn + ' posts' : bn + ' posts · texto no traço';
+    if (t === 'conectar') Conn.render(); else if (t === 'instagram') Ig.render(); else if (t) { try { localStorage.setItem(LAST, t); } catch (e) {} } else markContinue();
+    Conn.syncCard(); Ig.syncCard();
     if (t === 'cartao' || t === 'carrossel') Gen.open(t);
     else if (window.TNT && window.TNT.applyBrowserTheme) { try { window.TNT.applyBrowserTheme(); } catch (e) {} } // ao voltar para Texto/Home/Conectar, a barra volta a seguir a marca
     window.scrollTo(0, 0);
@@ -650,6 +836,7 @@ const Shell = (function () {
   const cleanUrl = (t) => { try { history.replaceState(null, '', location.pathname + (t ? '#' + t : '')); } catch (e) {} };
   // abre #tipo?spec=… / ?specUrl=… / (texto) ?text=…; nunca apaga o projeto atual sem guardar uma cópia
   async function route() {
+    if (/^#\/?instagram\b/.test(location.hash || '')) { show('instagram'); return; }
     if (Conn.takeInvite(location.hash) || /^#\/?conectar\b/.test(location.hash || '')) { show('conectar'); return; }
     const rt = WDSpec.parseRoute(location.hash, location.search);
     if (!rt.hasLink) { show(rt.type); return; }
@@ -697,13 +884,14 @@ const Shell = (function () {
     $$('#typeBar button').forEach((b) => { b.onclick = () => go(b.dataset.type); });
     $('#homeBtn').onclick = () => go(null);
     $('#connCard').onclick = () => go('conectar');
+    $('#igCard').onclick = () => go('instagram');
     window.addEventListener('hashchange', route);
     route();
   }
   return { init, go, show, route, current: () => cur };
 })();
 
-window.TNTShell = Shell; window.TNTGen = Gen; window.TNTConn = Conn;
+window.TNTShell = Shell; window.TNTGen = Gen; window.TNTConn = Conn; window.TNTIg = Ig;
 if (window.TNTVault) { window.TNTVault.on('lock', () => Gen.revertLocked()); window.TNTVault.on('unlock', () => Gen.applyUnlockedToNew(true)); } // destrave no boot (chave lembrada) ou na sessão: projeto novo intocado abre no tema
 if (window.WD) Shell.init(); else { document.getElementById('picker').hidden = false; }
 })();
