@@ -1,0 +1,33 @@
+# texto no traço · v1.0
+
+App ao vivo: https://vmartellacci.github.io/texto-no-traco/
+
+App de arquivo único (`index.html`, sem build, sem servidor) para criar posts do @vicmartellacci com o efeito de **texto em pincel**: você escolhe a imagem, desenha uma curva com o dedo e a frase se repete ao longo do traço.
+
+## Como usar no iPhone (Safari)
+
+1. Abra o app no **Safari** (de preferência pela URL do GitHub Pages, não pelo app Arquivos, para as fontes e o ícone carregarem). Toque em **Compartilhar → Adicionar à Tela de Início**. O atalho usa o ícone creme com o laço “o” e o ponto vermelho, e abre em tela cheia.
+2. **Fundo**: toque em *Escolher da galeria* ou use um fundo liso (creme `#F4EFE6` por padrão). Escolha o formato: Reel/Story, Post ou Quadrado.
+3. **Texto**: escreva a frase, escolha a fonte e se ela repete ao longo do traço.
+4. **Desenhe** com o dedo sobre a imagem. A página não rola enquanto você desenha. Cada traço novo é uma linha de texto. *Desfazer* remove o último, *Inverter* troca o sentido do último traço (útil se o texto saiu de cabeça para baixo), *Limpar* apaga tudo (toque duas vezes).
+5. **Estilo**: tamanho, espaçamento, subir/descer o texto, cor, sombra, mostrar a linha, assinatura “o” com ponto vermelho.
+6. **Exportar PNG** → *Compartilhar / salvar* → *Salvar imagem* (vai para o Fotos).
+7. **Animar**: escolha *Escrever* (letra por letra) ou *Fluir* (texto correndo pela curva), duração de 4 a 10 s, *Pré-visualizar* e *Gravar vídeo*. No Safari o resultado sai em **MP4**; depois toque em *Compartilhar / salvar* → *Salvar vídeo*.
+
+O projeto (frase, ajustes e traços) é salvo sozinho neste aparelho. A foto também é guardada, se não for pesada demais.
+
+Easter egg: digite `martela` na frase. Ou toque 5 vezes no nome lá em cima.
+
+## Limitações conhecidas
+- A gravação de vídeo precisa de Safari com iOS 14.3 ou mais novo, aberto direto no Safari (não dentro de navegadores embutidos como os do Instagram e do WhatsApp). Se não houver suporte, o app avisa e o PNG continua funcionando.
+- Em iPhones mais antigos, 1080p pode travar ou sair vazio: use a qualidade **720p**.
+- A gravação roda em tempo real: mantenha a tela acesa e o Safari na frente durante os segundos de gravação.
+- O vídeo não tem áudio. Para pôr música, use o Instagram na hora de postar.
+- As fontes vêm do Google Fonts (precisa de internet na primeira abertura). Sem rede, entram fontes substitutas.
+- O texto é medido letra por letra, sem kerning entre pares. Em fontes serifadas muito apertadas, ajuste o espaçamento.
+- Ao trocar de formato, os traços ficam centralizados e sem esticar.
+
+## Testes
+- `node --check` no script do `index.html`.
+- `node tests/geometry.test.js`: testa suavização, reamostragem e posicionamento das letras.
+- `python3 tests/headless_test.py`: roda o app no Chrome headless (Playwright), desenha traços, exporta os PNGs de `samples/` e grava dois vídeos MP4 de teste.
