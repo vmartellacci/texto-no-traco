@@ -12,11 +12,11 @@ const LIM = {
   foto: 2000, fotoData: 1500000, text: 280
 };
 const ENUM = {
-  layout: ['cartao', 'sobre', 'faixa', 'tipografico'], swatch: ['grafite', 'lima', 'verde', 'claro'], miolo: ['claro', 'escuro'],
+  layout: ['cartao', 'sobre', 'faixa', 'tipografico', 'blocos'], tema: ['webdiet', 'viviomed'], swatch: ['grafite', 'lima', 'verde', 'claro'], miolo: ['claro', 'escuro'],
   formato: ['post', 'story'], textoModo: ['auto', 'claro', 'escuro'], posicao: ['base', 'topo'], tipo: ['texto', 'dado', 'lista', 'fonte']
 };
 const LAYOUT_ALIAS = { limpo: 'tipografico', tipografica: 'tipografico', 'tipográfico': 'tipografico', card: 'cartao', 'cartão': 'cartao' };
-const KNOWN_TOP = ['tipo', 'estilo', 'layout', 'swatch', 'miolo', 'formato', 'textoModo', 'ajusteY', 'posicao', 'handle', 'credito', 'creditoNaArte', 'foto', 'capa', 'slides', 'v', 'schema'];
+const KNOWN_TOP = ['tipo', 'estilo', 'tema', 'layout', 'swatch', 'miolo', 'formato', 'textoModo', 'ajusteY', 'posicao', 'handle', 'credito', 'creditoNaArte', 'foto', 'capa', 'slides', 'v', 'schema'];
 const KNOWN_CAPA = ['tag', 'headline', 'sub', 'rodape'];
 const KNOWN_SLIDE = { texto: ['tipo', 'tag', 'titulo', 'corpo', 'foto', 'rodape'], dado: ['tipo', 'tag', 'numero', 'rotulo', 'barras', 'tabela', 'corpo', 'rodape'], lista: ['tipo', 'tag', 'titulo', 'itens', 'rodape'], fonte: ['tipo', 'tag', 'titulo', 'citacao', 'limites', 'cta', 'rodape'] };
 
@@ -54,7 +54,7 @@ function parseRoute(hash, search) {
   const get = (k) => (P.has(k) ? P.get(k) : S.get(k));
   const t0 = (h || get('tipo') || get('type') || '').toLowerCase();
   const type = ALIAS[t0] || null;
-  const params = {}; ['spec', 'specUrl', 'text', 'theme', 'mode', 'format', 'variant', 'layout', 'upper', 'handle', 'foto', 'auto', 'credito'].forEach((k) => { const v = get(k); if (v != null) params[k] = v; });
+  const params = {}; ['spec', 'specUrl', 'text', 'tema', 'theme', 'mode', 'format', 'variant', 'layout', 'upper', 'handle', 'foto', 'auto', 'credito'].forEach((k) => { const v = get(k); if (v != null) params[k] = v; });
   return { type, rawType: t0, params, hasLink: !!(params.spec || params.specUrl || params.text || (type === 'texto' && Object.keys(params).length)) };
 }
 
@@ -157,12 +157,14 @@ function normalizeSpec(type, raw) {
     spec.slides = list.slice(0, LIM.slides).map((s, i) => normSlide(r, s, i)).filter(Boolean);
     if (!spec.slides.length) r.warnings.push('slides vazio: o carrossel terá só a capa');
   } else if (Array.isArray(raw.slides) && raw.slides.length) r.warnings.push('slides: ignorado no Post com cartão (use #carrossel)');
+  if (raw.tema != null && raw.tema !== '') { const tm = en(r, 'tema', raw.tema, ENUM.tema, 'webdiet'); if (tm !== 'webdiet') spec.tema = tm; }
+  if (spec.layout === 'blocos' && !spec.tema) { spec.layout = type === 'cartao' ? 'cartao' : 'sobre'; r.warnings.push('layout "blocos" é de um tema protegido; usei "' + spec.layout + '"'); }
   const foto = normPhoto(r, raw.foto);
   return Object.assign(r, { ok: true, spec, foto });
 }
 
 // ---------- Texto no Traço: parâmetros simples (?text=&theme=...) ou { spec: "{...}" } com as mesmas chaves
-const TX = { theme: ['webdiet', 'nanquim'], mode: ['curve', 'block'], format: ['story', 'post', 'square'], variant: ['grafite', 'lima', 'verde', 'claro'], layout: ['sobre', 'cartao', 'faixa', 'limpo'] };
+const TX = { theme: ['webdiet', 'nanquim', 'viviomed'], mode: ['curve', 'block'], format: ['story', 'post', 'square'], variant: ['grafite', 'lima', 'verde', 'claro'], layout: ['sobre', 'cartao', 'faixa', 'limpo'] };
 function normalizeTexto(p) {
   const r = mk(); p = p || {};
   if (p.spec) { try { const o = decodeSpec(p.spec); if (isObj(o)) p = Object.assign({}, o, p, { spec: undefined }); else r.errors.push('spec precisa ser objeto'); } catch (e) { r.errors.push(e.message); return Object.assign(r, { ok: false, opts: null }); } }
