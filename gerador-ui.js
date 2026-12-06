@@ -83,7 +83,7 @@ const Gen = (function () {
     const same = store[t] && JSON.stringify(store[t].spec) === JSON.stringify(Object.assign(defaults(t), norm.spec));
     const backedUp = same ? false : stash(t);
     store[t] = { tipo: t, v: VERSION, spec: Object.assign(defaults(t), clone(norm.spec)) };
-    { const st = store[t].spec; if (!st.tema) { const id = unlockedTemaId(), X = id && XTs()[id]; if (X) { st.tema = id; fixFor(X, st); if (X.meta && X.meta.handle && st.handle === '@webdiet.com.br') st.handle = X.meta.handle; } } } // link sem tema: projeto novo abre no tema destravado
+    { const st = store[t].spec, id = unlockedTemaId(), X = id && XTs()[id]; if (!st.tema && X) { st.tema = id; fixFor(X, st); } if (X && st.tema === id && X.meta && X.meta.handle && st.handle === '@webdiet.com.br') st.handle = X.meta.handle; } // link sem tema: projeto novo abre no tema destravado; com tema, a arroba segue o tema destravado (o link não carimba a arroba WebDiet num post VivioMed)
     try { localStorage.setItem(GKEY, JSON.stringify(store)); } catch (e) {}
     try { localStorage.removeItem(GKEY + '.img.' + t); } catch (e) {}
     let photoFailed = false;
@@ -391,7 +391,22 @@ const Gen = (function () {
     $$('[data-gadd]').forEach((b) => { b.onclick = () => { spec.slides.push(clone(TPL[b.dataset.gadd])); openIdx = spec.slides.length - 1; cur = spec.slides.length; buildSlides(); jsonOut(); schedule(); const c2 = $$('#gSlides .gsl')[openIdx]; if (c2) c2.scrollIntoView({ block: 'nearest' }); }; });
     $('#gPrev').onclick = () => { cur = Math.max(0, cur - 1); openIdx = cur - 1; if (tab === 'slides') buildSlides(); draw(); };
     $('#gNext').onclick = () => { cur = Math.min(spec.slides.length, cur + 1); openIdx = cur - 1; if (tab === 'slides') buildSlides(); draw(); };
-    $('#gJsonApply').onclick = () => { try { const n = WDSpec.normalizeSpec(type, JSON.parse($('#gJson').value)); if (!n.ok) throw new Error(n.errors.join('; ')); saveStore(); stash(type); spec = Object.assign(defaults(type), n.spec); if (type === 'cartao') spec.slides = []; syncUI(); buildSlides(); cur = 0; schedule(); toast(n.warnings.length ? 'JSON aplicado. ' + n.warnings.length + ' ajuste(s): ' + n.warnings[0] : 'JSON aplicado', n.warnings.length ? 5000 : 1800); } catch (e) { toast('JSON inválido: ' + e.message, 4200, true); } };
+    $('#gJsonApply').onclick = () => { try {
+      const j = JSON.parse($('#gJson').value);
+      const jt = (WDSpec.typeOf(j && j.tipo)) || type; // o tipo do JSON manda; sem ele, vale a tela atual
+      if (jt === 'texto') { // plano B com frase: vai para o editor Texto no Traço
+        const o = (j.spec && typeof j.spec === 'object') ? j.spec : j;
+        const n = WDSpec.normalizeTexto(o); if (!n.ok) throw new Error(n.errors.join('; '));
+        window.TNT.importTexto(n.opts); if (window.TNTShell) window.TNTShell.show('texto');
+        toast('JSON aplicado — abri no Texto no Traço', 2600); return;
+      }
+      const n = WDSpec.normalizeSpec(jt, j); if (!n.ok) throw new Error(n.errors.join('; '));
+      if (jt !== type) open(jt); // o JSON é de outro tipo: troca de tela e carrega o projeto salvo dele antes de aplicar
+      saveStore(); stash(type); spec = Object.assign(defaults(type), n.spec); if (type === 'cartao') spec.slides = [];
+      { const X = XTs()[spec.tema]; if (X && X.meta && X.meta.handle && spec.handle === '@webdiet.com.br') spec.handle = X.meta.handle; } // a arroba segue o tema do JSON
+      syncUI(); buildSlides(); cur = 0; if (type === 'cartao' && tab === 'slides') showTab('foto'); schedule();
+      toast(n.warnings.length ? 'JSON aplicado. ' + n.warnings.length + ' ajuste(s): ' + n.warnings[0] : 'JSON aplicado', n.warnings.length ? 5000 : 1800);
+    } catch (e) { toast('JSON inválido: ' + e.message, 4200, true); } };
     $('#gJsonCopy').onclick = () => { jsonOut(); try { navigator.clipboard.writeText($('#gJson').value); toast('JSON copiado', 1500); } catch (e) { $('#gJson').select(); } };
     $('#gExample').onclick = loadExample;
     $$('#gTema button').forEach((b) => { b.onclick = () => setTema(b.dataset.v); });
@@ -443,14 +458,16 @@ const Conn = (function () {
     }
     toast(ok ? msg : 'Não consegui copiar: toque e segure para copiar manualmente.', ok ? 2600 : 4200, !ok);
   }
-  const TEST = 'Use o WebDiet: busque estudos recentes (últimos 12 meses) sobre creatina em idosos, escolha o de desenho mais forte, leia o artigo e faça um carrossel científico. Me diga qual estudo escolheu e por quê, e me devolva o link do app e a legenda.';
+  const TEST = 'Antes de gerar, me pergunte: qual tema — WebDiet ou VivioMed —, qual tipo de post — carrossel científico, post com cartão ou texto no traço — e o visual — layout (Sobre a foto, Cartão, Faixa ou Tipográfico), variante (Grafite, Lima, Verde ou Claro) e formato (Post 1080×1350 ou Story 1080×1920; Quadrado 1080×1080 só no texto no traço). Se eu não escolher o visual, varie a cada post, sem repetir o mesmo combo. Só depois da minha resposta, use o conector WebDiet: busque estudos recentes (últimos 12 meses) sobre creatina em idosos, escolha o de desenho mais forte, leia o artigo e faça o post no tipo que eu escolher, no tema que eu escolher. Me diga qual estudo escolheu e por quê, e me devolva o link do app e a legenda.';
   const museAsk = () => 'Create a Custom Connector for a new remote MCP server, then connect to it:\nName: WebDiet\nTransport: remote streamable HTTP\nURL: ' + (url() || '<cole aqui o seu endereço>') + '\nAuth: none (the key is already in the URL)';
-  const MUSE_B = 'Você é editor do Instagram científico da WebDiet (nutrição e endocrinologia). Leia o artigo que vou colar e escreva, em português do Brasil e sem inventar números, um carrossel em JSON exatamente neste formato (responda só o JSON):\n' +
-    '{"tipo":"carrossel","estilo":"ofit","layout":"sobre","swatch":"grafite","formato":"post","capa":{"tag":"Estudo · Revista Ano","headline":"Manchete curta com a *palavra-chave* entre asteriscos (até 75 caracteres)","sub":"Uma linha de apoio (até 110)"},' +
+  const MUSE_B = 'Você é editor de posts científicos para Instagram (nutrição e endocrinologia). Antes de escrever qualquer coisa, me pergunte: qual tema — WebDiet ou VivioMed —, qual tipo de post — carrossel científico, post com cartão ou texto no traço — e o visual — layout (Sobre a foto, Cartão, Faixa ou Tipográfico), variante (Grafite, Lima, Verde ou Claro) e formato (Post 1080×1350 ou Story 1080×1920; Quadrado 1080×1080 só no texto no traço). Se eu não escolher o visual, varie a cada post, sem repetir o mesmo combo. Só depois da minha resposta, leia o artigo que vou colar e escreva, em português do Brasil e sem inventar números, um post em JSON exatamente num destes formatos (responda só o JSON; use no campo "tema" ou "theme" o tema que eu escolher: "webdiet" ou "viviomed").\n\nVarie o visual a cada post (nunca o combo padrão sobre/grafite/post): layout "sobre" | "cartao" | "faixa" | "tipografico", swatch "grafite" | "lima" | "verde" | "claro", formato "post" | "story", miolo "claro" | "escuro". No texto: layout "sobre" | "cartao" | "faixa" | "limpo", variante igual ao swatch, formato "story" | "post" | "square".\n\nCARROSSEL:\n' +
+    '{"tipo":"carrossel","tema":"webdiet","estilo":"ofit","layout":"sobre","swatch":"grafite","miolo":"claro","formato":"post","textoModo":"auto","capa":{"tag":"Estudo · Revista Ano","headline":"Manchete curta com a *palavra-chave* entre asteriscos (até 75 caracteres)","sub":"Uma linha de apoio (até 110)"},' +
     '"slides":[{"tipo":"texto","tag":"O achado","titulo":"Título (até 70)","corpo":"O que o estudo fez e achou (até 380)"},' +
     '{"tipo":"dado","tag":"Os números","numero":"1,09 kg","rotulo":"O que o número mede (até 80)","barras":[{"rotulo":"Grupo A","valor":12},{"rotulo":"Grupo B","valor":4}],"corpo":"Contexto curto (até 220)"},' +
     '{"tipo":"lista","tag":"Na prática","titulo":"O que muda (até 50)","itens":["3 a 5 itens de até 95 caracteres"]},' +
-    '{"tipo":"fonte","tag":"Fonte","titulo":"Fonte e limites","citacao":"Autor et al. Revista. Ano. doi:…","limites":["2 a 4 limitações do estudo"],"cta":"Salve para consultar depois"}]}\n\nArtigo:';
+    '{"tipo":"fonte","tag":"Fonte","titulo":"Fonte e limites","citacao":"Autor et al. Revista. Ano. doi:…","limites":["2 a 4 limitações do estudo"],"cta":"Salve para consultar depois"}]}\n\nCARTÃO (só a capa, sem slides):\n' +
+    '{"tipo":"cartao","tema":"webdiet","estilo":"ofit","layout":"cartao","swatch":"grafite","formato":"post","capa":{"tag":"Estudo · Revista Ano","headline":"Manchete curta com a *palavra-chave* entre asteriscos (até 95 caracteres)","sub":"Uma linha de apoio (até 110)"}}\n\nTEXTO NO TRAÇO (uma frase curta com o achado do artigo, sem números inventados):\n' +
+    '{"tipo":"texto","text":"a frase (até 220 caracteres)","theme":"webdiet","variant":"grafite","layout":"sobre","mode":"block","format":"post"}\n\nArtigo:';
   const code = () => 'claude mcp add --transport http webdiet ' + (url() || '<seu endereço>');
   function setTab(t) {
     tab = t;
