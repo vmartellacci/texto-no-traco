@@ -82,7 +82,9 @@ const Gen = (function () {
     if (ready && type === t && spec && !skipSave) saveStore();
     const same = store[t] && JSON.stringify(store[t].spec) === JSON.stringify(Object.assign(defaults(t), norm.spec));
     const backedUp = same ? false : stash(t);
-    store[t] = { tipo: t, v: VERSION, spec: Object.assign(defaults(t), clone(norm.spec)) }; try { localStorage.setItem(GKEY, JSON.stringify(store)); } catch (e) {}
+    store[t] = { tipo: t, v: VERSION, spec: Object.assign(defaults(t), clone(norm.spec)) };
+    { const st = store[t].spec; if (!st.tema) { const id = unlockedTemaId(), X = id && XTs()[id]; if (X) { st.tema = id; fixFor(X, st); if (X.meta && X.meta.handle && st.handle === '@webdiet.com.br') st.handle = X.meta.handle; } } } // link sem tema: projeto novo abre no tema destravado
+    try { localStorage.setItem(GKEY, JSON.stringify(store)); } catch (e) {}
     try { localStorage.removeItem(GKEY + '.img.' + t); } catch (e) {}
     let photoFailed = false;
     if (norm.foto) { try { const img = await WD.loadImage(norm.foto); storeImg(img, GKEY + '.img.' + t); } catch (e) { photoFailed = true; } }
@@ -318,6 +320,18 @@ const Gen = (function () {
   const SEG0 = {}; let themeFor = 'webdiet', asking = false;
   const XTs = () => (window.WD && WD.themes) || {};
   const XT = () => (spec && spec.tema && XTs()[spec.tema]) || null;
+  // tema protegido destravado: projeto novo abre nele (v1.7)
+  const unlockedTemaId = () => { const V = window.TNTVault; if (!V || !V.isUnlocked()) return null; const ids = Object.keys(XTs()); return ids.length ? ids[0] : null; };
+  function applyUnlockedToNew(onlyPristine) { // projeto novo sem tema próprio abre no tema destravado; devolve true se aplicou
+    if (!ready || !spec || spec.tema) return false;
+    if (onlyPristine && !livePristine()) return false;
+    const id = unlockedTemaId(); if (!id || !XTs()[id]) return false;
+    spec.tema = id; fixFor(XTs()[id]);
+    const X = XTs()[id]; if (X && X.meta && X.meta.handle && spec.handle === '@webdiet.com.br') spec.handle = X.meta.handle;
+    if (window.TNT && window.TNT.setChrome) window.TNT.setChrome(id, X.name);
+    syncUI(); change(false);
+    return true;
+  }
   function onSeg(key, v) { spec[key] = key === 'posicao' && v === '' ? undefined : v; if (key === 'ajusteY') spec[key] = +spec[key]; syncUI(); change(true); if (key === 'miolo' && spec.slides.length && cur === 0) { cur = 1; schedule(); } }
   function applyMeta() {
     const X = XT(), id = X ? spec.tema : 'webdiet'; if (id === themeFor) return;
@@ -329,10 +343,10 @@ const Gen = (function () {
     });
     themeFor = id;
   }
-  function fixFor(X) { // valores que o tema não tem voltam ao padrão dele
-    const m = X && X.meta, d = defaults(type);
-    if (m) { [['layout', 'layouts'], ['swatch', 'swatches'], ['miolo', 'miolo']].forEach(([k, l]) => { if (m[l] && !m[l].some((o) => o.v === spec[k])) spec[k] = (m.defaults && m.defaults[k]) || (k === 'layout' ? m[l][0].v : m[l][0].v); }); }
-    else { if (spec.layout === 'blocos') spec.layout = d.layout; if (!['grafite', 'lima', 'verde', 'claro'].includes(spec.swatch)) spec.swatch = 'grafite'; if (!['claro', 'igual', 'grafite', 'verde'].includes(spec.miolo)) spec.miolo = 'claro'; }
+  function fixFor(X, sp) { // valores que o tema não tem voltam ao padrão dele (sp: spec a ajustar; sem ele, o atual)
+    const s = sp || spec, m = X && X.meta, d = defaults(type);
+    if (m) { [['layout', 'layouts'], ['swatch', 'swatches'], ['miolo', 'miolo']].forEach(([k, l]) => { if (m[l] && !m[l].some((o) => o.v === s[k])) s[k] = (m.defaults && m.defaults[k]) || (k === 'layout' ? m[l][0].v : m[l][0].v); }); }
+    else { if (s.layout === 'blocos') s.layout = d.layout; if (!['grafite', 'lima', 'verde', 'claro'].includes(s.swatch)) s.swatch = 'grafite'; if (!['claro', 'igual', 'grafite', 'verde'].includes(s.miolo)) s.miolo = 'claro'; }
   }
   async function setTema(id) {
     const V = window.TNTVault;
@@ -376,7 +390,7 @@ const Gen = (function () {
     $('#gExample').onclick = loadExample;
     $$('#gTema button').forEach((b) => { b.onclick = () => setTema(b.dataset.v); });
     $('#gVmLock').onclick = () => window.TNTVault && window.TNTVault.lock();
-    $('#gNovo').onclick = () => { if (!livePristine()) { if (!confirm('Recomeçar do zero?\nA versão atual fica guardada: dá para restaurar na tela inicial.')) return; saveStore(); stash(type); } spec = defaults(type); photo = null; photoSrc = ''; savePhoto(); $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1; syncUI(); buildSlides(); saveStore(); showTab('texto'); };
+    $('#gNovo').onclick = () => { if (!livePristine()) { if (!confirm('Recomeçar do zero?\nA versão atual fica guardada: dá para restaurar na tela inicial.')) return; saveStore(); stash(type); } spec = defaults(type); applyUnlockedToNew(); photo = null; photoSrc = ''; savePhoto(); $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1; syncUI(); buildSlides(); saveStore(); showTab('texto'); };
     $$('[data-gnext]').forEach((b) => { b.onclick = () => { let n = b.dataset.gnext; if (n === 'NEXT') n = type === 'carrossel' ? 'slides' : 'estilo'; showTab(n); window.scrollTo(0, 0); }; });
     $('#gExport').onclick = exportAll; $('#gShare').onclick = share; $('#gSheetClose').onclick = closeSheet;
     $('#gsheet').addEventListener('click', (e) => { if (e.target.id === 'gsheet') closeSheet(); });
@@ -386,6 +400,7 @@ const Gen = (function () {
   function open(t) {
     if (!ready) { init(); ready = true; } else if (!skipSave) saveStore();
     type = t; const saved = store[t] && store[t].spec; spec = saved ? Object.assign(defaults(t), clone(saved)) : defaults(t);
+    if (!saved) applyUnlockedToNew(); // projeto novo abre no tema destravado
     if (spec.tema && window.TNTVault && window.TNTVault.isLockable(spec.tema) && !XTs()[spec.tema]) { pendingGen = { tema: spec.tema, handle: spec.handle }; spec.handle = '@webdiet.com.br'; } // trancado: a arroba da marca protegida não aparece no cartão WebDiet (volta se destravar em askUnlock)
     if (t === 'cartao') spec.slides = []; if (!['cartao', 'sobre', 'faixa', 'tipografico', 'blocos'].includes(spec.layout)) spec.layout = defaults(t).layout;
     photo = null; photoSrc = '';
@@ -395,7 +410,7 @@ const Gen = (function () {
     skipSave = false; syncUI(); showTab(t === 'carrossel' && tab === 'slides' ? 'slides' : (tab === 'slides' ? 'foto' : tab)); schedule(); hint();
   }
   function close() { if (ready && !skipSave) saveStore(); }
-  return { open, close, draw, exportAll, setPhoto, importSpec, restore, hasBackup, placeholders, defaults, state: () => ({ type, spec, hasPhoto: !!photo, cur }), exportSpec: () => exportSpec(), setTema, revertLocked };
+  return { open, close, draw, exportAll, setPhoto, importSpec, restore, hasBackup, placeholders, defaults, state: () => ({ type, spec, hasPhoto: !!photo, cur }), exportSpec: () => exportSpec(), setTema, revertLocked, applyUnlockedToNew };
 })();
 
 // ------------------------------------------------------------ v1.6 · conectar com a IA (#conectar) e convite (#convite=<chave>)
@@ -577,6 +592,6 @@ const Shell = (function () {
 })();
 
 window.TNTShell = Shell; window.TNTGen = Gen;
-if (window.TNTVault) window.TNTVault.on('lock', () => Gen.revertLocked());
+if (window.TNTVault) { window.TNTVault.on('lock', () => Gen.revertLocked()); window.TNTVault.on('unlock', () => Gen.applyUnlockedToNew(true)); } // destrave no boot (chave lembrada) ou na sessão: projeto novo intocado abre no tema
 if (window.WD) Shell.init(); else { document.getElementById('picker').hidden = false; }
 })();
