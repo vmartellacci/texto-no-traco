@@ -442,11 +442,94 @@ const Conn = (function () {
   const key = () => { try { const k = localStorage.getItem(KEYK) || ''; return OK.test(k) ? k : ''; } catch (e) { return ''; } };
   const url = () => (key() ? BASE + key() : '');
   const masked = () => { const k = key(); return k ? BASE + '•'.repeat(10) + k.slice(-4) : ''; };
+  // "Ligado" só vale com verificação real e recente: o resultado do último teste fica
+  // guardado com carimbo de tempo (10 min). Sem teste, o estado é neutro; falha, nunca "ligado".
+  const PINGK = 'wd.mcp.ping.v1', PING_TTL = 10 * 60 * 1000, PING_TIMEOUT = 8000;
+  let lastPing = null, pinging = false, lastAutoAt = 0, pingMsg = null;
+  try { const p = JSON.parse(localStorage.getItem(PINGK) || 'null'); if (p && typeof p.st === 'string' && typeof p.at === 'number') lastPing = p; } catch (e) {}
+  function savePing(r) { lastPing = r; try { localStorage.setItem(PINGK, JSON.stringify(r)); } catch (e) {} }
+  function clearPing() { lastPing = null; pingMsg = null; try { localStorage.removeItem(PINGK); } catch (e) {} }
+  const freshOk = (p, now) => !!(p && p.st === 'ok' && now - p.at <= PING_TTL);
+  function statusOf(o) {
+    if (!o.hasKey) return 'off';
+    if (o.pinging) return 'checking';
+    if (o.ping && o.ping.st === 'ok' && o.now - o.ping.at <= PING_TTL) return 'on';
+    if (o.ping && o.ping.st !== 'ok' && o.now - o.ping.at <= PING_TTL) return 'fail';
+    return 'ready';
+  }
+  const STATUS_TEXT = {
+    off: ['MCP desligado — falta o convite', 'Abra o link de convite neste aparelho para ligar.'],
+    ready: ['Endereço pronto — toque em Testar conexão', 'O convite está guardado aqui. O teste confirma se o servidor responde.'],
+    checking: ['Verificando a conexão…', 'Aguarde um instante.'],
+    on: ['MCP ligado — servidor respondendo ✓', 'O servidor respondeu ao teste. Pronto para usar.'],
+    fail: ['MCP não respondeu', ''], // o subtítulo é a mensagem do teste
+  };
+  function pingText(r) { // nunca inclui a chave nem o endereço
+    switch (r && r.st) {
+      case 'ok': return 'Servidor respondendo ✓ — pronto para usar';
+      case 'badkey': return 'A chave não foi aceita pelo servidor. Abra o link de convite de novo para gerar outro endereço.';
+      case 'ratelimit': return 'O servidor pediu uma pausa (muitas chamadas). Espere um minuto e tente de novo.';
+      case 'http': return 'O servidor respondeu com erro (HTTP ' + (r.code || '?') + '). Tente de novo.';
+      case 'badreply': return 'O servidor respondeu, mas a resposta não veio como esperado. Tente de novo.';
+      case 'timeout': return 'O servidor demorou demais para responder (8 s). Confira a rede e tente de novo.';
+      default: return 'Não consegui alcançar o servidor. Confira a rede e tente de novo.';
+    }
+  }
+  // Checagem real: um POST JSON-RPC initialize no servidor Streamable HTTP. Um GET simples
+  // não basta (o Worker devolve 405 para GET mesmo saudável). CORS: o Worker libera '*' e
+  // responde o preflight OPTIONS; a chave vai no caminho da URL (é o desenho do MCP) e nunca
+  // aparece na tela nem nos textos do resultado.
+  async function pingServer() {
+    const u = url(); if (!u) return { st: 'nokey', at: Date.now() };
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), PING_TIMEOUT);
+    try {
+      const r = await fetch(u, { method: 'POST', signal: ctl.signal, credentials: 'omit',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream', 'Mcp-Protocol-Version': '2025-03-26' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'texto-no-traco', version: '1.7' } } }) });
+      if (r.status === 401) return { st: 'badkey', at: Date.now() };
+      if (r.status === 429) return { st: 'ratelimit', at: Date.now() };
+      if (!r.ok) return { st: 'http', code: r.status, at: Date.now() };
+      let j = null; try { j = await r.json(); } catch (e) { j = null; }
+      if (j && j.result && j.result.serverInfo) return { st: 'ok', at: Date.now() };
+      return { st: 'badreply', at: Date.now() };
+    } catch (e) {
+      if (e && e.name === 'AbortError') return { st: 'timeout', at: Date.now() };
+      return { st: 'network', at: Date.now() };
+    } finally { clearTimeout(to); }
+  }
+  function renderStatus() {
+    const has = !!url();
+    const st = statusOf({ hasKey: has, ping: lastPing, pinging, now: Date.now() });
+    const box = $('#cStatus'); if (box) box.className = 'cstatus ' + st;
+    const t = STATUS_TEXT[st];
+    const ti = $('#cStatusTitle'); if (ti) ti.textContent = t[0];
+    const su = $('#cStatusSub'); if (su) su.textContent = st === 'fail' ? pingText(lastPing) : t[1];
+    const b = $('#cPing'); if (b) b.disabled = !has || pinging;
+    const el = $('#cPingResult');
+    if (el) {
+      if (!pingMsg) { el.hidden = true; el.textContent = ''; el.className = 'cping'; }
+      else if (pingMsg.st === 'testing') { el.hidden = false; el.textContent = 'Testando a conexão…'; el.className = 'cping'; }
+      else { el.hidden = false; el.textContent = pingText(pingMsg); el.className = 'cping ' + (pingMsg.st === 'ok' ? 'ok' : 'err'); }
+    }
+  }
+  function syncCard() { // o selo do cartão da tela inicial segue a mesma regra: "Ligado" só com teste recente
+    const b = $('#connState'); if (!b) return;
+    if (!key()) { b.hidden = true; return; }
+    const on = freshOk(lastPing, Date.now());
+    b.hidden = false; b.textContent = on ? 'Ligado' : 'Endereço pronto';
+    b.classList.toggle('on', on);
+  }
+  async function testPing(manual) {
+    if (pinging || !url()) return null;
+    pinging = true; if (manual) pingMsg = { st: 'testing' }; renderStatus();
+    let r; try { r = await pingServer(); } catch (e) { r = { st: 'network', at: Date.now() }; }
+    pinging = false; savePing(r); if (manual) pingMsg = r; lastAutoAt = Date.now(); renderStatus(); syncCard(); return r;
+  }
   function takeInvite(hash) { // devolve true se o hash era um convite (e já limpa a URL)
     const m = String(hash || '').match(/^#\/?convite=([^&?#]*)/); if (!m) return false;
     const k = decodeURIComponent(m[1] || '').trim();
     try { history.replaceState(null, '', location.pathname + '#conectar'); } catch (e) {}
-    if (OK.test(k)) { try { localStorage.setItem(KEYK, k); } catch (e) {} toast('Convite guardado neste aparelho. Agora é só conectar.', 3600); }
+    if (OK.test(k)) { try { localStorage.setItem(KEYK, k); } catch (e) {} clearPing(); toast('Convite guardado neste aparelho. Agora é só conectar.', 3600); }
     else toast('Este convite não é válido. Peça um novo ao Victor.', 5000, true);
     return true;
   }
@@ -486,6 +569,9 @@ const Conn = (function () {
     } else { cl.href = 'https://claude.ai/customize/connectors'; cu.href = '#'; }
     cl.setAttribute('aria-disabled', String(!u)); cu.setAttribute('aria-disabled', String(!u));
     $('#cCode').textContent = u ? 'claude mcp add --transport http webdiet ' + (shown ? u : masked()) : code();
+    renderStatus(); syncCard();
+    // Com convite guardado, a tela testa sozinha e mostra o estado real; o botão é para testar de novo.
+    if (u && !pinging && !freshOk(lastPing, Date.now()) && Date.now() - lastAutoAt > 60000) testPing(false);
     setTab(tab);
   }
   let wired = false;
@@ -495,7 +581,8 @@ const Conn = (function () {
     $('#cCopy').onclick = () => copy(url(), 'Endereço copiado. Cole na sua IA.');
     $('#cShow').onclick = () => { shown = !shown; render(); };
     $('#cTest').onclick = () => copy(TEST, 'Prompt copiado. Cole numa conversa nova com o WebDiet ligado.');
-    $('#cForget').onclick = () => { if (!confirm('Remover o convite deste aparelho? Para voltar, abra o link de convite de novo.')) return; try { localStorage.removeItem(KEYK); } catch (e) {} shown = false; render(); toast('Convite removido deste aparelho', 2400); };
+    $('#cPing').onclick = () => testPing(true);
+    $('#cForget').onclick = () => { if (!confirm('Remover o convite deste aparelho? Para voltar, abra o link de convite de novo.')) return; try { localStorage.removeItem(KEYK); } catch (e) {} clearPing(); shown = false; render(); toast('Convite removido deste aparelho', 2400); };
     $('#cClaude').addEventListener('click', (e) => { if (!url()) { e.preventDefault(); toast('Abra primeiro o link de convite neste aparelho.', 3600, true); } });
     $('#cCursor').addEventListener('click', (e) => { if (!url()) { e.preventDefault(); toast('Abra primeiro o link de convite neste aparelho.', 3600, true); } });
     $$('[data-copy]').forEach((b) => { b.onclick = () => {
@@ -506,7 +593,7 @@ const Conn = (function () {
       else if (w === 'code') copy(url() ? code() : '', 'Comando copiado.');
     }; });
   }
-  return { takeInvite, render: () => { wire(); render(); }, hasKey: () => !!key() };
+  return { takeInvite, render: () => { wire(); render(); }, hasKey: () => !!key(), syncCard, ping: testPing, pingText, statusOf };
 })();
 
 // ------------------------------------------------------------ seletor de tipo (primeira tela) + links diretos
@@ -540,6 +627,7 @@ const Shell = (function () {
     const bn = (window.TNT && window.TNT.chromeName && window.TNT.chromeName()) || 'WebDiet';
     document.title = t === 'conectar' ? 'Conectar com minha IA · ' + bn + ' posts' : t ? TITLES[t] + ' · ' + bn + ' posts' : bn + ' posts · texto no traço';
     if (t === 'conectar') Conn.render(); else if (t) { try { localStorage.setItem(LAST, t); } catch (e) {} } else markContinue();
+    Conn.syncCard();
     if (t === 'cartao' || t === 'carrossel') Gen.open(t);
     else if (window.TNT && window.TNT.applyBrowserTheme) { try { window.TNT.applyBrowserTheme(); } catch (e) {} } // ao voltar para Texto/Home/Conectar, a barra volta a seguir a marca
     window.scrollTo(0, 0);
@@ -615,7 +703,7 @@ const Shell = (function () {
   return { init, go, show, route, current: () => cur };
 })();
 
-window.TNTShell = Shell; window.TNTGen = Gen;
+window.TNTShell = Shell; window.TNTGen = Gen; window.TNTConn = Conn;
 if (window.TNTVault) { window.TNTVault.on('lock', () => Gen.revertLocked()); window.TNTVault.on('unlock', () => Gen.applyUnlockedToNew(true)); } // destrave no boot (chave lembrada) ou na sessão: projeto novo intocado abre no tema
 if (window.WD) Shell.init(); else { document.getElementById('picker').hidden = false; }
 })();

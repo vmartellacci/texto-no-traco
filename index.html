@@ -268,6 +268,21 @@ body.kb .gnav{display:none}
 .conn .fine{font-size:13px;color:var(--mute);margin-top:14px;line-height:1.45}
 .cpanel .linkish{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--ink);text-decoration:underline;min-height:32px;cursor:pointer}
 .conn .fine button{background:none;border:0;color:var(--ink);text-decoration:underline;font:inherit;padding:0;min-height:32px}
+.cstatus{display:flex;gap:12px;align-items:center;background:var(--card);border:1.5px solid var(--line);border-radius:18px;padding:14px 16px;margin:0 0 12px}
+.cstatus .dot{flex:0 0 auto;width:14px;height:14px;border-radius:50%;background:transparent;border:2px solid var(--mute)}
+.cstatus.ready .dot{border-color:var(--ink)}
+.cstatus.checking .dot,.cstatus.on .dot{background:var(--lima);border-color:var(--lima);box-shadow:0 0 0 3px rgba(219,232,38,.35)}
+.cstatus.fail .dot{background:var(--coral);border-color:var(--coral)}
+.cstatus .txt{flex:1;min-width:0}
+.cstatus .txt b{display:block;font:700 16px/1.3 var(--fb,inherit)}
+.cstatus .txt span{display:block;font-size:13.5px;line-height:1.35;color:var(--mute);margin-top:2px}
+.cstatus .cbtn{flex:0 0 auto;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--ink);background:var(--ink);color:var(--lima);font:700 14px/1 var(--fb,inherit)}
+.cstatus .cbtn:disabled{opacity:.45}
+.cping{margin:2px 0 12px;font-size:14.5px;line-height:1.4}
+.cping.ok{font-weight:700}
+.cping.err{color:var(--coral)}
+.ccard .cstate{margin-left:auto;flex:0 0 auto;background:transparent;border:1px solid var(--ink);color:var(--ink);font:700 11px/1 var(--fb,inherit);letter-spacing:.08em;text-transform:uppercase;padding:7px 10px;border-radius:999px}
+.ccard .cstate.on{background:var(--lima);border-color:var(--lima)}
 </style>
 <script>document.documentElement.classList.add('bootwait');setTimeout(function(){document.documentElement.classList.remove('bootwait')},4000);</script>
 </head>
@@ -310,7 +325,7 @@ body.kb .gnav{display:none}
       <span class="cont" hidden>em andamento</span>
     </button>
   </div>
-  <button class="ccard" id="connCard" type="button"><span class="ic">✦</span><div><h2>Conectar com minha IA</h2><p>Claude, ChatGPT, Grok: mande o artigo pela IA e receba o post pronto aqui.</p></div></button>
+  <button class="ccard" id="connCard" type="button"><span class="ic">✦</span><div><h2>Conectar com minha IA</h2><p>Claude, ChatGPT, Grok: mande o artigo pela IA e receba o post pronto aqui.</p></div><span class="cstate" id="connState" hidden>Endereço pronto</span></button>
   <p class="restore" id="restoreRow" hidden></p>
   <p class="foot">Dá para trocar de tipo a qualquer momento pela barra no topo. O tema <b>Nanquim (Victor)</b> continua em Texto no Traço, na aba Fundo → Tema.</p>
 </section>
@@ -318,6 +333,12 @@ body.kb .gnav{display:none}
 <section id="view-conectar" class="picker conn" hidden aria-label="Conectar com minha IA">
   <h1>Conectar com a <em>sua IA</em></h1>
   <p class="lead">Ligue o WebDiet no Claude, ChatGPT ou Grok uma vez. Depois é só pedir — diga o tema (WebDiet ou VivioMed), o tipo de post (carrossel, cartão ou texto no traço) e o visual (layout, variante e formato) — e ela devolve o link do post pronto e a legenda. Sem escolher o visual, ela varia a cada post.</p>
+  <div id="cStatus" class="cstatus off" role="status">
+    <span class="dot" aria-hidden="true"></span>
+    <div class="txt"><b id="cStatusTitle">MCP desligado — falta o convite</b><span id="cStatusSub">Abra o link de convite neste aparelho para ligar.</span></div>
+    <button class="cbtn" id="cPing" type="button" disabled>Testar conexão</button>
+  </div>
+  <p id="cPingResult" class="cping" hidden></p>
   <div id="cNeed" class="need" hidden><b>Falta o seu convite.</b> O endereço de conexão é pessoal. Abra neste aparelho o link de convite que o Victor te mandou (ele termina em <code>#convite=…</code>) e esta tela mostra o seu endereço pronto.</div>
   <div id="cHave" class="urlbox" hidden>
     <small>Seu endereço de conexão</small>
