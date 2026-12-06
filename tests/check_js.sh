@@ -1,7 +1,11 @@
 #!/bin/bash
-# node --check no <script> do index.html
+# node --check em todos os <script> do index.html (extraídos) e em todos os tests/*.js
 python3 - <<'PY'
+import re
 s=open('/workspace/texto-no-traco/index.html',encoding='utf8').read()
-open('/tmp/tnt.js','w').write(s.split('<script>')[1].split('</script>')[0])
+blocks=re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>',s,re.S)
+for i,b in enumerate(blocks): open(f'/tmp/tnt-block{i}.js','w').write(b)
+print(len(blocks),'bloco(s) <script>')
 PY
-node --check /tmp/tnt.js && echo "node --check OK"
+for f in /tmp/tnt-block*.js /workspace/texto-no-traco/tests/*.js; do node --check "$f" || exit 1; done
+echo "node --check OK"
