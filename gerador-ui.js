@@ -825,7 +825,8 @@ const Ig = (function () {
       if (!r.ok) return { connected: false, failed: true };
       const j = await r.json();
       return { connected: !!j.connected, username: j.username || '', failed: false,
-        canPublish: j.can_publish === false ? false : j.can_publish === true ? true : null };
+        canPublish: j.can_publish === false ? false : j.can_publish === true ? true : null,
+        tokenWarning: typeof j.token_warning === 'string' && j.token_warning ? j.token_warning : null }; // v1.8: acesso perto de vencer
     } catch (e) { return { connected: false, failed: true }; }
     finally { clearTimeout(to); }
   }
@@ -833,7 +834,7 @@ const Ig = (function () {
     const st = statusOf({ connected: isConnected(), canPublish: last && last.canPublish, checking, failed: !!(last && last.failed), nokey: !!(last && last.nokey) || !hasKey(), now: Date.now() });
     const box = $('#igStatus'); if (box) box.className = 'cstatus ' + st;
     const ti = $('#igStatusTitle'); if (ti) ti.textContent = statusText(st, last && last.username);
-    const su = $('#igStatusSub'); if (su) su.textContent = STATUS_SUB[st];
+    const su = $('#igStatusSub'); if (su) su.textContent = ((st === 'on' || st === 'nopub') && last && last.tokenWarning) ? '⚠ ' + last.tokenWarning : STATUS_SUB[st];
     const b = $('#igCheck'); if (b) b.disabled = checking;
     const a = $('#igConnect'); if (a) { a.href = workerOrigin() + '/instagram/connect'; a.onclick = startConnect; a.textContent = (st === 'on' || st === 'nopub') ? 'Reconectar Instagram' : 'Conectar Instagram'; }
   }

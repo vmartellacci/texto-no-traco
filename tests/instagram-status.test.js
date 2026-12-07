@@ -172,6 +172,10 @@ const statusResp = (body) => ({ status: 200, ok: true, json: async () => body })
   await e.Ig.startConnect({ preventDefault() {} });
   ok(e.fetchCalls.length === 0, 'H10 conectar sem convite: não chama o servidor (avisa)');
 
+  // (I) v1.8: acesso perto de vencer — o status avisa para reconectar
+  e = makeEnv({ fetchImpl: async () => statusResp({ connected: true, username: 'vivio.med', ig_user_id: '999', can_publish: true, token_days_left: 4, token_warning: 'O acesso ao Instagram vence em 4 dia(s). Toque em Reconectar Instagram.' }) });
+  e.Ig.render(); await flush();
+  ok(e.bySel('#igStatus').className === 'cstatus on' && /vence em 4 dia/.test(e.bySel('#igStatusSub').textContent), 'I1 aviso de vencimento no subtítulo do status');
   // (G) textos de status (puros) — nenhum inventa @ nem token
   const T = e.Ig.statusText;
   ok(T('on', 'viviomed').includes('@viviomed'), 'G1 texto on traz o @');
