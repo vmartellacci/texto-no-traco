@@ -290,6 +290,8 @@ const Gen = (function () {
   // ---- exportação
   const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()); };
   function toBlob(c) { return new Promise((res, rej) => c.toBlob((b) => b ? res(b) : rej(new Error('toBlob')), 'image/png')); }
+  // O Instagram só aceita JPEG no image_url da publicação; PNG é recusado.
+  function toJpeg(c) { return new Promise((res, rej) => c.toBlob((b) => b ? res(b) : rej(new Error('toBlob')), 'image/jpeg', 0.92)); }
   function closeSheet() { $('#gsheet').classList.remove('on'); $('#gGal').innerHTML = ''; $('#gDlLinks').innerHTML = ''; urls.forEach((u) => setTimeout(() => URL.revokeObjectURL(u), 60000)); urls = []; }
   let files = [];
   async function exportAll() {
@@ -358,8 +360,8 @@ const Gen = (function () {
       const outs = await WD.renderAll(exportSpec(), photo);
       const fd = new FormData();
       for (let i = 0; i < outs.length; i++) {
-        const blob = await toBlob(outs[i].canvas);
-        fd.append('images', blob, 'slide-' + String(i + 1).padStart(2, '0') + '.png');
+        const blob = await toJpeg(outs[i].canvas);
+        fd.append('images', blob, 'slide-' + String(i + 1).padStart(2, '0') + '.jpg');
       }
       fd.append('caption', publishCaption(spec));
       fd.append('type', type);
