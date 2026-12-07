@@ -75,7 +75,7 @@ function prompt(id) {
   if (prompting) return prompting.p;
   injectCss();
   const name = NAMES[id] || 'Tema protegido';
-  const box = document.createElement('div'); box.id = 'vaultBox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Senha do tema ' + name);
+  const box = document.createElement('div'); box.id = 'vaultBox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Senha do tema protegido');
   box.innerHTML = '<form class="vc" autocomplete="off"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>'
     + '<h2></h2><p>Este tema é protegido. Digite a senha para usar.</p>'
     + '<input type="password" id="vaultPw" aria-label="Senha" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Senha">'
@@ -83,7 +83,7 @@ function prompt(id) {
     + '<small>Guarda só uma chave neste aparelho, não a senha. Dá para bloquear de novo quando quiser.</small>'
     + '<div class="er" id="vaultEr" role="alert" aria-live="polite"></div>'
     + '<div class="ac"><button type="button" id="vaultNo">Cancelar</button><button type="submit" class="go" id="vaultGo">Destravar</button></div></form>';
-  box.querySelector('h2').textContent = name;
+  box.querySelector('h2').textContent = 'Tema protegido';
   document.body.appendChild(box);
   const pw = box.querySelector('#vaultPw'), rm = box.querySelector('#vaultRm'), er = box.querySelector('#vaultEr'), go = box.querySelector('#vaultGo'), no = box.querySelector('#vaultNo'), fm = box.querySelector('form');
   const prevFocus = document.activeElement; let fails = 0, busy = false;

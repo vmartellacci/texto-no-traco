@@ -179,13 +179,15 @@ const Gen = (function () {
       .catch(() => { if (!quiet) toast('não consegui abrir essa foto: baixe e escolha da galeria', 3800, true); return false; });
   }
   const okLic = (l) => !/nc|nd/.test(l || '');
+  const fetchT = (u, o) => { const c = new AbortController(), t = setTimeout(() => c.abort(), 20000);
+    return fetch(u, Object.assign({}, o, { signal: c.signal })).finally(() => clearTimeout(t)); };
   let netFail = 0;
   async function openverse(q) {
     const out = [];
     for (const tall of [true, false]) {
       const p = { q, license_type: 'commercial', mature: 'false', page_size: '20' }; if (tall) p.aspect_ratio = 'tall'; else p.category = 'photograph';
       try {
-        const r = await fetch('https://api.openverse.org/v1/images/?' + new URLSearchParams(p)); if (!r.ok) continue; const j = await r.json();
+        const r = await fetchT('https://api.openverse.org/v1/images/?' + new URLSearchParams(p)); if (!r.ok) continue; const j = await r.json();
         (j.results || []).filter((x) => okLic(x.license)).forEach((x) => out.push({ fonte: x.source ? x.source.charAt(0).toUpperCase() + x.source.slice(1) : 'Openverse', thumb: x.thumbnail, url: x.url, w: x.width || 0, h: x.height || 0, titulo: x.title || '', autor: x.creator || '', lic: (['cc0', 'pdm'].indexOf(x.license) >= 0 ? x.license.toUpperCase() : 'CC ' + x.license.toUpperCase() + (x.license_version ? ' ' + x.license_version : '')), need: ['cc0', 'pdm'].indexOf(x.license) < 0 }));
       } catch (e) { netFail++; }
     }
@@ -194,11 +196,11 @@ const Gen = (function () {
   async function commons(q) {
     const p = { action: 'query', format: 'json', origin: '*', generator: 'search', gsrsearch: q + ' filetype:bitmap', gsrnamespace: '6', gsrlimit: '30', prop: 'imageinfo', iiprop: 'url|size|mime|extmetadata', iiurlwidth: '1600' };
     try {
-      const j = await (await fetch('https://commons.wikimedia.org/w/api.php?' + new URLSearchParams(p))).json(); const P = Object.keys((j.query || {}).pages || {}).map((k) => j.query.pages[k]); const BAD = /diagram|chart|graph|table|figure|logo|map|screenshot|flow|study|trial|review|analysis|poster|scheme|svg/i;
+      const j = await (await fetchT('https://commons.wikimedia.org/w/api.php?' + new URLSearchParams(p))).json(); const P = Object.keys((j.query || {}).pages || {}).map((k) => j.query.pages[k]); const BAD = /diagram|chart|graph|table|figure|logo|map|screenshot|flow|study|trial|review|analysis|poster|scheme|svg/i;
       return P.map((pg) => {
         const ii = (pg.imageinfo || [])[0]; if (!ii || ii.mime !== 'image/jpeg' || BAD.test(pg.title)) return null; const m = ii.extmetadata || {}, ln = (m.LicenseShortName || {}).value || ''; if (!ln || /NC|ND/i.test(ln)) return null;
-        const t = document.createElement('div'); t.innerHTML = (m.Artist || {}).value || '';
-        return { fonte: 'Wikimedia Commons', thumb: ii.thumburl, url: ii.thumburl || ii.url, w: ii.width, h: ii.height, titulo: pg.title.replace(/^File:|\.\w+$/g, ''), autor: t.textContent.trim().slice(0, 60), lic: ln, need: !/cc0|public domain|pd/i.test(ln) };
+        const autorTxt = String((m.Artist || {}).value || '').replace(/<[^>]*>/g, '');
+        return { fonte: 'Wikimedia Commons', thumb: ii.thumburl, url: ii.thumburl || ii.url, w: ii.width, h: ii.height, titulo: pg.title.replace(/^File:|\.\w+$/g, ''), autor: autorTxt.trim().slice(0, 60), lic: ln, need: !/cc0|public domain|pd/i.test(ln) };
       }).filter(Boolean);
     } catch (e) { netFail++; return []; }
   }
@@ -363,7 +365,7 @@ const Gen = (function () {
     if (!r) return;
     if (spec && spec.publicado) {
       r.hidden = false; r.innerHTML = ''; r.textContent = 'Publicado no Instagram · ';
-      const a = document.createElement('a'); a.href = spec.publicado.post_url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Ver o post publicado'; r.appendChild(a);
+      const a = document.createElement('a'); a.href = /^https:\/\//.test(spec.publicado.post_url || '') ? spec.publicado.post_url : '#'; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Ver o post publicado'; r.appendChild(a);
     } else if (pubError) { r.hidden = false; r.textContent = pubError; }
     else { r.hidden = true; r.textContent = ''; }
   }
@@ -373,16 +375,17 @@ const Gen = (function () {
     if (!window.TNTIg || !window.TNTIg.isConnected()) { toast('Conecte o Instagram primeiro, na tela inicial.', 3600, true); return; }
     if (!preflight()) return;
     publishing = true; pubError = null; syncPublish();
+    const snap = { type, spec: clone(spec), photo }; // foto do clique: trocar de tela no meio não mistura projetos
     try {
       await WD.loadFonts();
-      const outs = await WD.renderAll(exportSpec(), photo);
+      const outs = await WD.renderAll(Object.assign(clone(snap.spec), { estilo: 'ofit' }), snap.photo);
       const fd = new FormData();
       for (let i = 0; i < outs.length; i++) {
         const blob = await toJpeg(outs[i].canvas);
         fd.append('images', blob, 'slide-' + String(i + 1).padStart(2, '0') + '.jpg');
       }
-      fd.append('caption', publishCaption(spec));
-      fd.append('type', type);
+      fd.append('caption', publishCaption(snap.spec));
+      fd.append('type', snap.type);
       const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 60000);
       let r = null, j = null;
       try {
@@ -391,10 +394,12 @@ const Gen = (function () {
       } catch (e) { r = null; }
       finally { clearTimeout(to); }
       if (!r || !r.ok || !j || !j.post_url) {
-        pubError = (j && j.error) || 'Não consegui publicar no Instagram. Confira a conexão e tente de novo.';
+        pubError = (j && j.error) || (r ? 'Não consegui publicar no Instagram. Confira a conexão e tente de novo.'
+          : 'A resposta demorou e não sei se publicou. Confira o feed na aba Instagram antes de tentar de novo, para não duplicar.');
         toast(pubError, 5000, true);
       } else {
-        spec.publicado = { post_url: j.post_url, media_id: j.media_id, at: Date.now() };
+        if (store[snap.type] && store[snap.type].spec) store[snap.type].spec.publicado = { post_url: j.post_url, media_id: j.media_id, at: Date.now() };
+        if (type === snap.type && spec) spec.publicado = { post_url: j.post_url, media_id: j.media_id, at: Date.now() };
         saveStore();
         toast('Publicado no Instagram ✓', 3600);
       }
@@ -733,7 +738,7 @@ const Ig = (function () {
     (lastFeed.media || []).forEach((m) => {
       const src = m.thumbnail_url || m.media_url; if (!src) return;
       const item = document.createElement('div'); item.className = 'igitem';
-      const a = document.createElement('a'); a.href = m.permalink || '#'; a.target = '_blank'; a.rel = 'noopener';
+      const a = document.createElement('a'); a.href = /^https:\/\//.test(m.permalink || '') ? m.permalink : '#'; a.target = '_blank'; a.rel = 'noopener';
       const img = document.createElement('img'); img.src = src; img.alt = (m.caption || '').slice(0, 80); img.loading = 'lazy';
       a.appendChild(img); item.appendChild(a);
       if (m.id) {

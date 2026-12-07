@@ -12,7 +12,7 @@ const LIM = {
   foto: 2000, fotoData: 1500000, text: 280
 };
 const ENUM = {
-  layout: ['cartao', 'sobre', 'faixa', 'tipografico', 'blocos'], tema: ['webdiet', 'viviomed'], swatch: ['grafite', 'lima', 'verde', 'claro'], miolo: ['claro', 'escuro'],
+  layout: ['cartao', 'sobre', 'faixa', 'tipografico', 'blocos'], tema: ['webdiet', 'viviomed'], swatch: ['grafite', 'lima', 'verde', 'claro'], miolo: ['claro', 'escuro', 'grafite', 'lima', 'verde', 'igual'],
   formato: ['post', 'story'], textoModo: ['auto', 'claro', 'escuro'], posicao: ['base', 'topo'], tipo: ['texto', 'dado', 'lista', 'fonte']
 };
 const LAYOUT_ALIAS = { limpo: 'tipografico', tipografica: 'tipografico', 'tipográfico': 'tipografico', card: 'cartao', 'cartão': 'cartao' };
@@ -74,7 +74,7 @@ function str(r, path, v, max, o) {
 }
 function en(r, path, v, list, def, alias) {
   if (v == null || v === '') return def;
-  let s = String(v).toLowerCase(); if (alias && alias[s]) s = alias[s];
+  let s = String(v).trim().toLowerCase(); if (alias && alias[s]) s = alias[s];
   if (list.indexOf(s) >= 0) return s;
   r.warnings.push(path + ': "' + v + '" não existe (use ' + list.join(' | ') + '); usei "' + def + '"'); return def;
 }
@@ -84,7 +84,12 @@ function arr(r, path, v, max, itemFn) {
   if (v.length > max) r.warnings.push(path + ': só os ' + max + ' primeiros itens (tinha ' + v.length + ')');
   return v.slice(0, max).map((x, i) => itemFn(x, i)).filter((x) => x != null && x !== '');
 }
-function num(v) { if (typeof v === 'number') return v; const n = parseFloat(String(v == null ? '' : v).replace(/[^\d,.\-−]/g, '').replace('−', '-').replace(',', '.')); return isFinite(n) ? n : NaN; }
+function num(v) { if (typeof v === 'number') return v;
+  let t = String(v == null ? '' : v).trim().replace('−', '-');
+  const m = t.match(/^(-?[\d.,]+)(?:\s*[a-zA-Z%]{1,4})?$/); if (!m) return NaN; t = m[1];
+  if (t.includes(',') && t.includes('.')) t = t.replace(/\./g, '').replace(',', '.'); // 1.234,56
+  else if (t.includes(',')) t = t.replace(',', '.');
+  const n = parseFloat(t); return isFinite(n) ? n : NaN; }
 function warnUnknown(r, path, o, known) { Object.keys(o).forEach((k) => { if (known.indexOf(k) < 0) r.warnings.push(path + (path ? '.' : '') + k + ': campo desconhecido, ignorado'); }); }
 
 function normPhoto(r, v) {
@@ -98,7 +103,7 @@ function normPhoto(r, v) {
 function normSlide(r, raw, i) {
   const p = 'slides[' + i + ']';
   if (!isObj(raw)) { r.warnings.push(p + ': não é objeto, ignorado'); return null; }
-  const tipo = String(raw.tipo || '').toLowerCase();
+  const tipo = String(raw.tipo || '').trim().toLowerCase();
   if (ENUM.tipo.indexOf(tipo) < 0) { r.warnings.push(p + '.tipo: "' + (raw.tipo == null ? '' : raw.tipo) + '" não existe (use ' + ENUM.tipo.join(' | ') + '); slide ignorado'); return null; }
   warnUnknown(r, p, raw, KNOWN_SLIDE[tipo]);
   const o = { tipo, tag: str(r, p + '.tag', raw.tag, LIM.tag) };
@@ -118,8 +123,8 @@ function normSlide(r, raw, i) {
     if (raw.tabela != null) {
       if (!isObj(raw.tabela) || !Array.isArray(raw.tabela.cols) || !Array.isArray(raw.tabela.linhas)) r.warnings.push(p + '.tabela: esperava {cols:[...], linhas:[[rótulo, v1, v2],...]}, ignorada');
       else {
-        const cols = raw.tabela.cols.slice(0, LIM.tabCols).map((c, j) => str(r, p + '.tabela.cols[' + j + ']', c, LIM.tabCell));
-        const linhas = raw.tabela.linhas.slice(0, LIM.tabLinhas).map((l, j) => Array.isArray(l) ? l.slice(0, cols.length + 1).map((c, k) => str(r, p + '.tabela.linhas[' + j + '][' + k + ']', c, LIM.tabCell)) : null).filter(Boolean);
+        const cols = raw.tabela.cols.slice(0, 2).map((c, j) => str(r, p + '.tabela.cols[' + j + ']', c, LIM.tabCell));
+        const linhas = raw.tabela.linhas.slice(0, LIM.tabLinhas).map((l, j) => Array.isArray(l) ? Array.from({ length: cols.length + 1 }, (_, k) => str(r, p + '.tabela.linhas[' + j + '][' + k + ']', l[k] == null ? '' : l[k], LIM.tabCell)) : null).filter(Boolean);
         if (raw.tabela.linhas.length > LIM.tabLinhas) r.warnings.push(p + '.tabela.linhas: só as ' + LIM.tabLinhas + ' primeiras');
         if (cols.length && linhas.length) o.tabela = { cols, linhas };
       }
@@ -144,7 +149,7 @@ function normalizeSpec(type, raw) {
   if (!capa.headline) r.warnings.push('capa.headline vazio: a manchete precisa ser escrita antes de exportar');
   const spec = {
     estilo: 'ofit', layout: en(r, 'layout', LAYOUT_ALIAS[String(raw.layout || '').toLowerCase()] || raw.layout, ENUM.layout, type === 'cartao' ? 'cartao' : 'sobre'),
-    swatch: en(r, 'swatch', raw.swatch, ENUM.swatch, 'grafite'), miolo: en(r, 'miolo', raw.miolo, ENUM.miolo, 'claro'), formato: en(r, 'formato', raw.formato, ENUM.formato, 'post'),
+    swatch: en(r, 'swatch', raw.swatch, ENUM.swatch, 'grafite'), miolo: en(r, 'miolo', raw.miolo, ENUM.miolo, 'claro', { escuro: 'grafite' }), formato: en(r, 'formato', raw.formato, ENUM.formato, 'post'),
     textoModo: en(r, 'textoModo', raw.textoModo, ENUM.textoModo, 'auto'), ajusteY: 0, handle: str(r, 'handle', raw.handle, LIM.handle) || '@webdiet.com.br',
     credito: str(r, 'credito', raw.credito, LIM.credito), creditoNaArte: raw.creditoNaArte === true, capa, slides: []
   };
