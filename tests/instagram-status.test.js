@@ -78,6 +78,8 @@ const statusResp = (body) => ({ status: 200, ok: true, json: async () => body })
   ok(S({ connected: false, checking: true, failed: false, now }) === 'checking', 'A3 verificando: checking');
   ok(S({ connected: false, checking: false, failed: true, now }) === 'fail', 'A4 falha: fail');
   ok(S({ connected: false, checking: false, failed: false, now }) === 'off', 'A5 sem falha e sem conexão: off (não fail)');
+  ok(S({ connected: true, canPublish: false, checking: false, failed: false, now }) === 'nopub', 'A6 conectado sem permissão de publicar: nopub');
+  ok(S({ connected: true, canPublish: null, checking: false, failed: false, now }) === 'on', 'A7 permissão desconhecida: on (não inventa problema)');
 
   // (B) Worker diz conectado: abre a tela, verifica sozinho, mostra o @ e o selo Conectado
   e = makeEnv({ fetchImpl: async () => statusResp({ connected: true, username: 'viviomed', ig_user_id: '999' }) });
@@ -132,6 +134,17 @@ const statusResp = (body) => ({ status: 200, ok: true, json: async () => body })
   await flush();
   ok(e.bySel('#igStatus').className === 'cstatus fail', 'F4 timeout: falha depois do watchdog');
   ok(e.bySel('#igStatusTitle').textContent.includes('Não consegui verificar'), 'F5 timeout: texto de falha');
+
+  // (G2) conectado sem permissão de publicar: status avisa antes do Publicar falhar
+  e = makeEnv({ fetchImpl: async () => statusResp({ connected: true, username: 'vivio.med', ig_user_id: '999', can_publish: false, missing_permissions: ['instagram_content_publish'] }) });
+  e.Ig.render();
+  await flush();
+  ok(e.bySel('#igStatus').className === 'cstatus nopub', 'G2a nopub: classe de status própria');
+  ok(e.bySel('#igStatusTitle').textContent.includes('sem permissão de publicar'), 'G2b nopub: título diz que não publica');
+  ok(e.bySel('#igStatusSub').textContent.includes('instagram_content_publish'), 'G2c nopub: subtítulo nomeia a permissão que falta');
+  ok(e.bySel('#igConnect').textContent === 'Reconectar Instagram', 'G2d nopub: botão vira Reconectar');
+  e.Ig.syncCard();
+  ok(e.bySel('#igState').textContent === 'Sem permissão de publicar', 'G2e nopub: selo da Home não diz Conectado');
 
   // (G) textos de status (puros) — nenhum inventa @ nem token
   const T = e.Ig.statusText;

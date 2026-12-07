@@ -728,15 +728,20 @@ const Ig = (function () {
     feedLoading = false; lastFeedAt = Date.now(); drawFeed();
     return lastFeed;
   }
-  function statusOf(o) { return o.checking ? 'checking' : o.connected ? 'on' : o.failed ? 'fail' : 'off'; }
+  // 'nopub': conectado, mas o token não tem a permissão de publicar
+  // (instagram_content_publish fora da configuração do Login para Empresas).
+  // Lê o feed, mas o Publicar falharia — o status diz isso antes, não depois.
+  function statusOf(o) { return o.checking ? 'checking' : o.connected ? (o.canPublish === false ? 'nopub' : 'on') : o.failed ? 'fail' : 'off'; }
   function statusText(st, username) {
     if (st === 'on') return 'Conectado como @' + (username || '');
+    if (st === 'nopub') return 'Conectado como @' + (username || '') + ', sem permissão de publicar';
     if (st === 'checking') return 'Verificando a conexão…';
     if (st === 'fail') return 'Não consegui verificar';
     return 'Instagram não conectado';
   }
   const STATUS_SUB = {
     on: 'Os posts VivioMed podem ser publicados automaticamente nessa conta — sempre com a sua aprovação.',
+    nopub: 'Falta instagram_content_publish na configuração do Login do Facebook para Empresas (app da Meta → Configurações → editar → Permissões). Salve lá e toque em Reconectar Instagram.',
     off: 'Toque em Conectar Instagram e escolha a conta no Facebook.',
     checking: 'Aguarde um instante.',
     fail: 'Confira a rede e toque em Verificar de novo.',
@@ -747,22 +752,24 @@ const Ig = (function () {
       const r = await fetch(workerOrigin() + '/instagram/status', { method: 'GET', signal: ctl.signal, credentials: 'omit' });
       if (!r.ok) return { connected: false, failed: true };
       const j = await r.json();
-      return { connected: !!j.connected, username: j.username || '', failed: false };
+      return { connected: !!j.connected, username: j.username || '', failed: false,
+        canPublish: j.can_publish === false ? false : j.can_publish === true ? true : null };
     } catch (e) { return { connected: false, failed: true }; }
     finally { clearTimeout(to); }
   }
   function renderStatus() {
-    const st = statusOf({ connected: isConnected(), checking, failed: !!(last && last.failed), now: Date.now() });
+    const st = statusOf({ connected: isConnected(), canPublish: last && last.canPublish, checking, failed: !!(last && last.failed), now: Date.now() });
     const box = $('#igStatus'); if (box) box.className = 'cstatus ' + st;
     const ti = $('#igStatusTitle'); if (ti) ti.textContent = statusText(st, last && last.username);
     const su = $('#igStatusSub'); if (su) su.textContent = STATUS_SUB[st];
     const b = $('#igCheck'); if (b) b.disabled = checking;
-    const a = $('#igConnect'); if (a) a.href = workerOrigin() + '/instagram/connect';
+    const a = $('#igConnect'); if (a) { a.href = workerOrigin() + '/instagram/connect'; a.textContent = (st === 'on' || st === 'nopub') ? 'Reconectar Instagram' : 'Conectar Instagram'; }
   }
   function syncCard() { // o selo do cartão da Home: "Conectado" só com confirmação do servidor
     const b = $('#igState'); if (!b) return;
     if (!isConnected()) { b.hidden = true; return; }
-    b.hidden = false; b.textContent = 'Conectado'; b.classList.toggle('on', true);
+    const nopub = !!(last && last.canPublish === false);
+    b.hidden = false; b.textContent = nopub ? 'Sem permissão de publicar' : 'Conectado'; b.classList.toggle('on', !nopub);
   }
   async function check(manual) {
     if (checking) return last;
