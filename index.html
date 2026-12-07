@@ -349,6 +349,7 @@ body.kb .gnav{display:none}
     <div class="txt"><b id="cStatusTitle">MCP desligado — falta o convite</b><span id="cStatusSub">Abra o link de convite neste aparelho para ligar.</span></div>
     <button class="cbtn" id="cPing" type="button" disabled>Testar conexão</button>
   </div>
+  <p class="note" id="cMotor" hidden></p>
   <p id="cPingResult" class="cping" hidden></p>
   <div id="cNeed" class="need" hidden><b>Falta o seu convite.</b> O endereço de conexão é pessoal. Abra neste aparelho o link de convite que o Victor te mandou (ele termina em <code>#convite=…</code>) e esta tela mostra o seu endereço pronto.</div>
   <div id="cHave" class="urlbox" hidden>
@@ -790,7 +791,7 @@ body.kb .gnav{display:none}
 <script>
 (() => {
 'use strict';
-const VERSION = 'v1.7';
+const VERSION = 'v1.8';
 
 /* <geometry> */
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -2840,6 +2841,15 @@ bootTheme();
 function debugGlyphs() { const glyphs = scaledGlyphs(), out = []; for (const s of state.strokes) { const p = getPath(s); if (p) out.push({ total: p.total, glyphs: layoutGlyphs(p, glyphs, { repeat: state.repeat, spacing: state.spacing, shift: p.userShift || 0 }) }); } return out; }
 
 // ---------- links diretos (v1.5): #texto?text=...&theme=... → projeto novo; o anterior fica guardado em STORE+'.bak'
+let lastTextoImport = Promise.resolve(true);
+// v1.8 · motor local: MESMO desenho do botão Exportar PNG (renderPNG), depois que a foto do link terminou de abrir
+async function renderExport() {
+  let fotoOk = true; try { fotoOk = await lastTextoImport; } catch (e) { fotoOk = false; }
+  await ensureFont();
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  drawScene(c.getContext('2d'), { guide: state.showGuide, overlay: false });
+  return [{ canvas: c, info: Object.assign({ tipo: 'texto' }, fotoOk === false ? { aviso: 'a foto do link não carregou' } : {}) }];
+}
 function importTexto(o) {
   let backedUp = false;
   try {
@@ -2861,7 +2871,8 @@ function importTexto(o) {
   setFormat(o.format); glyphCache.key = ''; rebuildBg(); syncUI(); showTab('texto'); saveProject(); requestRender();
   ensureFont().then(() => { glyphCache.key = ''; requestRender(); });
   let photo = Promise.resolve(true);
-  if (o.foto) photo = new Promise((res) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { setWorkImage(im); saveImage(); if (o.auto && o.mode !== 'block') autoRun(); res(true); }; im.onerror = () => res(false); im.src = o.foto; });
+  if (o.foto) photo = new Promise((res) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = async () => { setWorkImage(im); saveImage(); if (o.auto && o.mode !== 'block') { try { await autoRun(); } catch (e) {} } res(true); }; im.onerror = () => res(false); im.src = o.foto; });
+  lastTextoImport = photo; // o motor local espera a foto (e o contorno automático) antes de exportar
   return { backedUp, photo };
 }
 function restartTexto() { // botão "Recomeçar" do editor Texto no Traço: zera o projeto e guarda a versão anterior
@@ -2888,7 +2899,7 @@ function restoreTexto() { // troca o projeto atual pelo guardado (e guarda o atu
     return true;
   } catch (e) { return false; }
 }
-window.TNT = Object.assign(window.TNT || {}, { VERSION, toast, WD_LOGO, importTexto, restoreTexto, focusText, registerTheme, refresh: () => requestRender(), setChrome, chromeName: () => chromeName, applyBrowserTheme });
+window.TNT = Object.assign(window.TNT || {}, { VERSION, toast, WD_LOGO, importTexto, renderExport, restoreTexto, focusText, registerTheme, refresh: () => requestRender(), setChrome, chromeName: () => chromeName, applyBrowserTheme });
 window.__tnt = { debugGlyphs, state, applyTheme, applyVariant, applyLayout, autoRun, autoShow, autoBuild, autoCurve, autoHandleList, autoHit, autoDragStart, autoDragMove, autoDragEnd, autoAdj, autoReadjust, autoSetShape, curAm, autoUI, undo, restartTexto, stashTexto, getAuto: () => auto, layoutBlock, geometry: { filterPoints, chaikin, resample, buildPath, pointAt, layoutGlyphs, textPeriod, validateTrace }, renderPNG, drawScene, setFormat, ensureFont, syncUI, rebuildBg, requestRender, setWorkImage, pickMime, VERSION };
 })();
 </script>

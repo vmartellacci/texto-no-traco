@@ -11,7 +11,7 @@ const EXAMPLE = {"estilo": "ofit", "layout": "sobre", "swatch": "grafite", "hand
 
 // ------------------------------------------------------------ gerador (cartão / carrossel)
 const Gen = (function () {
-  let type = 'cartao', spec = null, photo = null, photoSrc = '', cur = 0, timer = 0, seq = 0, tab = 'foto', openIdx = -1, ready = false, results = [], outs = [], blobs = [], urls = [];
+  let type = 'cartao', spec = null, photo = null, photoP = null, photoSrc = '', cur = 0, timer = 0, seq = 0, tab = 'foto', openIdx = -1, ready = false, results = [], outs = [], blobs = [], urls = [];
   let store = {}; try { store = JSON.parse(localStorage.getItem(GKEY) || '{}') || {}; } catch (e) { store = {}; }
   const lines = (s) => String(s || '').split('\n').map((x) => x.trim()).filter(Boolean);
   const num = (s) => parseFloat(String(s).replace(/[^\d,.\-−]/g, '').replace('−', '-').replace(',', '.')) || 0;
@@ -518,15 +518,17 @@ const Gen = (function () {
     if (isNewSpec(t, saved)) applyUnlockedToNew(); // salvo intocado = projeto novo: reavalia o tema destravado a cada abertura
     if (spec.tema && window.TNTVault && window.TNTVault.isLockable(spec.tema) && !XTs()[spec.tema]) { pendingGen = { tema: spec.tema, handle: spec.handle }; spec.handle = '@webdiet.com.br'; } // trancado: a arroba da marca protegida não aparece no cartão WebDiet (volta se destravar em askUnlock)
     if (t === 'cartao') spec.slides = []; if (!['cartao', 'sobre', 'faixa', 'tipografico', 'blocos'].includes(spec.layout)) spec.layout = defaults(t).layout;
-    photo = null; photoSrc = '';
-    try { const d = localStorage.getItem(GKEY + '.img.' + t); if (d) setPhoto(d, true); } catch (e) {}
+    photo = null; photoSrc = ''; photoP = null;
+    try { const d = localStorage.getItem(GKEY + '.img.' + t); if (d) photoP = setPhoto(d, true); } catch (e) {} // photoP: o motor local espera a foto antes de exportar
     $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1;
     if (spec.capa) { if (spec.capa.headline === SAMPLE_H) spec.capa.headline = ''; if (spec.capa.sub === SAMPLE_S) spec.capa.sub = ''; }
     skipSave = false; syncUI(); showTab(t === 'carrossel' && tab === 'slides' ? 'slides' : (tab === 'slides' ? 'foto' : tab)); schedule(); hint();
     if (window.TNTIg) window.TNTIg.check(false); // atualiza o status do Instagram (o botão Publicar aparece se conectado)
   }
   function close() { if (ready && !skipSave) saveStore(); }
-  return { open, close, draw, exportAll, setPhoto, importSpec, restore, hasBackup, placeholders, defaults, state: () => ({ type, spec, hasPhoto: !!photo, cur }), exportSpec: () => exportSpec(), setTema, revertLocked, applyUnlockedToNew, publish, syncPublish, publishCaption, publishButtonState };
+  return { open, close, draw, exportAll, setPhoto, importSpec, restore, hasBackup, placeholders, defaults, state: () => ({ type, spec, hasPhoto: !!photo, cur }), exportSpec: () => exportSpec(), setTema, linkNote: () => linkNote,
+    // v1.8 · motor local: MESMO caminho do botão Exportar (exportSpec + foto do projeto), depois que a foto terminou de abrir
+    renderExport: async () => { if (photoP) await photoP; await WD.loadFonts(); return WD.renderAll(exportSpec(), photo); }, revertLocked, applyUnlockedToNew, publish, syncPublish, publishCaption, publishButtonState };
 })();
 
 // ------------------------------------------------------------ v1.6 · conectar com a IA (#conectar) e convite (#convite=<chave>)
@@ -652,6 +654,21 @@ const Conn = (function () {
     $$('.ctabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.c === t)));
     $$('.cpanel').forEach((p) => { p.hidden = p.dataset.p !== t; });
   }
+  // v1.8 · motor de imagens (PC do Victor): ligado → a IA devolve as artes finais; desligado → só o link.
+  // Lê o /motor/status público (sem chave, sem dados sensíveis), no máximo a cada 60 s.
+  let motorAt = 0, motorSt = null;
+  async function motorLine(force) {
+    const el = $('#cMotor'); if (!el) return;
+    const paint = () => { if (!motorSt) { el.hidden = true; return; } el.hidden = false;
+      el.textContent = motorSt.online ? 'Motor de imagens ligado ✓ — a IA devolve as artes finais (JPEG 1080) junto com o link.' : 'Motor de imagens desligado — a IA devolve o link e o post é desenhado aqui no navegador.'; };
+    paint();
+    if (!force && Date.now() - motorAt < 60000) return;
+    motorAt = Date.now();
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 6000);
+    try { const r = await fetch(BASE.replace(/\/mcp\/$/, '') + '/motor/status', { signal: ctl.signal, credentials: 'omit' }); if (r.ok) { const j = await r.json(); motorSt = { online: !!j.online }; } }
+    catch (e) {} finally { clearTimeout(to); }
+    paint();
+  }
   function render() {
     const u = url();
     $('#cNeed').hidden = !!u; $('#cHave').hidden = !u; $('#cForget').hidden = !u;
@@ -668,6 +685,7 @@ const Conn = (function () {
     // Com convite guardado, a tela testa sozinha e mostra o estado real; o botão é para testar de novo.
     if (u && !pinging && !freshOk(lastPing, Date.now()) && Date.now() - lastAutoAt > 60000) testPing(false);
     setTab(tab);
+    motorLine();
   }
   let wired = false;
   function wire() {
@@ -982,6 +1000,7 @@ const Shell = (function () {
       }
     } catch (e) {
       toast('O link não abriu: ' + (e && e.message ? e.message : e) + '. Nada foi alterado.', 7000, true);
+      if (window.TNTEngine) window.TNTEngine._lastError = (e && e.message) ? e.message : String(e); // o motor local devolve o motivo em vez de esperar
       cleanUrl(t); show(t || null);
     } finally { busy = false; }
   }
@@ -998,6 +1017,32 @@ const Shell = (function () {
 })();
 
 window.TNTShell = Shell; window.TNTGen = Gen; window.TNTConn = Conn; window.TNTIg = Ig;
+
+// ------------------------------------------------------------ v1.8 · motor local (PC do Victor)
+// O motor de imagens (Chrome sem tela no PC) abre o post pelo MESMO caminho do link (#tipo?spec=…) e
+// exporta pelo MESMO caminho dos botões Exportar (PNG) e Publicar (JPEG 0,92) — por isso a imagem sai
+// idêntica à do app. Nada aqui roda sozinho: só quando o motor chama. Não muda nada para quem usa o app.
+window.TNTEngine = {
+  api: 1,
+  version: VERSION,
+  _lastError: null,
+  async open(hash) {
+    this._lastError = null;
+    const h = String(hash || '');
+    if (!/^#(carrossel|cartao|texto)\?/.test(h)) throw new Error('link do post inválido');
+    try { history.replaceState(null, '', location.pathname + location.search + h); } catch (e) { location.hash = h; }
+    await Shell.route();
+    if (this._lastError) throw new Error(this._lastError);
+    const t = (location.hash || '').replace(/^#\/?/, '').split('?')[0];
+    if (!/^(carrossel|cartao|texto)$/.test(t)) throw new Error('o post não abriu');
+    return { type: t, note: t === 'texto' ? null : Gen.linkNote() };
+  },
+  async render() {
+    const t = (location.hash || '').replace(/^#\/?/, '').split('?')[0];
+    if (t === 'texto') return window.TNT.renderExport();
+    return Gen.renderExport();
+  },
+};
 if (window.TNTVault) { window.TNTVault.on('lock', () => Gen.revertLocked()); window.TNTVault.on('unlock', () => Gen.applyUnlockedToNew(true)); } // destrave no boot (chave lembrada) ou na sessão: projeto novo intocado abre no tema
 if (window.WD) Shell.init(); else { document.getElementById('picker').hidden = false; }
 })();

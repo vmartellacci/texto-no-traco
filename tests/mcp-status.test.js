@@ -44,14 +44,15 @@ function makeEnv({ key, ping, fetchImpl }) {
   const els = new Map();
   const bySel = (s) => { if (!els.has(s)) els.set(s, new El(s)); return els.get(s); };
   const timers = [];
-  const fetchCalls = [];
+  const fetchCalls = [], motorCalls = [];
   let fetchFn = fetchImpl || (async () => { throw new TypeError('Failed to fetch'); });
   const sb = {
     console, localStorage: ls, toast: () => {},
     setTimeout: (f) => { timers.push(f); return timers.length; },
     clearTimeout: () => {},
     AbortController: FakeAbortController,
-    fetch: (u, o) => { fetchCalls.push([u, o]); return fetchFn(u, o); },
+    // v1.8: a linha do motor de imagens lê /motor/status à parte — fora da contagem do teste do MCP
+    fetch: (u, o) => { if (String(u).endsWith('/motor/status')) { motorCalls.push(u); return Promise.resolve({ ok: true, status: 200, json: async () => ({ online: true }) }); } fetchCalls.push([u, o]); return fetchFn(u, o); },
     btoa: (s) => Buffer.from(String(s), 'utf8').toString('base64'),
     confirm: () => true, scrollTo() {}, addEventListener() {},
     TNT: { VERSION: '1.7', toast: () => {}, setChrome: () => {}, applyBrowserTheme: () => {}, chromeName: () => 'WebDiet' },
@@ -65,7 +66,7 @@ function makeEnv({ key, ping, fetchImpl }) {
   sb.window = sb;
   vm.createContext(sb);
   vm.runInContext(SRC, sb, { filename: 'gerador-ui.js' });
-  return { Conn: sb.TNTConn, Shell: sb.TNTShell, sb, els, bySel, timers, fetchCalls, ls, setFetch: (f) => { fetchFn = f; } };
+  return { Conn: sb.TNTConn, Shell: sb.TNTShell, sb, els, bySel, timers, fetchCalls, motorCalls, ls, setFetch: (f) => { fetchFn = f; } };
 }
 
 const flush = async () => { for (let i = 0; i < 3; i++) await new Promise((r) => setImmediate(r)); };
@@ -89,6 +90,9 @@ const flush = async () => { for (let i = 0; i < 3; i++) await new Promise((r) =>
   ok(e.fetchCalls[0][0] === BASE + KEY, 'B2 teste: POST no endereço com a chave');
   ok(e.fetchCalls[0][1].method === 'POST', 'B3 teste: método POST (GET não basta)');
   ok(JSON.parse(e.fetchCalls[0][1].body).method === 'initialize', 'B4 teste: JSON-RPC initialize');
+  await flush();
+  ok(e.motorCalls.length === 1 && /\/motor\/status$/.test(e.motorCalls[0]), 'B4m motor: lê o /motor/status (público) uma vez');
+  ok(/Motor de imagens ligado/.test(e.bySel('#cMotor').textContent) && e.bySel('#cMotor').hidden === false, 'B4n motor: mostra que o motor está ligado');
   ok(e.bySel('#cStatus').className === 'cstatus checking', 'B5 durante o teste: status verificando');
   resolveFetch(); await flush();
   ok(e.bySel('#cStatus').className === 'cstatus on', 'B6 teste ok: status ligado');
