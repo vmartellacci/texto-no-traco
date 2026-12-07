@@ -373,6 +373,7 @@ const Gen = (function () {
     if (publishing || !spec) return;
     if (spec.publicado && !confirm('Este post já foi publicado. Publicar de novo, como um post novo?')) return;
     if (!window.TNTIg || !window.TNTIg.isConnected()) { toast('Conecte o Instagram primeiro, na tela inicial.', 3600, true); return; }
+    if (window.TNTIg.hasKey && !window.TNTIg.hasKey()) { toast('Falta o convite neste aparelho. Abra o link de convite do WebDiet (o mesmo do MCP) e tente de novo.', 6000, true); return; }
     if (!preflight()) return;
     publishing = true; pubError = null; syncPublish();
     const snap = { type, spec: clone(spec), photo }; // foto do clique: trocar de tela no meio não mistura projetos
@@ -389,12 +390,12 @@ const Gen = (function () {
       const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 60000);
       let r = null, j = null;
       try {
-        r = await fetch(window.TNTIg.workerOrigin() + '/instagram/publish', { method: 'POST', signal: ctl.signal, credentials: 'omit', body: fd });
+        r = await fetch(window.TNTIg.workerOrigin() + '/instagram/publish', { method: 'POST', signal: ctl.signal, credentials: 'omit', body: fd, headers: window.TNTIg.authHeaders ? window.TNTIg.authHeaders() : {} });
         try { j = await r.json(); } catch (e) {}
       } catch (e) { r = null; }
       finally { clearTimeout(to); }
       if (!r || !r.ok || !j || !j.post_url) {
-        pubError = (j && j.error) || (r ? 'Não consegui publicar no Instagram. Confira a conexão e tente de novo.'
+        pubError = (r && r.status === 401) ? 'O convite deste aparelho não vale para publicar. Abra o link de convite novo do WebDiet e tente de novo.' : (j && j.error) || (r ? 'Não consegui publicar no Instagram. Confira a conexão e tente de novo.'
           : 'A resposta demorou e não sei se publicou. Confira o feed na aba Instagram antes de tentar de novo, para não duplicar.');
         toast(pubError, 5000, true);
       } else {
@@ -702,12 +703,22 @@ const Ig = (function () {
     return PUBLIC_ORIGIN;
   };
   const isConnected = () => !!(last && last.connected);
+  // v1.8 (segurança): toda rota do Instagram no servidor exige a chave do convite (a mesma do MCP).
+  // Ela já mora neste aparelho (wd.mcp.convite, guardada pelo link #convite=…); vai só no cabeçalho, nunca na URL.
+  const KEY_OK = /^[A-Za-z0-9_-]{16,128}$/;
+  const igKey = () => { try { const k = localStorage.getItem('wd.mcp.convite') || ''; return KEY_OK.test(k) ? k : ''; } catch (e) { return ''; } };
+  const hasKey = () => !!igKey();
+  const authHeaders = (extra) => Object.assign({}, extra || {}, igKey() ? { Authorization: 'Bearer ' + igKey() } : {});
+  const NOKEY_MSG = 'Falta o convite neste aparelho. Abra o link de convite do WebDiet (o mesmo do MCP) e tente de novo.';
+  const BADKEY_MSG = 'O convite deste aparelho não vale mais. Abra o link de convite novo do WebDiet e tente de novo.';
   // ---- aba Instagram: perfil + últimos posts, de verdade, do Worker /instagram/feed
   let feedLoading = false, lastFeedAt = 0, lastFeed = null; // null = nunca carregado; {failed:true} | {connected, profile, media}
   async function fetchFeed() {
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), CHECK_TIMEOUT);
     try {
-      const r = await fetch(workerOrigin() + '/instagram/feed', { method: 'GET', signal: ctl.signal, credentials: 'omit' });
+      if (!hasKey()) return { failed: true, nokey: true };
+      const r = await fetch(workerOrigin() + '/instagram/feed', { method: 'GET', signal: ctl.signal, credentials: 'omit', headers: authHeaders() });
+      if (r.status === 401) return { failed: true, nokey: true };
       if (!r.ok) return { failed: true };
       const j = await r.json();
       if (!j.connected) return { connected: false };
@@ -719,7 +730,7 @@ const Ig = (function () {
     const prof = $('#igProfile'), note = $('#igFeedNote'), grid = $('#igGrid');
     if (!prof || !grid) return;
     if (!lastFeed) { prof.hidden = true; if (grid) grid.innerHTML = ''; if (note) note.hidden = true; return; }
-    if (lastFeed.failed) { prof.hidden = true; grid.innerHTML = ''; if (note) { note.hidden = false; note.textContent = 'Não consegui carregar o Instagram agora. Toque em Verificar de novo.'; } return; }
+    if (lastFeed.failed) { prof.hidden = true; grid.innerHTML = ''; if (note) { note.hidden = false; note.textContent = lastFeed.nokey ? NOKEY_MSG : 'Não consegui carregar o Instagram agora. Toque em Verificar de novo.'; } return; }
     if (!lastFeed.connected) { prof.hidden = true; if (grid) grid.innerHTML = ''; if (note) note.hidden = true; return; }
     const p = lastFeed.profile || {};
     prof.hidden = false;
@@ -759,13 +770,15 @@ const Ig = (function () {
     const label = (m.caption || '').split('\n')[0].slice(0, 60);
     if (!confirm('Apagar este post da @' + ((lastFeed && lastFeed.profile && lastFeed.profile.username) || 'vivio.med') + '?' +
       (label ? '\n\n“' + label + '”' : '') + '\n\nEle sai do feed e fica 30 dias em Excluídos recentes do Instagram.')) return;
+    if (!hasKey()) { toast(NOKEY_MSG, 6000, true); return; }
     deleting = true; if (btn) { btn.disabled = true; btn.textContent = 'Apagando…'; }
     try {
       const r = await fetch(workerOrigin() + '/instagram/delete', {
-        method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', credentials: 'omit', headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ media_id: String(m.id) }),
       });
       let j = null; try { j = await r.json(); } catch (e) {}
+      if (r.status === 401) throw new Error(BADKEY_MSG);
       if (!r.ok || !j || !j.deleted) throw new Error((j && j.error) || 'Não consegui apagar o post. Confira a conexão e tente de novo.');
       toast('Post apagado ✓', 3600);
       await loadFeed(true);
@@ -786,12 +799,13 @@ const Ig = (function () {
   // 'nopub': conectado, mas o token não tem a permissão de publicar
   // (instagram_content_publish fora da configuração do Login para Empresas).
   // Lê o feed, mas o Publicar falharia — o status diz isso antes, não depois.
-  function statusOf(o) { return o.checking ? 'checking' : o.connected ? (o.canPublish === false ? 'nopub' : 'on') : o.failed ? 'fail' : 'off'; }
+  function statusOf(o) { return o.checking ? 'checking' : o.nokey ? 'nokey' : o.connected ? (o.canPublish === false ? 'nopub' : 'on') : o.failed ? 'fail' : 'off'; }
   function statusText(st, username) {
     if (st === 'on') return 'Conectado como @' + (username || '');
     if (st === 'nopub') return 'Conectado como @' + (username || '') + ', sem permissão de publicar';
     if (st === 'checking') return 'Verificando a conexão…';
     if (st === 'fail') return 'Não consegui verificar';
+    if (st === 'nokey') return 'Falta o convite neste aparelho';
     return 'Instagram não conectado';
   }
   const STATUS_SUB = {
@@ -800,11 +814,14 @@ const Ig = (function () {
     off: 'Toque em Conectar Instagram e escolha a conta no Facebook.',
     checking: 'Aguarde um instante.',
     fail: 'Confira a rede e toque em Verificar de novo.',
+    nokey: 'Por segurança, conectar, publicar e apagar só funcionam com o convite do WebDiet. Abra o link de convite (o mesmo do MCP) neste aparelho.',
   };
   async function fetchStatus() {
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), CHECK_TIMEOUT);
     try {
-      const r = await fetch(workerOrigin() + '/instagram/status', { method: 'GET', signal: ctl.signal, credentials: 'omit' });
+      if (!hasKey()) return { connected: false, failed: true, nokey: true };
+      const r = await fetch(workerOrigin() + '/instagram/status', { method: 'GET', signal: ctl.signal, credentials: 'omit', headers: authHeaders() });
+      if (r.status === 401) return { connected: false, failed: true, nokey: true, badkey: true };
       if (!r.ok) return { connected: false, failed: true };
       const j = await r.json();
       return { connected: !!j.connected, username: j.username || '', failed: false,
@@ -813,12 +830,34 @@ const Ig = (function () {
     finally { clearTimeout(to); }
   }
   function renderStatus() {
-    const st = statusOf({ connected: isConnected(), canPublish: last && last.canPublish, checking, failed: !!(last && last.failed), now: Date.now() });
+    const st = statusOf({ connected: isConnected(), canPublish: last && last.canPublish, checking, failed: !!(last && last.failed), nokey: !!(last && last.nokey) || !hasKey(), now: Date.now() });
     const box = $('#igStatus'); if (box) box.className = 'cstatus ' + st;
     const ti = $('#igStatusTitle'); if (ti) ti.textContent = statusText(st, last && last.username);
     const su = $('#igStatusSub'); if (su) su.textContent = STATUS_SUB[st];
     const b = $('#igCheck'); if (b) b.disabled = checking;
-    const a = $('#igConnect'); if (a) { a.href = workerOrigin() + '/instagram/connect'; a.textContent = (st === 'on' || st === 'nopub') ? 'Reconectar Instagram' : 'Conectar Instagram'; }
+    const a = $('#igConnect'); if (a) { a.href = workerOrigin() + '/instagram/connect'; a.onclick = startConnect; a.textContent = (st === 'on' || st === 'nopub') ? 'Reconectar Instagram' : 'Conectar Instagram'; }
+  }
+  // Conectar: o link solto não carrega a chave, então o app pede a URL do diálogo ao servidor
+  // (POST + Bearer; o state anti-CSRF só nasce com a chave) e abre o Facebook com ela.
+  let connecting = false;
+  async function startConnect(ev) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    if (connecting) return false;
+    if (!hasKey()) { toast(NOKEY_MSG, 6000, true); return false; }
+    connecting = true;
+    let w = null; try { w = window.open('', '_blank'); } catch (e) { w = null; } // abre já no toque (o iPhone bloqueia janela aberta depois de um await)
+    try {
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), CHECK_TIMEOUT);
+      let r; try { r = await fetch(workerOrigin() + '/instagram/connect', { method: 'POST', signal: ctl.signal, credentials: 'omit', headers: authHeaders() }); } finally { clearTimeout(to); }
+      let j = null; try { j = await r.json(); } catch (e) {}
+      if (r.status === 401) throw new Error(BADKEY_MSG);
+      if (!r.ok || !j || !/^https:\/\/www\.facebook\.com\//.test(j.url || '')) throw new Error((j && j.error) || 'Não consegui começar a conexão. Tente de novo.');
+      if (w && !w.closed) w.location.href = j.url; else location.href = j.url;
+    } catch (e) {
+      try { if (w && !w.closed) w.close(); } catch (_) {}
+      toast((e && e.name === 'AbortError') ? 'O servidor demorou para responder. Tente de novo.' : (e.message || 'Não consegui começar a conexão.'), 6000, true);
+    } finally { connecting = false; }
+    return false;
   }
   function syncCard() { // o selo do cartão da Home: "Conectado" só com confirmação do servidor
     const b = $('#igState'); if (!b) return;
@@ -845,7 +884,7 @@ const Ig = (function () {
     if (!checking && Date.now() - lastCheck > AUTO_MIN) check(false);
     else if (isConnected()) loadFeed(false);
   }
-  return { render, syncCard, check, statusOf, statusText, workerOrigin, isConnected, loadFeed, feedState: () => lastFeed, drawFeed, deletePost };
+  return { render, syncCard, check, statusOf, statusText, workerOrigin, isConnected, loadFeed, feedState: () => lastFeed, drawFeed, deletePost, startConnect, hasKey, authHeaders };
 })();
 
 // ------------------------------------------------------------ seletor de tipo (primeira tela) + links diretos

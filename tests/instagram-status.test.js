@@ -35,7 +35,7 @@ class FakeAbortController {
   abort() { this.signal._fire(); }
 }
 
-function makeEnv({ key, fetchImpl }) {
+function makeEnv({ key = KEY, fetchImpl }) { // v1.8: o aparelho do Victor tem o convite; key: '' simula aparelho sem convite
   const store = new Map();
   if (key) store.set('wd.mcp.convite', key);
   const ls = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
@@ -114,7 +114,7 @@ const statusResp = (body) => ({ status: 200, ok: true, json: async () => body })
   ok(e.bySel('#igState').hidden === true, 'D4 rede: selo escondido (não afirma nada)');
 
   // (E) base do Worker: sem convite guardado, usa a origem pública do Worker
-  e = makeEnv({ fetchImpl: async () => statusResp({ connected: false }) });
+  e = makeEnv({ key: '', fetchImpl: async () => statusResp({ connected: false }) });
   ok(e.Ig.workerOrigin() === ORIGIN, 'E1 sem convite: origem pública do Worker');
   e = makeEnv({ key: KEY, fetchImpl: async () => statusResp({ connected: false }) });
   ok(e.Ig.workerOrigin() === ORIGIN, 'E2 com convite: mesma origem pública (o endereço do MCP é do mesmo Worker)');
@@ -145,6 +145,32 @@ const statusResp = (body) => ({ status: 200, ok: true, json: async () => body })
   ok(e.bySel('#igConnect').textContent === 'Reconectar Instagram', 'G2d nopub: botão vira Reconectar');
   e.Ig.syncCard();
   ok(e.bySel('#igState').textContent === 'Sem permissão de publicar', 'G2e nopub: selo da Home não diz Conectado');
+
+  // (H) v1.8: chave do convite no cabeçalho; sem convite não chama o servidor e explica; 401 vira o mesmo aviso
+  e = makeEnv({ fetchImpl: async () => statusResp({ connected: false }) });
+  e.Ig.render(); await flush();
+  ok(e.fetchCalls[0][1] && e.fetchCalls[0][1].headers && e.fetchCalls[0][1].headers.Authorization === 'Bearer ' + KEY, 'H1 status manda Authorization: Bearer <convite>');
+  ok(!String(e.fetchCalls[0][0]).includes(KEY), 'H2 a chave nunca vai na URL');
+  e = makeEnv({ key: '', fetchImpl: async () => statusResp({ connected: true, username: 'x' }) });
+  e.Ig.render(); await flush();
+  ok(e.fetchCalls.length === 0, 'H3 sem convite: nem chama o servidor');
+  ok(e.bySel('#igStatus').className === 'cstatus nokey', 'H4 sem convite: status nokey');
+  ok(e.bySel('#igStatusTitle').textContent.includes('Falta o convite'), 'H5 sem convite: título claro');
+  ok(/convite/.test(e.bySel('#igStatusSub').textContent), 'H6 sem convite: subtítulo explica o caminho');
+  e = makeEnv({ fetchImpl: async () => ({ status: 401, ok: false, json: async () => ({ error: 'x' }) }) });
+  e.Ig.render(); await flush();
+  ok(e.bySel('#igStatus').className === 'cstatus nokey', 'H7 401 do servidor: status nokey (nunca conectado)');
+  // conectar: POST + Bearer, abre a URL do diálogo devolvida
+  let opened = null;
+  e = makeEnv({ fetchImpl: async (u, o) => (o && o.method === 'POST') ? ({ status: 200, ok: true, json: async () => ({ url: 'https://www.facebook.com/v21.0/dialog/oauth?state=abc' }) }) : statusResp({ connected: false }) });
+  e.sb.window.open = () => { const w = { closed: false, location: {} }; opened = w; return w; };
+  await e.Ig.startConnect({ preventDefault() {} });
+  const cc = e.fetchCalls.find((c) => c[1] && c[1].method === 'POST');
+  ok(cc && cc[0] === ORIGIN + '/instagram/connect' && cc[1].headers.Authorization === 'Bearer ' + KEY, 'H8 conectar: POST /instagram/connect com a chave no cabeçalho');
+  ok(opened && opened.location.href === 'https://www.facebook.com/v21.0/dialog/oauth?state=abc', 'H9 conectar: abre o diálogo do Facebook devolvido');
+  e = makeEnv({ key: '', fetchImpl: async () => statusResp({ connected: false }) });
+  await e.Ig.startConnect({ preventDefault() {} });
+  ok(e.fetchCalls.length === 0, 'H10 conectar sem convite: não chama o servidor (avisa)');
 
   // (G) textos de status (puros) — nenhum inventa @ nem token
   const T = e.Ig.statusText;

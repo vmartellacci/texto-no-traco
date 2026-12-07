@@ -34,7 +34,7 @@ class FakeAbortController {
 }
 
 function makeEnv({ fetchImpl }) {
-  const store = new Map();
+  const store = new Map([['wd.mcp.convite', 'teste-chave-123456']]); // v1.8: aparelho com convite (a chave vai no cabeçalho)
   const ls = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
   const els = new Map();
   const bySel = (s) => { if (!els.has(s)) els.set(s, new El(s)); return els.get(s); };
