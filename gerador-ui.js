@@ -93,11 +93,14 @@ const Gen = (function () {
   }
   let linkNote = null;
   let pendingGen = null; // tema protegido trancado no projeto aberto: { tema, handle } — a arroba só volta se destravar
-  function exportSpec() { const o = clone(spec); o.estilo = 'ofit'; if (!o.posicao) delete o.posicao; delete o.publicado; return o; } // publicado não vai para o JSON: é estado local, não conteúdo
+  function fixHandle(sp) { const s2 = sp || spec; if (!s2) return; const X = s2.tema && XTs()[s2.tema];
+    if (X && X.meta && X.meta.handle && s2.handle === '@webdiet.com.br') s2.handle = X.meta.handle; }
+  function exportSpec() { fixHandle(); const o = clone(spec); o.estilo = 'ofit'; if (!o.posicao) delete o.posicao; delete o.publicado; return o; } // publicado não vai para o JSON: é estado local, não conteúdo
 
   // ---- controles <-> spec
   const SEGS = [['gLay', 'layout'], ['gSwatch', 'swatch'], ['gMiolo', 'miolo'], ['gFmt', 'formato'], ['gTxm', 'textoModo'], ['gPos2', 'posicao']];
   function syncUI() {
+    fixHandle();
     const c = spec.capa || {};
     applyMeta(); $$('#gTema button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === (spec.tema || 'webdiet')))); { const V = window.TNTVault, un = !!(V && V.isUnlocked()); $('#gVmLock').hidden = !un; $$('#gTema button').forEach((b) => { if (V && V.isLockable(b.dataset.v)) { const sm = b.querySelector('small'); if (sm) sm.textContent = un ? 'liberado neste aparelho' : 'protegido · senha'; } }); }
     const set = (id, v) => { const el = $('#' + id); if (el && document.activeElement !== el) el.value = v == null ? '' : v; };
@@ -332,15 +335,21 @@ const Gen = (function () {
   // guardado na spec salva (spec.publicado), então reabrir o post não republica
   // por acidente: o botão vira "Publicado ✓" com o link.
   function publishCaption(sp) {
-    if (sp && typeof sp.legenda === 'string' && sp.legenda.trim()) return sp.legenda.trim();
+    fixHandle(sp);
+    if (sp && typeof sp.legenda === 'string' && sp.legenda.trim()) {
+      let leg = sp.legenda.trim();
+      const X = sp.tema && XTs()[sp.tema];
+      if (X && X.meta && X.meta.handle) leg = leg.replace(/@webdiet\.com\.br/g, X.meta.handle).replace(/#webdiet\b/gi, '');
+      return leg.replace(/\n{3,}/g, '\n\n').trim();
+    }
     const plain = (s) => String(s || '').replace(/\*/g, '').trim();
     const c = (sp && sp.capa) || {};
     return [plain(c.headline), plain(c.sub), String((sp && sp.handle) || '').trim()].filter(Boolean).join('\n');
   }
   function publishButtonState(o) {
-    if (o.published) return 'done';
     if (!o.connected) return 'hidden';
-    return o.publishing ? 'publishing' : 'ready';
+    if (o.publishing) return 'publishing';
+    return o.published ? 'again' : 'ready';
   }
   let publishing = false, pubError = null;
   function syncPublish() {
@@ -348,8 +357,8 @@ const Gen = (function () {
     const Ig = window.TNTIg;
     const st = publishButtonState({ connected: !!(Ig && Ig.isConnected()), published: !!(spec && spec.publicado), publishing });
     b.hidden = st === 'hidden';
-    b.disabled = st === 'done' || st === 'publishing';
-    b.textContent = st === 'done' ? 'Publicado ✓' : st === 'publishing' ? 'Publicando…' : 'Publicar no Instagram';
+    b.disabled = st === 'publishing';
+    b.textContent = st === 'again' ? 'Publicar de novo' : st === 'publishing' ? 'Publicando…' : 'Publicar no Instagram';
     const r = $('#gPubResult');
     if (!r) return;
     if (spec && spec.publicado) {
@@ -359,7 +368,8 @@ const Gen = (function () {
     else { r.hidden = true; r.textContent = ''; }
   }
   async function publish() {
-    if (publishing || !spec || spec.publicado) return; // já publicado: não reenvia
+    if (publishing || !spec) return;
+    if (spec.publicado && !confirm('Este post já foi publicado. Publicar de novo, como um post novo?')) return;
     if (!window.TNTIg || !window.TNTIg.isConnected()) { toast('Conecte o Instagram primeiro, na tela inicial.', 3600, true); return; }
     if (!preflight()) return;
     publishing = true; pubError = null; syncPublish();

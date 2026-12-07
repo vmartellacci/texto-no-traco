@@ -1,6 +1,6 @@
 // v1.5: validação do spec dos links diretos (spec.js). node tests/spec.test.js
 const assert = require('assert'); const S = require('../spec.js');
-const ex = require('/workspace/webdiet-gerador/specs/exemplo-spec.json');
+const ex = require('../build-notes/exemplo-spec.json');
 let n = 0; const ok = (c, m) => { assert(c, m); n++; };
 // base64url ida e volta, com acentos e emoji
 const o = { capa: { headline: 'Tirzepatida: músculo ✓ ação — “aspas”' } }; const e = S.encodeSpec(o);

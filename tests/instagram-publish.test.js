@@ -97,8 +97,8 @@ const connectedFetch = (publishImpl) => async (u) => {
   ok(S({ connected: false, published: false }) === 'hidden', 'A3 botão: escondido sem conexão');
   ok(S({ connected: true, published: false }) === 'ready', 'A4 botão: pronto quando conectado');
   ok(S({ connected: true, published: false, publishing: true }) === 'publishing', 'A5 botão: publicando');
-  ok(S({ connected: true, published: true }) === 'done', 'A6 botão: feito quando já publicado');
-  ok(S({ connected: false, published: true }) === 'done', 'A7 botão: publicado vale mesmo sem conexão agora');
+  ok(S({ connected: true, published: true }) === 'again', 'A6 botão: publicar de novo quando já publicado');
+  ok(S({ connected: false, published: true }) === 'hidden', 'A7 botão: escondido sem conexão, mesmo publicado');
 
   // (B) conectado: botão aparece, publica o carrossel (2 imagens + legenda) e vira Publicado ✓ com o link
   e = makeEnv({ fetchImpl: connectedFetch(async () => resp({ post_url: PERMALINK, media_id: 'MEDIA123' })) });
@@ -116,21 +116,21 @@ const connectedFetch = (publishImpl) => async (u) => {
   ok(pub[0][1].method === 'POST', 'B4 publicar: POST');
   ok(pub[0][1].body.getAll('images').length === 2, 'B5 publicar: 2 imagens enviadas');
   ok(pub[0][1].body.get('caption') === 'Manchete teste', 'B6 publicar: legenda sem *');
-  ok(e.bySel('#gPublish').textContent === 'Publicado ✓', 'B7 publicar: botão vira Publicado ✓');
-  ok(e.bySel('#gPublish').disabled === true, 'B8 publicar: botão desabilitado');
+  ok(e.bySel('#gPublish').textContent === 'Publicar de novo', 'B7 publicar: botão vira Publicar de novo');
+  ok(e.bySel('#gPublish').disabled === false, 'B8 publicar: botão continua clicável');
   ok(e.bySel('#gPubResult').hidden === false, 'B9 publicar: link visível');
   const saved = JSON.parse(e.ls.getItem('tnt.gen.v1'));
   ok(saved.carrossel.spec.publicado && saved.carrossel.spec.publicado.post_url === PERMALINK, 'B10 publicar: estado guardado na spec salva');
-  e.bySel('#gPublish').click(); // segundo toque não reenvia
+  e.bySel('#gPublish').click(); // segundo toque, com confirmação, republica como post novo
   await flush();
-  ok(e.fetchCalls.filter(([u]) => String(u).endsWith('/instagram/publish')).length === 1, 'B11 publicar: segundo toque não reenvia');
+  ok(e.fetchCalls.filter(([u]) => String(u).endsWith('/instagram/publish')).length === 2, 'B11 publicar: segundo toque confirmado republica');
 
   // (C) reabrir o post não republica: o botão já abre como Publicado ✓
   e.Gen.open('carrossel');
   await flush();
-  ok(e.bySel('#gPublish').textContent === 'Publicado ✓', 'C1 reabrir: botão já mostra Publicado ✓');
-  ok(e.bySel('#gPublish').disabled === true, 'C2 reabrir: botão desabilitado');
-  ok(e.fetchCalls.filter(([u]) => String(u).endsWith('/instagram/publish')).length === 1, 'C3 reabrir: nenhuma nova publicação');
+  ok(e.bySel('#gPublish').textContent === 'Publicar de novo', 'C1 reabrir: botão mostra Publicar de novo');
+  ok(e.bySel('#gPublish').disabled === false, 'C2 reabrir: botão clicável');
+  ok(e.fetchCalls.filter(([u]) => String(u).endsWith('/instagram/publish')).length === 2, 'C3 reabrir: nenhuma publicação automática');
 
   // (D) não conectado: botão escondido
   e = makeEnv({ fetchImpl: async (u) => {
