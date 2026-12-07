@@ -714,11 +714,43 @@ const Ig = (function () {
     grid.innerHTML = '';
     (lastFeed.media || []).forEach((m) => {
       const src = m.thumbnail_url || m.media_url; if (!src) return;
+      const item = document.createElement('div'); item.className = 'igitem';
       const a = document.createElement('a'); a.href = m.permalink || '#'; a.target = '_blank'; a.rel = 'noopener';
       const img = document.createElement('img'); img.src = src; img.alt = (m.caption || '').slice(0, 80); img.loading = 'lazy';
-      a.appendChild(img); grid.appendChild(a);
+      a.appendChild(img); item.appendChild(a);
+      if (m.id) {
+        const del = document.createElement('button'); del.type = 'button'; del.className = 'igdel'; del.textContent = 'Apagar';
+        del.setAttribute('aria-label', 'Apagar este post do Instagram');
+        del.onclick = () => deletePost(m, del);
+        item.appendChild(del);
+      }
+      grid.appendChild(item);
     });
     if (note) { if (!(lastFeed.media || []).length) { note.hidden = false; note.textContent = 'Nenhum post publicado ainda.'; } else note.hidden = true; }
+  }
+  // Apagar post publicado, pela nossa API (Worker /instagram/delete).
+  // Confirmação sempre: vai para Excluídos recentes do Instagram (30 dias).
+  let deleting = false;
+  async function deletePost(m, btn) {
+    if (deleting || !m || !m.id) return;
+    const label = (m.caption || '').split('\n')[0].slice(0, 60);
+    if (!confirm('Apagar este post da @' + ((lastFeed && lastFeed.profile && lastFeed.profile.username) || 'vivio.med') + '?' +
+      (label ? '\n\n“' + label + '”' : '') + '\n\nEle sai do feed e fica 30 dias em Excluídos recentes do Instagram.')) return;
+    deleting = true; if (btn) { btn.disabled = true; btn.textContent = 'Apagando…'; }
+    try {
+      const r = await fetch(workerOrigin() + '/instagram/delete', {
+        method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ media_id: String(m.id) }),
+      });
+      let j = null; try { j = await r.json(); } catch (e) {}
+      if (!r.ok || !j || !j.deleted) throw new Error((j && j.error) || 'Não consegui apagar o post. Confira a conexão e tente de novo.');
+      toast('Post apagado ✓', 3600);
+      await loadFeed(true);
+    } catch (e) {
+      toast(e.message || 'Não consegui apagar o post.', 6000, true);
+      if (btn) { btn.disabled = false; btn.textContent = 'Apagar'; }
+    }
+    deleting = false;
   }
   async function loadFeed(force) {
     if (feedLoading || !isConnected()) return lastFeed;
@@ -790,7 +822,7 @@ const Ig = (function () {
     if (!checking && Date.now() - lastCheck > AUTO_MIN) check(false);
     else if (isConnected()) loadFeed(false);
   }
-  return { render, syncCard, check, statusOf, statusText, workerOrigin, isConnected, loadFeed, feedState: () => lastFeed, drawFeed };
+  return { render, syncCard, check, statusOf, statusText, workerOrigin, isConnected, loadFeed, feedState: () => lastFeed, drawFeed, deletePost };
 })();
 
 // ------------------------------------------------------------ seletor de tipo (primeira tela) + links diretos

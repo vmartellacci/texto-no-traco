@@ -98,9 +98,10 @@ const routeFetch = ({ status, feed }) => async (u) => {
   ok(e.bySel('#igAvatar').src === 'https://exemplo.com/avatar.jpg', 'A9 conectado: foto de perfil');
   const grid = e.bySel('#igGrid');
   ok(grid.kids.length === 2, 'A10 conectado: grade com 2 posts');
-  ok(grid.kids[0].href === 'https://www.instagram.com/p/M1/', 'A11 grade: primeiro post linka o permalink');
-  ok(grid.kids[0].kids[0].src === 'https://exemplo.com/m1.jpg', 'A12 grade: imagem usa media_url quando não há thumbnail');
-  ok(grid.kids[1].kids[0].src === 'https://exemplo.com/m2-thumb.jpg', 'A13 grade: carrossel usa o thumbnail');
+  ok(grid.kids[0].kids[0].href === 'https://www.instagram.com/p/M1/', 'A11 grade: primeiro post linka o permalink');
+  ok(grid.kids[0].kids[0].kids[0].src === 'https://exemplo.com/m1.jpg', 'A12 grade: imagem usa media_url quando não há thumbnail');
+  ok(grid.kids[1].kids[0].kids[0].src === 'https://exemplo.com/m2-thumb.jpg', 'A13 grade: carrossel usa o thumbnail');
+  ok(grid.kids[0].kids[1].textContent === 'Apagar', 'A13b grade: cada post tem botão Apagar');
   ok(e.bySel('#igFeedNote').hidden === true, 'A14 conectado: sem nota de falha');
 
   // (B) não conectado: só o botão, sem perfil, sem chamar o feed
@@ -139,6 +140,20 @@ const routeFetch = ({ status, feed }) => async (u) => {
   await flush();
   ok(e.bySel('#igFeedNote').hidden === false, 'E2 depois de verificar com falha: nota aparece');
   ok(e.bySel('#igFeedNote').textContent.includes('Não consegui carregar o Instagram agora'), 'E3 depois de verificar com falha: nota explica');
+
+  // (F) apagar post: confirma, chama /instagram/delete com o media_id e recarrega o feed
+  e = makeEnv({ fetchImpl: routeFetch({ status: { connected: true, username: 'viviomed', ig_user_id: '999' }, feed: FEED }) });
+  e.Ig.render();
+  await flush();
+  e.setFetch(async (u, o) => {
+    if (String(u).endsWith('/instagram/delete')) return resp({ deleted: true, media_id: 'M1' });
+    if (String(u).endsWith('/instagram/feed')) return resp({ connected: true, profile: FEED.profile, media: [FEED.media[1]] });
+    throw new Error('URL inesperada: ' + u);
+  });
+  await e.Ig.deletePost(FEED.media[0], null);
+  const delCall = e.fetchCalls.find(([u]) => String(u).endsWith('/instagram/delete'));
+  ok(!!delCall && delCall[1].method === 'POST' && JSON.parse(delCall[1].body).media_id === 'M1', 'F1 apagar: POST /instagram/delete com o media_id');
+  ok(e.fetchCalls.filter(([u]) => String(u).endsWith('/instagram/feed')).length >= 2, 'F2 apagar: feed recarregado depois');
 
   console.log(`instagram-feed tests OK (${n} checks)`);
 })().catch((e) => { console.error(e); process.exit(1); });
