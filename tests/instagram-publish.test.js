@@ -92,6 +92,7 @@ const connectedFetch = (publishImpl) => async (u) => {
   const cap = e.Gen.publishCaption({ capa: { headline: 'A *força* importa', sub: 'Estudo com 120 adultos' }, handle: '@viviomed' });
   ok(cap === 'A força importa\nEstudo com 120 adultos\n@viviomed', 'A1 legenda: manchete sem *, subtítulo e arroba');
   ok(e.Gen.publishCaption({ capa: { headline: '', sub: '' }, handle: '' }) === '', 'A2 legenda vazia sem conteúdo');
+  ok(e.Gen.publishCaption({ legenda: 'Legenda completa\n\ncom fonte e #hashtags', capa: { headline: 'Manchete', sub: 'Sub' }, handle: '@vivio.med' }) === 'Legenda completa\n\ncom fonte e #hashtags', 'A3 legenda completa da spec tem prioridade sobre manchete+sub');
   const S = e.Gen.publishButtonState;
   ok(S({ connected: false, published: false }) === 'hidden', 'A3 botão: escondido sem conexão');
   ok(S({ connected: true, published: false }) === 'ready', 'A4 botão: pronto quando conectado');

@@ -317,10 +317,12 @@ const Gen = (function () {
   }
 
   // ---- publicar no Instagram (só com o toque do Victor, depois de revisar)
-  // A legenda é a manchete + subtítulo + arroba, sem os * de destaque. O estado
-  // de publicado fica guardado na spec salva (spec.publicado), então reabrir o
-  // post não republica por acidente: o botão vira "Publicado ✓" com o link.
+  // A legenda é a spec.legenda completa quando o post traz uma; senão, manchete
+  // + subtítulo + arroba, sem os * de destaque. O estado de publicado fica
+  // guardado na spec salva (spec.publicado), então reabrir o post não republica
+  // por acidente: o botão vira "Publicado ✓" com o link.
   function publishCaption(sp) {
+    if (sp && typeof sp.legenda === 'string' && sp.legenda.trim()) return sp.legenda.trim();
     const plain = (s) => String(s || '').replace(/\*/g, '').trim();
     const c = (sp && sp.capa) || {};
     return [plain(c.headline), plain(c.sub), String((sp && sp.handle) || '').trim()].filter(Boolean).join('\n');

@@ -6,7 +6,7 @@ const TYPES = ['texto', 'cartao', 'carrossel'];
 const ALIAS = { texto: 'texto', text: 'texto', tnt: 'texto', cartao: 'cartao', 'cartão': 'cartao', card: 'cartao', post: 'cartao', carrossel: 'carrossel', carousel: 'carrossel' };
 const LIM = {
   json: 200000, slides: 9,
-  tag: 60, headline: 220, sub: 200, rodape: 60, handle: 40, credito: 200,
+  tag: 60, headline: 220, sub: 200, rodape: 60, handle: 40, credito: 200, legenda: 2200,
   titulo: 160, corpo: 900, numero: 24, rotulo: 160, citacao: 600, cta: 80,
   itens: 8, item: 220, limites: 6, limite: 160, barras: 6, barraRotulo: 60, barraTexto: 24, tabCols: 3, tabLinhas: 8, tabCell: 40,
   foto: 2000, fotoData: 1500000, text: 280
@@ -16,7 +16,7 @@ const ENUM = {
   formato: ['post', 'story'], textoModo: ['auto', 'claro', 'escuro'], posicao: ['base', 'topo'], tipo: ['texto', 'dado', 'lista', 'fonte']
 };
 const LAYOUT_ALIAS = { limpo: 'tipografico', tipografica: 'tipografico', 'tipográfico': 'tipografico', card: 'cartao', 'cartão': 'cartao' };
-const KNOWN_TOP = ['tipo', 'estilo', 'tema', 'layout', 'swatch', 'miolo', 'formato', 'textoModo', 'ajusteY', 'posicao', 'handle', 'credito', 'creditoNaArte', 'foto', 'capa', 'slides', 'v', 'schema'];
+const KNOWN_TOP = ['tipo', 'estilo', 'tema', 'layout', 'swatch', 'miolo', 'formato', 'textoModo', 'ajusteY', 'posicao', 'handle', 'credito', 'creditoNaArte', 'legenda', 'foto', 'capa', 'slides', 'v', 'schema'];
 const KNOWN_CAPA = ['tag', 'headline', 'sub', 'rodape'];
 const KNOWN_SLIDE = { texto: ['tipo', 'tag', 'titulo', 'corpo', 'foto', 'rodape'], dado: ['tipo', 'tag', 'numero', 'rotulo', 'barras', 'tabela', 'corpo', 'rodape'], lista: ['tipo', 'tag', 'titulo', 'itens', 'rodape'], fonte: ['tipo', 'tag', 'titulo', 'citacao', 'limites', 'cta', 'rodape'] };
 
@@ -149,6 +149,9 @@ function normalizeSpec(type, raw) {
     credito: str(r, 'credito', raw.credito, LIM.credito), creditoNaArte: raw.creditoNaArte === true, capa, slides: []
   };
   if (raw.ajusteY != null) { const a = num(raw.ajusteY); if (isFinite(a)) { spec.ajusteY = Math.max(-15, Math.min(15, Math.round(a))); if (spec.ajusteY !== Math.round(a)) r.warnings.push('ajusteY: limitado a -15..15'); } else r.warnings.push('ajusteY: não é número, usei 0'); }
+  // Legenda completa do post (opcional): quando presente, o botão Publicar usa
+  // ela inteira; sem ela, monta manchete + subtítulo + arroba.
+  if (raw.legenda != null && raw.legenda !== '') spec.legenda = str(r, 'legenda', raw.legenda, LIM.legenda, { multiline: true });
   if (raw.posicao != null && raw.posicao !== '') { const p = en(r, 'posicao', raw.posicao, ENUM.posicao, ''); if (p) spec.posicao = p; }
   if (type === 'carrossel') {
     if (raw.slides != null && !Array.isArray(raw.slides)) r.warnings.push('slides: esperava lista, ignorado');
