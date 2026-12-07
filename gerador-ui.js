@@ -183,7 +183,7 @@ const Gen = (function () {
       const p = { q, license_type: 'commercial', mature: 'false', page_size: '20' }; if (tall) p.aspect_ratio = 'tall'; else p.category = 'photograph';
       try {
         const r = await fetch('https://api.openverse.org/v1/images/?' + new URLSearchParams(p)); if (!r.ok) continue; const j = await r.json();
-        (j.results || []).filter((x) => okLic(x.license)).forEach((x) => out.push({ fonte: 'Openverse', thumb: x.thumbnail, url: x.url, w: x.width || 0, h: x.height || 0, titulo: x.title || '', autor: x.creator || '', lic: (['cc0', 'pdm'].indexOf(x.license) >= 0 ? x.license.toUpperCase() : 'CC ' + x.license.toUpperCase() + (x.license_version ? ' ' + x.license_version : '')), need: ['cc0', 'pdm'].indexOf(x.license) < 0 }));
+        (j.results || []).filter((x) => okLic(x.license)).forEach((x) => out.push({ fonte: x.source ? x.source.charAt(0).toUpperCase() + x.source.slice(1) : 'Openverse', thumb: x.thumbnail, url: x.url, w: x.width || 0, h: x.height || 0, titulo: x.title || '', autor: x.creator || '', lic: (['cc0', 'pdm'].indexOf(x.license) >= 0 ? x.license.toUpperCase() : 'CC ' + x.license.toUpperCase() + (x.license_version ? ' ' + x.license_version : '')), need: ['cc0', 'pdm'].indexOf(x.license) < 0 }));
       } catch (e) { netFail++; }
     }
     return out;
@@ -204,11 +204,19 @@ const Gen = (function () {
     const both = await Promise.all([openverse(q), commons(q)]); $('#gBuscar').disabled = false;
     const seen = {}; results = [];
     both[0].concat(both[1]).forEach((r) => { const k = r.titulo.toLowerCase().replace(/\W+/g, '').slice(0, 40) + r.autor; if (seen[k] || !r.thumb) return; seen[k] = 1; results.push(r); });
-    const sc = (r) => (r.h > r.w ? 2 : 0) + (Math.max(r.w, r.h) >= 1600 ? 1 : 0); results.sort((a, b) => sc(b) - sc(a)); results = results.slice(0, 24);
+    // qualidade primeiro (Victor: banco de imagens EXCELENTE): banco, resolução,
+    // corte 4:5 e licença limpa; foto pequena/amadora cai fora se houver melhores
+    const banco = (r) => /stocksnap|rawpixel/i.test(r.fonte) ? 24 : /flickr/i.test(r.fonte) ? 14 : /wikimedia|commons/i.test(r.fonte) ? 12 : 16;
+    const sc = (r) => { const asp = (r.w || 1) / (r.h || 1), crop = Math.max(0, 1 - Math.abs(Math.log(asp / 0.8)) / Math.log(3));
+      return banco(r) + Math.min(1, Math.max((r.w || 0) / 1600, (r.h || 0) / 2000)) * 20 + crop * 15 + (r.need ? 3 : 5) - ((r.w && r.w < 1080 && r.h < 1350) ? 25 : 0); };
+    results.forEach((r) => { r.q = Math.round(sc(r)); });
+    results.sort((a, b) => b.q - a.q);
+    const boas = results.filter((r) => r.q >= 40); if (boas.length >= 6) results = boas;
+    results = results.slice(0, 24);
     $('#gBuscaSt').textContent = results.length ? results.length + ' opções, as melhores primeiro. Toque para usar.' : (netFail >= 2 ? 'Não consegui buscar: parece que a internet falhou. Tente de novo ou use “Escolher da galeria”.' : 'Nada encontrado. Tente outras palavras, de preferência em inglês, ou use “Escolher da galeria”.');
     try { $('#gBuscaSt').scrollIntoView({ block: 'start' }); } catch (e) {}
     results.forEach((r) => {
-      const f = document.createElement('figure'); f.innerHTML = '<img loading="lazy" alt=""><figcaption></figcaption>'; f.querySelector('img').src = r.thumb; f.querySelector('figcaption').textContent = r.lic + (r.w && r.w < 1080 ? ' ⚠ baixa' : ''); f.title = r.titulo + ' · ' + r.autor;
+      const f = document.createElement('figure'); f.innerHTML = '<img loading="lazy" alt=""><figcaption></figcaption>'; f.querySelector('img').src = r.thumb; f.querySelector('figcaption').textContent = r.fonte + ' · ' + r.lic + (r.w && r.w < 1080 ? ' ⚠ baixa' : ''); f.title = r.titulo + ' · ' + r.autor;
       f.querySelector('img').onerror = () => f.remove();
       f.onclick = async () => {
         $$('#gRes figure.on').forEach((x) => x.classList.remove('on')); f.classList.add('on'); $('#gBuscaSt').textContent = 'Carregando a foto…';
