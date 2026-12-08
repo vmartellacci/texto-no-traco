@@ -167,8 +167,9 @@ function normalizeSpec(type, raw) {
   } else if (Array.isArray(raw.slides) && raw.slides.length) r.warnings.push('slides: ignorado no Post com cartão (use #carrossel)');
   if (raw.tema != null && raw.tema !== '') { const tm = en(r, 'tema', raw.tema, ENUM.tema, 'webdiet'); if (tm !== 'webdiet') spec.tema = tm; }
   if (spec.layout === 'blocos' && !spec.tema) { spec.layout = type === 'cartao' ? 'cartao' : 'sobre'; r.warnings.push('layout "blocos" é de um tema protegido; usei "' + spec.layout + '"'); }
+  if (spec.tema && spec.tema !== 'webdiet' && (raw.miolo == null || raw.miolo === '')) spec.miolo = 'grafite'; // tema protegido: miolo escuro por padrão (claro só se o spec pedir)
   const foto = normPhoto(r, raw.foto);
-  return Object.assign(r, { ok: true, spec, foto });
+  return Object.assign(r, { ok: true, spec, foto, mioloInformado: raw.miolo != null && raw.miolo !== '' });
 }
 
 // ---------- Texto no Traço: parâmetros simples (?text=&theme=...) ou { spec: "{...}" } com as mesmas chaves

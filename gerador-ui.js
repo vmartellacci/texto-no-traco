@@ -82,8 +82,9 @@ const Gen = (function () {
     if (ready && type === t && spec && !skipSave) saveStore();
     const same = store[t] && JSON.stringify(store[t].spec) === JSON.stringify(Object.assign(defaults(t), norm.spec));
     const backedUp = same ? false : stash(t);
+    const semMiolo = !norm || norm.mioloInformado !== true;
     store[t] = { tipo: t, v: VERSION, spec: Object.assign(defaults(t), clone(norm.spec)) };
-    { const st = store[t].spec, id = unlockedTemaId(), X = id && XTs()[id]; if (!st.tema && X) { st.tema = id; fixFor(X, st); } if (X && st.tema === id && X.meta && X.meta.handle && st.handle === '@webdiet.com.br') st.handle = X.meta.handle; } // link sem tema: projeto novo abre no tema destravado; com tema, a arroba segue o tema destravado (o link não carimba a arroba WebDiet num post VivioMed)
+    { const st = store[t].spec, id = unlockedTemaId(), X = id && XTs()[id]; if (!st.tema && X) { st.tema = id; fixFor(X, st); } if (semMiolo && st.tema && XTs()[st.tema]) themeMioloDefault(XTs()[st.tema], st); if (X && st.tema === id && X.meta && X.meta.handle && legacyH(st.handle)) st.handle = X.meta.handle; } // link sem tema: projeto novo abre no tema destravado; com tema, a arroba segue o tema destravado (o link não carimba a arroba WebDiet num post VivioMed)
     try { localStorage.setItem(GKEY, JSON.stringify(store)); } catch (e) {}
     try { localStorage.removeItem(GKEY + '.img.' + t); } catch (e) {}
     let photoFailed = false;
@@ -94,7 +95,7 @@ const Gen = (function () {
   let linkNote = null;
   let pendingGen = null; // tema protegido trancado no projeto aberto: { tema, handle } — a arroba só volta se destravar
   function fixHandle(sp) { const s2 = sp || spec; if (!s2) return; const X = s2.tema && XTs()[s2.tema];
-    if (X && X.meta && X.meta.handle && s2.handle === '@webdiet.com.br') s2.handle = X.meta.handle; }
+    if (X && X.meta && X.meta.handle && legacyH(s2.handle)) s2.handle = X.meta.handle; }
   function exportSpec() { fixHandle(); const o = clone(spec); o.estilo = 'ofit'; if (!o.posicao) delete o.posicao; delete o.publicado; return o; } // publicado não vai para o JSON: é estado local, não conteúdo
 
   // ---- controles <-> spec
@@ -297,7 +298,7 @@ const Gen = (function () {
   function loadExample() {
     if (!livePristine()) { if (!confirm('Substituir o carrossel atual pelo exemplo?\nO atual fica guardado: dá para restaurar na tela inicial.')) return; saveStore(); stash(type); }
     const X = XT(), ex = X && X.meta && X.meta.example; // o tema protegido pode trazer o exemplo dele; sem ele, vale o WebDiet
-    spec = Object.assign(defaults('carrossel'), clone(ex || EXAMPLE)); if (X && X.meta && X.meta.handle && spec.handle === '@webdiet.com.br') spec.handle = X.meta.handle; spec.formato = 'post'; syncUI(); buildSlides(); jsonOut(); cur = 0; schedule(); toast('Exemplo carregado. Troque os textos e escolha uma foto na aba Foto.', 3600);
+    spec = Object.assign(defaults('carrossel'), clone(ex || EXAMPLE)); if (X && X.meta && X.meta.handle && legacyH(spec.handle)) spec.handle = X.meta.handle; spec.formato = 'post'; syncUI(); buildSlides(); jsonOut(); cur = 0; schedule(); toast('Exemplo carregado. Troque os textos e escolha uma foto na aba Foto.', 3600);
   }
 
   // ---- exportação
@@ -421,12 +422,17 @@ const Gen = (function () {
   function isNewSpec(t, sp) { // salvo e intocado (igual a defaults, sem foto) = projeto novo, mesmo já guardado
     try { const m = Object.assign(defaults(t), clone(sp || {})); if (noOwnTheme(m)) delete m.tema; return isPristine(t, m); } catch (e) { return false; }
   }
+  function legacyH(h) { return h === '@webdiet.com.br' || h === '@viviomed'; } // arrobas antigas que viram a do tema (a grafia @viviomed foi trocada por @vivio.med)
+  function themeMioloDefault(X, s) { // tema com miolo padrão próprio (meta.defaults.miolo): só quando o spec não trouxe miolo
+    const dm = X && X.meta && X.meta.defaults && X.meta.defaults.miolo; if (dm && s && (X.meta.miolo || []).some((o) => o.v === dm)) s.miolo = dm;
+  }
   function applyUnlockedToNew(onlyPristine) { // projeto novo sem tema próprio abre no tema destravado; devolve true se aplicou
     if (!ready || !spec || !noOwnTheme(spec)) return false;
     if (onlyPristine && !livePristine()) return false;
     const id = unlockedTemaId(); if (!id || !XTs()[id]) return false;
     spec.tema = id; fixFor(XTs()[id]);
-    const X = XTs()[id]; if (X && X.meta && X.meta.handle && spec.handle === '@webdiet.com.br') spec.handle = X.meta.handle;
+    themeMioloDefault(XTs()[id], spec); // projeto novo intocado: miolo padrão do tema
+    const X = XTs()[id]; if (X && X.meta && X.meta.handle && legacyH(spec.handle)) spec.handle = X.meta.handle;
     if (window.TNT && window.TNT.setChrome) window.TNT.setChrome(id, X.name);
     syncUI(); change(false);
     return true;
@@ -496,7 +502,8 @@ const Gen = (function () {
       const n = WDSpec.normalizeSpec(jt, j); if (!n.ok) throw new Error(n.errors.join('; '));
       if (jt !== type) open(jt); // o JSON é de outro tipo: troca de tela e carrega o projeto salvo dele antes de aplicar
       saveStore(); stash(type); spec = Object.assign(defaults(type), n.spec); if (type === 'cartao') spec.slides = [];
-      { const X = XTs()[spec.tema]; if (X && X.meta && X.meta.handle && spec.handle === '@webdiet.com.br') spec.handle = X.meta.handle; } // a arroba segue o tema do JSON
+      { const X = XTs()[spec.tema]; if (X && X.meta && X.meta.handle && legacyH(spec.handle)) spec.handle = X.meta.handle; } // a arroba segue o tema do JSON
+      if (n.mioloInformado !== true && spec.tema && XTs()[spec.tema]) themeMioloDefault(XTs()[spec.tema], spec);
       syncUI(); buildSlides(); cur = 0; if (type === 'cartao' && tab === 'slides') showTab('foto'); schedule();
       toast(n.warnings.length ? 'JSON aplicado. ' + n.warnings.length + ' ajuste(s): ' + n.warnings[0] : 'JSON aplicado', n.warnings.length ? 5000 : 1800);
     } catch (e) { toast('JSON inválido: ' + e.message, 4200, true); } };
@@ -641,7 +648,7 @@ const Conn = (function () {
   const TEST = 'O tema é VivioMed, sempre — só outro tema se eu pedir. Quando o tema é VivioMed, não pergunte as regras da marca: a identidade VivioMed é aplicada pelo app; escreva só o conteúdo com tema viviomed, sem @webdiet.com.br nem #webdiet. Antes de gerar, me pergunte: qual tipo de post — carrossel científico, post com cartão ou texto no traço — e o visual — layout (Sobre a foto, Cartão, Faixa ou Tipográfico), variante (Grafite, Lima, Verde ou Claro) e formato (Post 1080×1350 ou Story 1080×1920; Quadrado 1080×1080 só no texto no traço). Se eu não escolher o visual, varie a cada post, sem repetir o mesmo combo. E intercale o tipo de post: nunca o mesmo tipo duas vezes seguidas — a rotação é carrossel → cartão → texto → carrossel; sugira um tipo diferente do último e respeite se eu escolher outro. Só depois da minha resposta, use o conector WebDiet: busque estudos recentes (últimos 12 meses) sobre creatina em idosos, escolha o de desenho mais forte, leia o artigo e faça o post no tipo que eu escolher, no tema VivioMed (só outro se eu pedir). Me diga qual estudo escolheu e por quê, e me devolva o link do app e a legenda. Regras de refinamento: a foto tem que combinar com a população do estudo (ex.: idosos para estudo com 60+), com o rosto visível e sem segunda pessoa na borda; o crédito CC BY aparece também na capa; no slide de dados as barras são proporcionais aos valores e o destaque é por cor, nunca por comprimento; o texto de cada slide tem que caber nos limites e o slide de texto sem foto distribui o conteúdo na altura, sem deixar a metade de baixo vazia.';
   const museAsk = () => 'Create a Custom Connector for a new remote MCP server, then connect to it:\nName: WebDiet\nTransport: remote streamable HTTP\nURL: ' + (url() || '<cole aqui o seu endereço>') + '\nAuth: none (the key is already in the URL)';
   const MUSE_B = 'Você é editor de posts científicos para Instagram (nutrição e endocrinologia). O tema é VivioMed, sempre — só outro tema se eu pedir. Quando o tema é VivioMed, não pergunte as regras da marca: a identidade VivioMed é aplicada pelo app; escreva só o conteúdo com tema viviomed, sem @webdiet.com.br nem #webdiet. Antes de escrever qualquer coisa, me pergunte: qual tipo de post — carrossel científico, post com cartão ou texto no traço — e o visual — layout (Sobre a foto, Cartão, Faixa ou Tipográfico), variante (Grafite, Lima, Verde ou Claro) e formato (Post 1080×1350 ou Story 1080×1920; Quadrado 1080×1080 só no texto no traço). Se eu não escolher o visual, varie a cada post, sem repetir o mesmo combo. Intercale o tipo de post: nunca o mesmo tipo duas vezes seguidas — a rotação é carrossel → cartão → texto → carrossel; sugira um tipo diferente do último e respeite se eu escolher outro. Só depois da minha resposta, leia o artigo que vou colar e escreva, em português do Brasil e sem inventar números, um post em JSON exatamente num destes formatos (responda só o JSON; use no campo "tema" ou "theme" "viviomed", só outro se eu pedir).\n\nVarie o visual a cada post (nunca o combo padrão sobre/grafite/post): layout "sobre" | "cartao" | "faixa" | "tipografico", swatch "grafite" | "lima" | "verde" | "claro", formato "post" | "story", miolo "claro" | "escuro". No texto: layout "sobre" | "cartao" | "faixa" | "limpo", variante igual ao swatch, formato "story" | "post" | "square".\n\nRefinamento: a foto tem que combinar com a população do estudo (ex.: idosos para estudo com 60+), com o rosto visível e sem segunda pessoa na borda; o crédito CC BY vai também na capa ("creditoNaArte": true); no slide de dados as barras são proporcionais aos valores e o destaque é por cor, nunca por comprimento; o texto de cada slide tem que caber nos limites e o slide de texto sem foto distribui o conteúdo na altura, sem deixar a metade de baixo vazia.\n\nCARROSSEL:\n' +
-    '{"tipo":"carrossel","tema":"viviomed","estilo":"ofit","layout":"sobre","swatch":"grafite","miolo":"claro","formato":"post","textoModo":"auto","capa":{"tag":"Estudo · Revista Ano","headline":"Manchete curta com a *palavra-chave* entre asteriscos (até 75 caracteres)","sub":"Uma linha de apoio (até 110)"},' +
+    '{"tipo":"carrossel","tema":"viviomed","estilo":"ofit","layout":"sobre","swatch":"grafite","miolo":"escuro","formato":"post","textoModo":"auto","capa":{"tag":"Estudo · Revista Ano","headline":"Manchete curta com a *palavra-chave* entre asteriscos (até 75 caracteres)","sub":"Uma linha de apoio (até 110)"},' +
     '"slides":[{"tipo":"texto","tag":"O achado","titulo":"Título (até 70)","corpo":"O que o estudo fez e achou (até 380)"},' +
     '{"tipo":"dado","tag":"Os números","numero":"1,09 kg","rotulo":"O que o número mede (até 80)","barras":[{"rotulo":"Grupo A","valor":12},{"rotulo":"Grupo B","valor":4}],"corpo":"Contexto curto (até 220)"},' +
     '{"tipo":"lista","tag":"Na prática","titulo":"O que muda (até 50)","itens":["3 a 5 itens de até 95 caracteres"]},' +
