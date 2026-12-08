@@ -25,7 +25,7 @@ with sync_playwright() as pw:
     pg.goto(URL); pg.wait_for_selector('#picker:not([hidden])'); pg.wait_for_timeout(1500)
     check('picker_visible', pg.is_visible('#picker') and pg.locator('.tcard').count() == 3)
     check('picker_hides_views', not pg.is_visible('#view-texto') and not pg.is_visible('#view-gen') and not pg.is_visible('#typeBar'))
-    check('badge_v14', pg.inner_text('#badge') == 'v1.7', pg.inner_text('#badge'))
+    check('badge_v14', pg.inner_text('#badge') == 'v1.9', pg.inner_text('#badge'))
     check('picker_no_hscroll', hscroll(pg)); check('picker_targets', not small_targets(pg, '#picker'), str(small_targets(pg, '#picker')))
     check('chrome_fonts', 'Fraunces' in pg.evaluate("getComputedStyle(document.querySelector('.tcard h2')).fontFamily") and 'DM Sans' in pg.evaluate("getComputedStyle(document.body).fontFamily"))
     check('chrome_colors', pg.evaluate("getComputedStyle(document.body).backgroundColor") == 'rgb(255, 247, 240)' and pg.evaluate("getComputedStyle(document.querySelector('.tcard .go')).backgroundColor") == 'rgb(52, 56, 57)')

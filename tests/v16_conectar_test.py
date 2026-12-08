@@ -45,7 +45,7 @@ try:
             (p.evaluate("document.getElementById('toast').style.setProperty('display','none','important')"), p.screenshot(path=os.path.join(OUT, f'v16-04-{t}.png'), full_page=True), p.evaluate("document.getElementById('toast').style.removeProperty('display')"))
         cur = p.get_attribute('#cCursor', 'href'); check('cursor_deeplink', cur.startswith('cursor://anysphere.cursor-deeplink/mcp/install?name=webdiet&config='))
         p.tap('#cTest'); p.wait_for_timeout(200)
-        check('teste_agora_copia_prompt', 'Use o WebDiet' in (p.evaluate('window.__cp[window.__cp.length-1]') or ''))
+        check('teste_agora_copia_prompt', 'O tema é VivioMed, sempre' in (p.evaluate('window.__cp[window.__cp.length-1]') or ''))
         # voltar ao início e abrir carrossel continua funcionando
         p.tap('#homeBtn'); p.wait_for_timeout(400)
         check('volta_ao_seletor', p.is_visible('#picker') and not p.is_visible('#view-conectar'))

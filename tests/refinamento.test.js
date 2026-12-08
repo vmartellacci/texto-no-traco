@@ -79,7 +79,7 @@ vm.createContext(sb);
 vm.runInContext(SRC, sb, { filename: 'gerador.js' });
 const WD = sb.WD;
 const K = WD.kit;
-ok(WD && WD.VERSION === 'v1.7', 'gerador.js carrega no vm e expõe WD v1.7');
+ok(WD && WD.VERSION === 'v1.9', 'gerador.js carrega no vm e expõe WD v1.9');
 ok(K && typeof K.barLayout === 'function', 'kit exporta barLayout');
 ok(typeof K.descenderClearance === 'function', 'kit exporta descenderClearance');
 ok(typeof K.salientBox === 'function', 'kit exporta salientBox');
