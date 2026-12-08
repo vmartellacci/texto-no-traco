@@ -51,6 +51,7 @@ Campos desconhecidos geram aviso e são ignorados. Texto aceita `*palavra*` (des
 | `handle` | string | `@webdiet.com.br` | ≤ 40 |
 | `credito` | string | `""` | ≤ 200 (ex.: `Foto: Nome / Fonte, CC BY 2.0`) |
 | `creditoNaArte` | boolean | false | escreve o crédito na capa |
+| `fundo` | texto \| objeto | — | **v1.10 · só no motor local de imagens.** Fundo de textura gerado por IA (só abstrato: grafite, papel, material; nunca pessoas, rostos ou corpos) atrás do conteúdo do tema VivioMed. `"auto"` (o fundo do tema da lâmina), `"grafite-abstrato"`, `"papel-claro"`, `"material/madeira-escura"`, `"geometrico-lima/arco"`, um id ou um arquivo da biblioteca, ou `{ preset, variante, acento, indice, arquivo, id }`. O motor escolhe na biblioteca pré-gerada, calcula o véu que garante a leitura do texto (contraste ≥ 4,5:1) e confere o Lima (< 10%). No navegador comum o campo é ignorado (a arte sai lisa). Veja `motor/ARQUITETURA.md` (webdiet-mcp). |
 | `foto` | string | sem foto | URL **https** (≤ 2000, o site da foto precisa liberar CORS) ou `data:image/(png\|jpeg\|webp);base64,…` (≤ 1,5 MB). Se falhar, abre sem foto e avisa |
 
 Sem foto a capa vira só tipografia.

@@ -16,7 +16,7 @@ const ENUM = {
   formato: ['post', 'story'], textoModo: ['auto', 'claro', 'escuro'], posicao: ['base', 'topo'], tipo: ['texto', 'dado', 'lista', 'fonte']
 };
 const LAYOUT_ALIAS = { limpo: 'tipografico', tipografica: 'tipografico', 'tipográfico': 'tipografico', card: 'cartao', 'cartão': 'cartao' };
-const KNOWN_TOP = ['tipo', 'estilo', 'tema', 'layout', 'swatch', 'miolo', 'formato', 'textoModo', 'ajusteY', 'posicao', 'handle', 'credito', 'creditoNaArte', 'legenda', 'foto', 'capa', 'slides', 'v', 'schema'];
+const KNOWN_TOP = ['tipo', 'estilo', 'tema', 'layout', 'swatch', 'miolo', 'formato', 'textoModo', 'ajusteY', 'posicao', 'handle', 'credito', 'creditoNaArte', 'legenda', 'foto', 'fundo', 'capa', 'slides', 'v', 'schema'];
 const KNOWN_CAPA = ['tag', 'headline', 'sub', 'rodape'];
 const KNOWN_SLIDE = { texto: ['tipo', 'tag', 'titulo', 'corpo', 'foto', 'rodape'], dado: ['tipo', 'tag', 'numero', 'rotulo', 'barras', 'tabela', 'corpo', 'rodape'], lista: ['tipo', 'tag', 'titulo', 'itens', 'rodape'], fonte: ['tipo', 'tag', 'titulo', 'citacao', 'limites', 'cta', 'rodape'] };
 
@@ -100,6 +100,24 @@ function normPhoto(r, v) {
   if (/^https:\/\//i.test(v) && v.length <= LIM.foto) return v;
   r.warnings.push('foto: só aceito URL https:// ou data:image/(png|jpeg|webp);base64; ignorada'); return '';
 }
+// v1.10 · fundo de textura (só o motor local de imagens desenha; no navegador comum é ignorado e o post sai liso).
+// Aceita o PEDIDO ("auto", "grafite-abstrato", "material/madeira", um id ou { preset, variante, acento, indice, arquivo, id })
+// e o RESOLVIDO pelo motor ({ itens: [{ id, tema, veu }] }). Nada aqui lê arquivo: o motor escolhe na biblioteca dele.
+const FUNDO_ID = /^[a-z0-9][a-z0-9._-]{2,90}$/;
+function normFundo(r, v) {
+  if (v == null || v === '' || v === false) return undefined;
+  if (typeof v === 'string') { v = v.trim(); if (v.length <= 90 && /^[A-Za-z0-9._\/-]+$/.test(v) && v.indexOf('..') < 0) return v; r.warnings.push('fundo: nome inválido, ignorado'); return undefined; }
+  if (isObj(v) && Array.isArray(v.itens)) {
+    const itens = v.itens.slice(0, 4).filter((i) => isObj(i) && typeof i.id === 'string' && FUNDO_ID.test(i.id) && (i.tema === 'escuro' || i.tema === 'claro') && typeof i.veu === 'number' && i.veu >= 0 && i.veu <= 0.8).map((i) => ({ id: i.id, tema: i.tema, veu: Math.round(i.veu * 100) / 100 }));
+    return itens.length ? { itens } : undefined;
+  }
+  if (isObj(v)) {
+    const o = {}; ['preset', 'variante', 'acento', 'arquivo', 'id'].forEach((k) => { if (typeof v[k] === 'string' && v[k].length <= 120 && /^[A-Za-z0-9._\/-]+$/.test(v[k]) && v[k].indexOf('..') < 0) o[k] = v[k]; });
+    if (Number.isInteger(v.indice) && v.indice >= 0 && v.indice < 1000) o.indice = v.indice;
+    return Object.keys(o).length ? o : undefined;
+  }
+  r.warnings.push('fundo: use "auto", um nome de fundo ou um objeto, ignorado'); return undefined;
+}
 function normSlide(r, raw, i) {
   const p = 'slides[' + i + ']';
   if (!isObj(raw)) { r.warnings.push(p + ': não é objeto, ignorado'); return null; }
@@ -168,6 +186,7 @@ function normalizeSpec(type, raw) {
   if (raw.tema != null && raw.tema !== '') { const tm = en(r, 'tema', raw.tema, ENUM.tema, 'webdiet'); if (tm !== 'webdiet') spec.tema = tm; }
   if (spec.layout === 'blocos' && !spec.tema) { spec.layout = type === 'cartao' ? 'cartao' : 'sobre'; r.warnings.push('layout "blocos" é de um tema protegido; usei "' + spec.layout + '"'); }
   if (spec.tema && spec.tema !== 'webdiet' && (raw.miolo == null || raw.miolo === '')) spec.miolo = 'grafite'; // tema protegido: miolo escuro por padrão (claro só se o spec pedir)
+  { const fundo = normFundo(r, raw.fundo); if (fundo !== undefined) spec.fundo = fundo; }
   const foto = normPhoto(r, raw.foto);
   return Object.assign(r, { ok: true, spec, foto, mioloInformado: raw.miolo != null && raw.miolo !== '' });
 }
