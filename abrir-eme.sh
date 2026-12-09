@@ -4,6 +4,10 @@
 set -eu
 APP="${0:A:h}"
 PORTA=8765
+# Mascote: decodifica do .b64 se o arquivo ainda não existir nesta cópia.
+for f in museu-vivo.jpg museu-vivo.mp4; do
+  [ -f "$APP/$f" ] || [ ! -f "$APP/$f.b64" ] || base64 -D -i "$APP/$f.b64" -o "$APP/$f" 2>/dev/null || base64 -d "$APP/$f.b64" > "$APP/$f"
+done
 URL="http://127.0.0.1:$PORTA/chat-local.html"
 
 if curl -s "http://127.0.0.1:$PORTA/api/status" | grep -q '"versao"'; then

@@ -6,6 +6,10 @@
 set -eu
 APP="${0:A:h}"
 PORTA=8765
+# Mascote: decodifica do .b64 se o arquivo ainda não existir nesta cópia.
+for f in museu-vivo.jpg museu-vivo.mp4; do
+  [ -f "$APP/$f" ] || [ ! -f "$APP/$f.b64" ] || base64 -D -i "$APP/$f.b64" -o "$APP/$f" 2>/dev/null || base64 -d "$APP/$f.b64" > "$APP/$f"
+done
 LABEL="com.victor.eme-local"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOG="$HOME/IA-Local/logs/eme-local.log"

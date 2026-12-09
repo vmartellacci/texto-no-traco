@@ -1227,6 +1227,11 @@ document.getElementById('agentRun').onclick = function () {
   });
 };
 
+// Mascote sem arquivo (site público sem o .mp4 decodificado): some sem quebrar o chat.
+if (mascotVideo) mascotVideo.addEventListener('error', function () {
+  mascot.hidden = true; mascotShow.hidden = true;
+  document.body.classList.add('mascote-off');
+}, true);
 setMarca(marcaAtual, false);
 renderHistory();
 checkStatus();
