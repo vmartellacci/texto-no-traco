@@ -942,7 +942,8 @@ const Shell = (function () {
     $$('#typeBar button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.type === t)));
     $('#typeBar').hidden = !t || t === 'conectar' || t === 'instagram';
     const bn = (window.TNT && window.TNT.chromeName && window.TNT.chromeName()) || 'WebDiet';
-    document.title = t === 'conectar' ? 'Conectar com minha IA · ' + bn + ' posts' : t === 'instagram' ? 'Conectar Instagram · ' + bn + ' posts' : t ? TITLES[t] + ' · ' + bn + ' posts' : bn + ' posts · texto no traço';
+    const bt = bn === 'Poesia Visual' ? bn : bn + ' posts';
+    document.title = t === 'conectar' ? 'Conectar com minha IA · ' + bt : t === 'instagram' ? 'Conectar Instagram · ' + bt : t ? TITLES[t] + ' · ' + bt : bt + ' · texto no traço';
     if (t === 'conectar') Conn.render(); else if (t === 'instagram') Ig.render(); else if (t) { try { localStorage.setItem(LAST, t); } catch (e) {} } else markContinue();
     Conn.syncCard(); Ig.syncCard();
     if (t === 'cartao' || t === 'carrossel') Gen.open(t);
