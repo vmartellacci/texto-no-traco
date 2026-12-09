@@ -293,6 +293,15 @@ body.kb .gnav{display:none}
 .igdel:disabled{opacity:.5}
 .ccard .cstate{margin-left:auto;flex:0 0 auto;background:transparent;border:1px solid var(--ink);color:var(--ink);font:700 11px/1 var(--fb,inherit);letter-spacing:.08em;text-transform:uppercase;padding:7px 10px;border-radius:999px}
 .ccard .cstate.on{background:var(--lima);border-color:var(--lima)}
+.marcas-home{display:flex;gap:8px;margin:14px 0 4px}
+.marcas-home a{flex:1 1 0;text-decoration:none;text-align:center;border:1.5px solid var(--ink);border-radius:16px;padding:12px 8px;color:var(--ink);font:700 15px/1.15 var(--fb,inherit);background:var(--card,#fff)}
+.marcas-home a small{display:block;font-weight:500;font-size:11.5px;color:var(--mute);margin-top:3px}
+.marcas-home a.vm{background:#121418;color:#F4F3EF;border-color:#121418}
+.marcas-home a.vm small{color:#C6F432}
+.marcas-home a.wd{background:#343839;color:#F2EFEF;border-color:#343839}
+.marcas-home a.wd small{color:#FF9B85}
+.marcas-home a.rb{background:#F6F1E7;color:#1C1A17}
+.marcas-home a.rb small{color:#C81E1E}
 </style>
 <script>document.documentElement.classList.add('bootwait');setTimeout(function(){document.documentElement.classList.remove('bootwait')},4000);</script>
 </head>
@@ -308,7 +317,13 @@ body.kb .gnav{display:none}
 </nav>
 <section id="picker" class="picker" hidden aria-label="Escolha o tipo de post">
   <h1>O que vamos <em>criar</em> hoje?</h1>
-  <p class="lead">Escolha o tipo de post. Tudo sai no tema WebDiet: Fraunces, grafite, lima e o símbolo da marca.</p>
+  <p class="lead">Para qual marca? Um toque e o Ême já abre nela. O padrão é VivioMed; trocar vale só para a sessão.</p>
+  <nav class="marcas-home" aria-label="Marca do post">
+    <a class="vm" href="chat-local.html?marca=viviomed">VivioMed<small>@vivio.med · padrão</small></a>
+    <a class="wd" href="chat-local.html?marca=webdiet">WebDiet<small>@webdiet.com.br</small></a>
+    <a class="rb" href="chat-local.html?marca=rabisco">Rabisco<small>@vicmartellacci · pessoal</small></a>
+  </nav>
+  <p class="lead" style="margin-top:16px">Ou monte você mesmo: escolha o tipo de post.</p>
   <div class="tgrid">
     <button class="tcard" data-go="texto" type="button">
       <svg viewBox="0 0 120 150" aria-hidden="true"><rect width="120" height="150" fill="#343839"/>
@@ -335,10 +350,11 @@ body.kb .gnav{display:none}
       <span class="cont" hidden>em andamento</span>
     </button>
   </div>
+  <a class="ccard" id="chatLocalCard" href="chat-local.html" style="text-decoration:none"><span class="ic">◉</span><div><h2>Chat local · qualquer marca</h2><p>Converse aqui dentro com a IA do seu Mac: VivioMed, WebDiet ou Rabisco, um toque troca a marca. Ela busca, monta a peça e você aprova. Nada sai da máquina.</p></div><span class="cstate on">Local</span></a>
   <button class="ccard" id="connCard" type="button"><span class="ic">✦</span><div><h2>Conectar com minha IA</h2><p>Claude, ChatGPT, Grok: mande o artigo pela IA e receba o post pronto aqui.</p></div><span class="cstate" id="connState" hidden>Endereço pronto</span></button>
   <button class="ccard" id="igCard" type="button"><span class="ic">◎</span><div><h2>Conectar Instagram</h2><p>Ligue a conta do Instagram da VivioMed para publicar os posts automaticamente.</p></div><span class="cstate" id="igState" hidden>Conectado</span></button>
   <p class="restore" id="restoreRow" hidden></p>
-  <p class="foot">Dá para trocar de tipo a qualquer momento pela barra no topo. O tema <b>Nanquim (Victor)</b> continua em Texto no Traço, na aba Fundo → Tema.</p>
+  <p class="foot">Dá para trocar de tipo a qualquer momento pela barra no topo. Rabisco é o tema <b>Nanquim (Victor)</b> em Texto no Traço, na aba Fundo → Tema.</p>
 </section>
 
 <section id="view-conectar" class="picker conn" hidden aria-label="Conectar com minha IA">

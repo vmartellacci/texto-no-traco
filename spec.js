@@ -98,7 +98,9 @@ function normPhoto(r, v) {
   v = v.trim();
   if (/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/i.test(v)) { if (v.length > LIM.fotoData) { r.warnings.push('foto: data URL grande demais (máx. 1,5 MB), ignorada'); return ''; } return v; }
   if (/^https:\/\//i.test(v) && v.length <= LIM.foto) return v;
-  r.warnings.push('foto: só aceito URL https:// ou data:image/(png|jpeg|webp);base64; ignorada'); return '';
+  if (/^\/midia\/[A-Za-z0-9._-]+$/.test(v)) return v; // foto local do Ême, mesma origem
+  if (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/midia\/[A-Za-z0-9._-]+$/i.test(v)) return v;
+  r.warnings.push('foto: só aceito URL https://, /midia/ local ou data:image/(png|jpeg|webp);base64; ignorada'); return '';
 }
 // v1.10 · fundo de textura (só o motor local de imagens desenha; no navegador comum é ignorado e o post sai liso).
 // Aceita o PEDIDO ("auto", "grafite-abstrato", "material/madeira", um id ou { preset, variante, acento, indice, arquivo, id })
@@ -188,6 +190,7 @@ function normalizeSpec(type, raw) {
   if (spec.tema && spec.tema !== 'webdiet' && (raw.miolo == null || raw.miolo === '')) spec.miolo = 'grafite'; // tema protegido: miolo escuro por padrão (claro só se o spec pedir)
   { const fundo = normFundo(r, raw.fundo); if (fundo !== undefined) spec.fundo = fundo; }
   const foto = normPhoto(r, raw.foto);
+  if (foto && spec.layout === 'tipografico') { spec.layout = 'sobre'; r.warnings.push('layout: com foto, tipográfico virou Sobre a foto'); }
   return Object.assign(r, { ok: true, spec, foto, mioloInformado: raw.miolo != null && raw.miolo !== '' });
 }
 
