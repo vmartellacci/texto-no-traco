@@ -302,6 +302,18 @@ body.kb .gnav{display:none}
 .marcas-home a.wd small{color:#FF9B85}
 .marcas-home a.rb{background:#F6F1E7;color:#1C1A17}
 .marcas-home a.rb small{color:#C81E1E}
+/* seletor de marca fixo no topo: sempre visível, um toque troca */
+header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wrap}
+#brandBar{display:flex;gap:6px;flex:1 1 100%;order:3;padding:6px 0 2px}
+#brandBar button{flex:1 1 0;min-height:42px;border-radius:12px;border:1.5px solid var(--line);font:700 13.5px/1.1 var(--fb,inherit);cursor:pointer;padding:5px 6px}
+#brandBar button small{display:block;font-weight:500;font-size:10.5px;margin-top:2px;opacity:.75}
+#brandBar button[data-brand="viviomed"]{background:#121418;color:#F4F3EF;border-color:#121418}
+#brandBar button[data-brand="viviomed"] small{color:#C6F432;opacity:1}
+#brandBar button[data-brand="webdiet"]{background:#343839;color:#F2EFEF;border-color:#343839}
+#brandBar button[data-brand="webdiet"] small{color:#FF9B85;opacity:1}
+#brandBar button[data-brand="rabisco"]{background:#F6F1E7;color:#1C1A17}
+#brandBar button[data-brand="rabisco"] small{color:#C81E1E;opacity:1}
+#brandBar button[aria-pressed="true"]{outline:3px solid var(--coral,#E4482B);outline-offset:1px}
 </style>
 <script>document.documentElement.classList.add('bootwait');setTimeout(function(){document.documentElement.classList.remove('bootwait')},4000);</script>
 </head>
@@ -309,6 +321,11 @@ body.kb .gnav{display:none}
 <header class="top">
   <div class="brand" id="brand"><span class="dot" id="logoDot" role="img" aria-label="WebDiet"></span><b>WebDiet<em>posts</em></b></div>
   <div class="right"><button class="homebtn" id="homeBtn" type="button" hidden aria-label="Voltar à escolha do tipo de post">⌂ Início</button><span class="badge" id="badge">v1.10</span></div>
+  <nav id="brandBar" aria-label="Tema / marca do post">
+    <button type="button" data-brand="viviomed" aria-pressed="false">VivioMed<small>@vivio.med</small></button>
+    <button type="button" data-brand="webdiet" aria-pressed="false">WebDiet<small>@webdiet.com.br</small></button>
+    <button type="button" data-brand="rabisco" aria-pressed="false">Rabisco<small>@vicmartellacci</small></button>
+  </nav>
 </header>
 <nav class="typebar" id="typeBar" role="tablist" aria-label="Tipo de post" hidden>
   <button role="tab" data-type="texto" aria-selected="false">Texto no traço</button>
@@ -1978,6 +1995,7 @@ function syncUI() {
   const blk = state.mode === 'block';
   $('#rowLh').hidden = !blk; $('#rowBw').hidden = !blk; $('#repeatLbl').hidden = blk; $('#blockNote').hidden = !blk;
   document.querySelectorAll('#theme button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === state.theme));
+  if (typeof syncBrandBar === 'function') syncBrandBar();
   document.querySelectorAll('#tmode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === state.mode));
   renderThemeCard(); $('#wdCard').hidden = !isWD(); { const X = EXT[state.theme]; $('#logoMode').hidden = !!X; $('#logoFile').parentElement.hidden = !!X; if (X) $('#bLogoReset').hidden = true; } $('#logoOn').checked = state.logoOn; $('#emAccent').checked = state.emAccent; if (document.activeElement !== $('#handle')) $('#handle').value = state.handle; { const X = EXT[state.theme]; $('#handle').placeholder = (X && X.state && X.state.handle) || (THEMES[state.theme] && THEMES[state.theme].handle) || ''; }
   document.querySelectorAll('#wdVar button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === state.wdVariant));
@@ -2422,6 +2440,34 @@ async function chooseTheme(id) {
   if (V && V.isLockable(id) && !EXT[id]) { const ok = await V.ensure(id); if (!ok || !EXT[id]) return; }
   applyTheme(id);
 }
+// Marca no topo, um toque: VivioMed/WebDiet trocam o tema do editor e
+// do gerador (cartão/carrossel); Rabisco é o nanquim do Texto no Traço.
+function brandOfTheme() {
+  const gen = document.getElementById('view-gen');
+  if (gen && !gen.hidden && window.TNTGen && window.TNTGen.state) {
+    const st = window.TNTGen.state();
+    return (st.spec && st.spec.tema) || 'webdiet';
+  }
+  if (state.theme === 'nanquim') return 'rabisco';
+  return EXT[state.theme] ? state.theme : 'webdiet';
+}
+function syncBrandBar(forceId) {
+  const atual = forceId || brandOfTheme();
+  document.querySelectorAll('#brandBar button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.brand === atual)));
+}
+async function chooseBrand(brand) {
+  const gen = document.getElementById('view-gen');
+  const genAberto = gen && !gen.hidden;
+  if (brand === 'rabisco') {
+    await chooseTheme('nanquim');
+    if (window.TNTShell) window.TNTShell.go('texto');
+  } else {
+    await chooseTheme(brand);
+    if (genAberto && window.TNTGen && window.TNTGen.setTema) await window.TNTGen.setTema(brand);
+  }
+  syncBrandBar(brand === 'rabisco' ? 'rabisco' : undefined);
+}
 function unlockedThemeId() { const V = window.TNTVault; if (!V || !V.isUnlocked()) return null; const ids = Object.keys(EXT); return ids.length ? ids[0] : null; }
 function applyUnlockedToNewProject() { // projeto novo abre no tema destravado (v1.7); nada muda se o usuário já escolheu outro tema
   if (!newProject) return;
@@ -2774,6 +2820,7 @@ function init() {
   bindSeg('sigC', 'c', 'sigCorner');
   bindSeg('tmode', 'm', 'mode', () => { glyphCache.key = ''; });
   document.querySelectorAll('#theme button').forEach(b => b.onclick = () => chooseTheme(b.dataset.t));
+  document.querySelectorAll('#brandBar button').forEach(b => b.onclick = () => chooseBrand(b.dataset.brand));
   { const lk = $('#vmLockT'); if (lk) lk.onclick = () => window.TNTVault && window.TNTVault.lock(); if (window.TNTVault) { window.TNTVault.on('lock', () => { if (EXT[state.theme]) applyTheme('webdiet'); }); window.TNTVault.on('unlock', vaultUI); window.TNTVault.on('unlock', applyUnlockedToNewProject); vaultUI(); } }
   document.querySelectorAll('#acShape button').forEach(b => b.onclick = () => autoSetShape(b.dataset.s));
   [['acPos', (v) => autoAdj('pos', v / 100)], ['acSize', (v) => autoAdj('sz', v / 100)], ['acSp', (v) => autoAdj('sp', v / 100)]].forEach(([id, fn]) => {
@@ -2915,7 +2962,7 @@ function restoreTexto() { // troca o projeto atual pelo guardado (e guarda o atu
     return true;
   } catch (e) { return false; }
 }
-window.TNT = Object.assign(window.TNT || {}, { VERSION, toast, WD_LOGO, importTexto, renderExport, restoreTexto, focusText, registerTheme, refresh: () => requestRender(), setChrome, chromeName: () => chromeName, applyBrowserTheme });
+window.TNT = Object.assign(window.TNT || {}, { VERSION, toast, WD_LOGO, importTexto, renderExport, restoreTexto, focusText, registerTheme, refresh: () => requestRender(), setChrome, chromeName: () => chromeName, applyBrowserTheme, syncBrandBar, chooseBrand });
 window.__tnt = { debugGlyphs, state, applyTheme, applyVariant, applyLayout, autoRun, autoShow, autoBuild, autoCurve, autoHandleList, autoHit, autoDragStart, autoDragMove, autoDragEnd, autoAdj, autoReadjust, autoSetShape, curAm, autoUI, undo, restartTexto, stashTexto, getAuto: () => auto, layoutBlock, geometry: { filterPoints, chaikin, resample, buildPath, pointAt, layoutGlyphs, textPeriod, validateTrace }, renderPNG, drawScene, setFormat, ensureFont, syncUI, rebuildBg, requestRender, setWorkImage, pickMime, VERSION };
 })();
 </script>

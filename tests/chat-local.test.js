@@ -248,4 +248,15 @@ ok(/id="marcas"/.test(html) && /data-marca="rabisco"/.test(html) &&
 ok(/montagem-rabisco/.test(html) && /videos-recentes/.test(html),
   'card Rabisco monta o reel com vídeo local recente');
 
+
+const indexHtml = require('fs').readFileSync(__dirname + '/../index.html', 'utf8');
+ok(/id="brandBar"/.test(indexHtml) && /data-brand="viviomed"/.test(indexHtml) &&
+   /data-brand="webdiet"/.test(indexHtml) && /data-brand="rabisco"/.test(indexHtml) &&
+   /header\.top\{position:sticky/.test(indexHtml),
+  'app: seletor dos 3 temas fixo no topo, sempre visível');
+ok(/function chooseBrand/.test(indexHtml) && /chooseTheme\('nanquim'\)/.test(indexHtml) &&
+   /TNTGen\.setTema/.test(indexHtml),
+  'topo troca editor e gerador; Rabisco é o nanquim');
+ok(/#marcas\{[^}]*position:sticky/.test(html), 'chat: seletor de marca grudado no topo');
+
 console.log('chat-local tests OK (' + n + ' checagens)');
