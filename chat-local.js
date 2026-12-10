@@ -214,6 +214,32 @@ function applyBrand(found, marca) {
   return { tipo: found.tipo, spec: spec, raw: found.raw };
 }
 
+// ---- direção de arte da marca: a bíblia (direcao-arte/<marca>.md) traz um bloco
+// ```json lido aqui. O chat assume look, planos e proibições da marca da sessão.
+function parseArtConfig(md) {
+  var m = /```json\s*([\s\S]*?)```/.exec(String(md || ''));
+  if (!m) return null;
+  try {
+    var cfg = JSON.parse(m[1]);
+    return cfg && cfg.planos && cfg.marca ? cfg : null;
+  } catch (e) { return null; }
+}
+function artDirectionContext(cfg) {
+  if (!cfg || !cfg.planos) return '';
+  var p = cfg.paleta || {};
+  var planos = Object.keys(cfg.planos).map(function (k) {
+    return k + ' (' + String(cfg.planos[k].lente || '').replace(' lens', '') + '): ' + String(cfg.planos[k].composicao || '');
+  });
+  return [
+    'DIREÇÃO DE ARTE DA MARCA ' + cfg.nome + ' (' + cfg.handle + '). Nesta sessão você assume o moodboard dela inteiro, sem misturar com outra marca.',
+    'Paleta: base ' + (p.base || '') + ', acento ' + (p.acento || '') + '. Look: ' + (cfg.look || '') + '.',
+    'Realismo obrigatório: ' + (cfg.realismo || '') + '.',
+    'Planos de foto disponíveis: ' + planos.join(' | ') + '.',
+    'Ao escrever cena_foto e cada "cena", descreva como roteiro de ensaio fotográfico em inglês: plano, quem ou o quê, ação simples, ambiente, luz, ângulo. Alterne os planos entre as telas (pessoa, objeto ou comida, mesa vista de cima, ambiente, tecnologia) e nunca repita cena.',
+    'Nunca na foto: ' + (cfg.negativo || '') + '.'
+  ].join('\n');
+}
+
 function buildPostLink(found, WDSpec, base, marca) {
   base = base || './';
   if (!found) return null;
@@ -649,6 +675,7 @@ var api = {
   SYSTEM_PROMPT: SYSTEM_PROMPT,
   MARCAS: MARCAS, MARCA_PADRAO: MARCA_PADRAO, marcaInfo: marcaInfo, detectBrand: detectBrand,
   systemPromptFor: systemPromptFor, applyBrand: applyBrand,
+  parseArtConfig: parseArtConfig, artDirectionContext: artDirectionContext,
   HELPER_VERSION: HELPER_VERSION, HELPER_MEDIA_ENDPOINTS: HELPER_MEDIA_ENDPOINTS,
   HELPER_RESTART_CMD: HELPER_RESTART_CMD,
   assessHelper: assessHelper, isUnknownEndpoint: isUnknownEndpoint,

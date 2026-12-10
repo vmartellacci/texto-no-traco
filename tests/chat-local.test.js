@@ -259,4 +259,22 @@ ok(/function chooseBrand/.test(indexHtml) && /chooseTheme\('nanquim'\)/.test(ind
   'topo troca editor e gerador; Rabisco é o nanquim');
 ok(/#marcas\{[^}]*position:sticky/.test(html), 'chat: seletor de marca grudado no topo');
 
+
+// ---- o chat herda a marca do tema atual e assume a direção de arte dela
+const fsA = require('fs'), pathA = require('path');
+['viviomed', 'webdiet'].forEach(function (id) {
+  const cfg = C.parseArtConfig(fsA.readFileSync(pathA.join(__dirname, '..', 'direcao-arte', id + '.md'), 'utf8'));
+  ok(cfg && cfg.marca === id && cfg.planos.retrato && cfg.planos.tech, 'bíblia ' + id + ' tem bloco JSON válido com planos');
+  const ctx = C.artDirectionContext(cfg);
+  ok(ctx.indexOf(cfg.nome) >= 0 && ctx.indexOf(cfg.handle) >= 0 && /Planos de foto disponíveis/.test(ctx) && /Nunca na foto/.test(ctx),
+    'contexto de arte ' + id + ' leva nome, planos e proibições');
+});
+ok(/#121418/.test(C.artDirectionContext(C.parseArtConfig(fsA.readFileSync(pathA.join(__dirname, '..', 'direcao-arte', 'viviomed.md'), 'utf8')))) &&
+   /#E4482B/.test(C.artDirectionContext(C.parseArtConfig(fsA.readFileSync(pathA.join(__dirname, '..', 'direcao-arte', 'webdiet.md'), 'utf8')))),
+  'cada marca leva a própria paleta, sem misturar');
+ok(C.parseArtConfig('sem bloco') === null && C.parseArtConfig('```json\n{quebrado\n```') === null, 'bíblia inválida vira null, nunca erro');
+ok(/function syncChatLink/.test(indexHtml) && /'chat-local\.html\?marca='/.test(indexHtml) && /syncChatLink\(atual\)/.test(indexHtml),
+  'app: o link do chat leva a marca do tema atual');
+ok(/loadArt\(marcaAtual\)/.test(html) && /theme-color/.test(html), 'chat: carrega a direção de arte da marca e pinta o tema do navegador');
+
 console.log('chat-local tests OK (' + n + ' checagens)');

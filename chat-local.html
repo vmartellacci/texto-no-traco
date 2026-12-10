@@ -265,7 +265,7 @@ body.mascote-off .chips{padding-right:20px}
   <button id="send" type="submit">Enviar</button>
 </form>
 <div class="foot">
-  <span id="marcaFoot">Modelo local: Splash · qwen4-35b-a3b · VivioMed é o padrão · formato sempre perguntado se você não disser.</span>
+  <span id="marcaFoot">Modelo local: Splash · qwen4-35b-a3b · a marca segue o tema do app · formato sempre perguntado se você não disser.</span>
   <button id="clear" type="button">Limpar conversa</button>
   <button id="back" type="button">Voltar ao app</button>
 </div>
@@ -308,8 +308,24 @@ try {
   else if (C.MARCAS[marcaSessao]) marcaAtual = marcaSessao;
 } catch (e) {}
 
+var artCfg = {};
+function loadArt(id) {
+  if (artCfg[id] !== undefined) return Promise.resolve(artCfg[id]);
+  return fetch('direcao-arte/' + id + '.md', { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.text() : ''; })
+    .then(function (t) { artCfg[id] = C.parseArtConfig(t); return artCfg[id]; })
+    .catch(function () { artCfg[id] = null; return null; });
+}
+var TEMA_COR = { viviomed: '#121418', webdiet: '#26292a', rabisco: '#F6F1E7' };
 function setMarca(id, avisar) {
   var m = C.marcaInfo(id);
+  (function () {
+    var mt = document.querySelector('meta[name="theme-color"]');
+    if (!mt) { mt = document.createElement('meta'); mt.name = 'theme-color'; document.head.appendChild(mt); }
+    mt.content = TEMA_COR[m.id] || TEMA_COR.viviomed;
+    document.title = 'Ême · ' + m.nome + ' local';
+    loadArt(m.id);
+  })();
   var mudou = m.id !== marcaAtual;
   marcaAtual = m.id;
   try { sessionStorage.setItem('chatLocal.marca', m.id); } catch (e) {}
@@ -319,8 +335,8 @@ function setMarca(id, avisar) {
   });
   document.getElementById('marcaTitulo').textContent = '· ' + m.nome + ' local';
   document.getElementById('marcaSub').textContent = m.id === 'viviomed'
-    ? 'Marca padrão: VivioMed. Toque em outra marca para trocar só nesta sessão.'
-    : 'Nesta sessão: ' + m.nome + ' (' + m.handle + '). O padrão continua VivioMed.';
+    ? 'Marca: VivioMed, a do tema do app. Toque em outra marca para trocar só nesta sessão.'
+    : 'Marca: ' + m.nome + ' (' + m.handle + '), a do tema do app. Toque em outra para trocar só nesta sessão.';
   document.getElementById('marcaFoot').textContent =
     'Modelo local: Splash · qwen4-35b-a3b · marca desta sessão: ' + m.nome +
     ' · formato sempre perguntado se você não disser.';
@@ -336,7 +352,7 @@ function setMarca(id, avisar) {
   });
   if (avisar && mudou) {
     bubble('sys', 'Marca desta sessão: ' + m.nome + ' (' + m.handle + ') · ' +
-      m.identidade + '. O padrão continua VivioMed.');
+      m.identidade + '. O chat segue o tema do app quando você abre por lá.');
     scroll();
   }
 }
@@ -1176,6 +1192,8 @@ function runTurn(text, anexos) {
           '; preferências aprendidas: ' + ((m.preferencias || []).join('; ') || 'nenhuma') + '.');
       }
     }).catch(function () {});
+  }).then(function () {
+    return loadArt(marcaAtual).then(function (cfg) { if (cfg) extras.push(C.artDirectionContext(cfg)); });
   }).then(function () {
     var lembra = text.match(/^\s*(?:lembra|anota|guarda)(?:\s+que)?\s+(.+)$/i);
     if (lembra) agentFetch('/api/agente/memoria', { preferencia: lembra[1] }).catch(function () {});

@@ -2597,6 +2597,12 @@ function syncBrandBar(forceId) {
   const atual = forceId || brandOfTheme();
   document.querySelectorAll('#brandBar button').forEach(b =>
     b.setAttribute('aria-pressed', String(b.dataset.brand === atual)));
+  syncChatLink(atual);
+}
+// O chat herda a marca do tema atual: WebDiet no app abre o chat já na identidade WebDiet.
+function syncChatLink(marca) {
+  const c = document.getElementById('chatLocalCard');
+  if (c) c.href = 'chat-local.html?marca=' + encodeURIComponent(marca || brandOfTheme());
 }
 async function chooseBrand(brand) {
   const gen = document.getElementById('view-gen');
@@ -2611,6 +2617,7 @@ async function chooseBrand(brand) {
   syncBrandBar(brand === 'rabisco' ? 'rabisco' : undefined);
 }
 window.TNTBrand = { choose: chooseBrand, current: brandOfTheme, sync: syncBrandBar };
+{ const cc = document.getElementById('chatLocalCard'); if (cc) { cc.addEventListener('click', () => syncChatLink()); syncChatLink(); } }
 function unlockedThemeId() { const V = window.TNTVault; if (!V || !V.isUnlocked()) return null; const ids = Object.keys(EXT); return ids.length ? ids[0] : null; }
 function applyUnlockedToNewProject() { // projeto novo abre no tema destravado (v1.7); nada muda se o usuário já escolheu outro tema
   if (!newProject) return;
