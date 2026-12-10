@@ -45,8 +45,12 @@ try:
     import midia_local as midia
 except Exception:  # sem o módulo, o agente segue só com texto e avisa
     midia = None
+try:
+    import workflows_marcas as workflows
+except Exception:  # workflows por marca indisponíveis, resto segue
+    workflows = None
 
-VERSAO_AJUDANTE = 9
+VERSAO_AJUDANTE = 10
 ENDPOINTS = ["/api/status", "/api/versao", "/api/buscar", "/api/abrir", "/api/fotos",
              "/api/midia/status", "/api/midia/foto", "/api/midia/gerar-imagem",
              "/api/midia/editorial", "/api/midia/magica", "/api/midia/video", "/api/midia/video/status",
@@ -61,7 +65,9 @@ ENDPOINTS = ["/api/status", "/api/versao", "/api/buscar", "/api/abrir", "/api/fo
              "/api/instagram/publish", "/api/instagram/delete",
              "/api/instagram/connect",
              "/api/remoto/login", "/api/remoto/logout", "/api/remoto/senha",
-             "/api/remoto/status", "/api/ollama/chat"]
+             "/api/remoto/status", "/api/ollama/chat",
+             "/api/workflow/catalogo", "/api/workflow/rabisco",
+             "/api/workflow/viviomed", "/api/workflow/webdiet"]
 # Proxy do Instagram: o app local (127.0.0.1) não chama o Worker direto do
 # navegador (CORS só libera a origem pública). O helper repassa só estas
 # rotas fixas, com a chave que o navegador já manda no cabeçalho. Nada de
@@ -1386,8 +1392,8 @@ def midia_status():
             "saidas": str(midia.SAIDAS)}
 
 
-def _job_imagem(cena, formato):
-    r = midia.gerar_ou_fallback(cena, formato)
+def _job_imagem(cena, formato, marca=None):
+    r = midia.gerar_ou_fallback(cena, formato, marca=marca)
     if r.get("imagem"):
         r["imagem"] = {**r["imagem"], "url": "/midia/" + r["imagem"]["nome"]}
         r["escolhida"] = {"titulo": "Imagem gerada no Draw Things", "url": r["imagem"]["url"],
@@ -1411,8 +1417,9 @@ def _magica(spec, cena, formato="post", gerar_fn=None, fotos_fn=None):
         ((spec.get("capa") or {}).get("headline") or ""), cena or spec.get("cena_foto") or "")
     contextos = midia.contextos_do_spec(spec)
     cenas = midia.cenas_distintas(cena_base, contextos)
+    marca = "viviomed" if str(spec.get("tema") or "") == "viviomed" else "webdiet"
     imagens = midia.gerar_imagens_distintas(
-        cenas, formato, gerar_fn=gerar_fn, fotos_fn=fotos_fn)
+        cenas, formato, gerar_fn=gerar_fn, fotos_fn=fotos_fn, marca=marca)
     for ctx, imagem in zip(contextos, imagens):
         imagem["rotulo"] = ctx["rotulo"]
         imagem["slide"] = ctx["slide"]
@@ -2191,6 +2198,10 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/versao":
             base = getattr(self, "directory", None) or str(Path(__file__).resolve().parent)
             return self._json(200, versao_app(base))
+        if path == "/api/workflow/catalogo":
+            if workflows is None:
+                return self._json(502, {"ok": False, "erro": "Workflows das marcas indisponíveis neste Mac."})
+            return self._json(200, {"ok": True, **workflows.catalogo()})
         if path == "/api/splash/status":
             return self._json(200, splash_status())
         if path == "/api/metrics":
@@ -2245,7 +2256,9 @@ class Handler(SimpleHTTPRequestHandler):
                         "/api/midia/reels", "/api/midia/videos-recentes", "/api/midia/montagem-rabisco",
                         "/api/midia/video", "/api/midia/abrir-pasta",
                         "/api/midia/video/instalar-modelo", "/api/agente/rodar", "/api/agente/memoria", "/api/agente/config",
-                        "/api/splash/start", "/api/splash/stop") and not fila_match and not cancelar_match:
+                        "/api/splash/start", "/api/splash/stop",
+                        "/api/workflow/rabisco", "/api/workflow/viviomed",
+                        "/api/workflow/webdiet") and not fila_match and not cancelar_match:
             return self._json(404, {"ok": False, "codigo": "endpoint_desconhecido",
                                     "versao": VERSAO_AJUDANTE, "erro": "Endpoint desconhecido."})
         try:
@@ -2280,7 +2293,8 @@ class Handler(SimpleHTTPRequestHandler):
                 _exigir_midia()
                 cena = midia.cena_editorial(payload.get("texto") or "", payload.get("cena") or "")
                 formato = payload.get("formato") or "post"
-                return self._json(200, _novo_job(lambda progresso=None: _job_imagem(cena, formato)))
+                marca = str(payload.get("marca") or "").lower() or None
+                return self._json(200, _novo_job(lambda progresso=None: _job_imagem(cena, formato, marca)))
             elif path == "/api/midia/editorial":
                 _exigir_midia()
                 cena = str(payload.get("cena") or "").strip()
@@ -2333,6 +2347,28 @@ class Handler(SimpleHTTPRequestHandler):
                 subprocess.run(["/usr/bin/open", str(midia.SAIDAS)],
                                capture_output=True, timeout=20)
                 return self._json(200, {"ok": True, "pasta": str(midia.SAIDAS)})
+            elif path.startswith("/api/workflow/"):
+                if workflows is None:
+                    raise ValueError("Workflows das marcas indisponíveis neste Mac.")
+                marca = path.rsplit("/", 1)[-1]
+                if marca == "rabisco":
+                    frase = str(payload.get("frase") or "").strip()
+                    if not frase:
+                        raise ValueError("Faltou a frase do Victor, exata.")
+                    conceito = payload.get("conceito") or None
+                    return self._json(200, _novo_job(
+                        lambda progresso=None: workflows.produzir_rabisco(
+                            frase, conceito, progresso=progresso),
+                        tipo="workflow-rabisco"))
+                cena = str(payload.get("cena") or "").strip()
+                manchete = str(payload.get("manchete") or "").strip()
+                if not cena or not manchete:
+                    raise ValueError("Faltou cena ou manchete do cartão.")
+                apoio = str(payload.get("apoio") or "")
+                return self._json(200, _novo_job(
+                    lambda progresso=None: workflows.produzir_editorial(
+                        marca, cena, manchete, apoio, progresso=progresso),
+                    tipo="workflow-" + marca))
             elif path == "/api/agente/rodar":
                 if _agent_state["rodando"]:
                     return self._json(200, {"ok": True, "rodando": True,
@@ -2373,6 +2409,21 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(502, {"ok": False, "erro": str(e) or "A ferramenta falhou agora. Tente de novo."})
 
 
+def _vigia_jobs_rabisco():
+    """Sobe o vigia de jobs Rabisco (~/IA-Local/jobs/watcher.py) junto do
+    ajudante, com o Python do ComfyUI (tem Pillow). Se cair, religa."""
+    watcher = Path.home() / "IA-Local" / "jobs" / "watcher.py"
+    py = Path.home() / "IA-Local" / "comfyui" / ".venv" / "bin" / "python"
+    while True:
+        try:
+            if watcher.is_file():
+                subprocess.run([str(py if py.is_file() else sys.executable), str(watcher)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+        time.sleep(5)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Ajudante local do chat VivioMed")
     ap.add_argument("--port", type=int, default=8765)
@@ -2400,6 +2451,7 @@ def main():
     threading.Thread(target=_vigia_codigo, args=(codigo_base, server),
                      daemon=True).start()
     threading.Thread(target=_agendador, daemon=True).start()
+    threading.Thread(target=_vigia_jobs_rabisco, daemon=True).start()  # montagem/arte Rabisco local
     threading.Thread(target=_amostrador_cpu, daemon=True).start()
     print(f"Ême (VivioMed local) em http://127.0.0.1:{args.port}/ (app + ferramentas de busca)", flush=True)
     try:

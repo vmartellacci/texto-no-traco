@@ -245,6 +245,20 @@ body.mascote-off .chips{padding-right:20px}
   <div class="queue" id="queue"></div>
 </section>
 
+<section id="workflows" aria-label="Workflows das marcas" style="margin:10px 14px;padding:12px 14px;border:1px solid rgba(198,244,50,.35);border-radius:14px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <strong>Workflows das marcas</strong>
+    <span style="opacity:.75;font-size:.85em">um toque, 100% local no seu Mac · VivioMed é o padrão, WebDiet só quando você pedir</span>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+    <button type="button" class="wfBtn" data-marca="viviomed">Nova peça VivioMed</button>
+    <button type="button" class="wfBtn" data-marca="webdiet">Nova peça WebDiet</button>
+    <button type="button" class="wfBtn" data-marca="rabisco">Nova arte Rabisco</button>
+  </div>
+  <div id="wfStatus" role="status" style="margin-top:8px;font-size:.9em;opacity:.85"></div>
+  <div id="wfResultado" style="margin-top:8px"></div>
+</section>
+
 <main id="log" aria-live="polite"></main>
 
 <div class="chips" id="chips">
@@ -698,7 +712,7 @@ function postCard(found, media, marcaCard) {
       b.disabled = true; b.textContent = 'Gerando no Draw Things…';
       setMascot('atento', 'gerando imagem…');
       callHelper('/api/midia/gerar-imagem',
-        { cena: C.cenaFromSpec(atual), formato: atual.tipo === 'reels' || atual.tipo === 'story' ? 'reels' : 'post' })
+        { cena: C.cenaFromSpec(atual), marca: m.id, formato: atual.tipo === 'reels' || atual.tipo === 'story' ? 'reels' : 'post' })
         .then(function (r) { return pollJob(r); })
         .then(function (r) {
           b.disabled = false; b.textContent = 'Gerar imagem local';
@@ -1040,7 +1054,7 @@ function runTool(tool) {
   if (tool.ferramenta === 'buscar_web') return callHelper('/api/buscar', { consulta: tool.consulta });
   if (tool.ferramenta === 'abrir_pagina') return callHelper('/api/abrir', { url: tool.url });
   if (tool.ferramenta === 'gerar_imagem_local') {
-    return callHelper('/api/midia/gerar-imagem', { cena: tool.consulta, formato: 'post' })
+    return callHelper('/api/midia/gerar-imagem', { cena: tool.consulta, formato: 'post', marca: marcaAtual })
       .then(function (r) { return pollJob(r); });
   }
   return callHelper('/api/fotos', { consulta: tool.consulta });
@@ -1666,6 +1680,48 @@ function restaurarAposAtualizacao() {
 }
 
 setMarca(marcaAtual, false);
+// Workflows dedicados por marca: um toque, produção local com progresso.
+(function () {
+  var status = document.getElementById('wfStatus');
+  var resultado = document.getElementById('wfResultado');
+  function pedir(marca) {
+    var payload = {};
+    if (marca === 'rabisco') {
+      var frase = prompt('Sua frase, exata, palavra por palavra:');
+      if (!frase) return;
+      payload.frase = frase;
+    } else {
+      var manchete = prompt('Manchete direta, fato primeiro:');
+      if (!manchete) return;
+      var cena = prompt('Objeto do tema pra foto editorial (em inglês funciona melhor):');
+      if (!cena) return;
+      payload.manchete = manchete; payload.cena = cena;
+      payload.apoio = prompt('Apoio com fonte e número (opcional):') || '';
+    }
+    status.textContent = 'Produzindo no seu Mac…';
+    resultado.innerHTML = '';
+    callHelper('/api/workflow/' + marca, payload).then(function (r) {
+      return pollJob(r, 400, function (j) {
+        if (j.mensagem) status.textContent = j.mensagem;
+      });
+    }).then(function (r) {
+      if (!r || !r.ok) {
+        status.textContent = (r && r.erro) || 'Não saiu desta vez. Tenta de novo.';
+        return;
+      }
+      status.textContent = 'Pronta pra você julgar. Nada foi publicado.';
+      var img = document.createElement('img');
+      img.src = r.url_local + '?v=' + Date.now();
+      img.alt = 'Peça ' + marca + ' produzida localmente';
+      img.style.maxWidth = '320px'; img.style.borderRadius = '12px';
+      resultado.appendChild(img);
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.wfBtn'), function (b) {
+    b.addEventListener('click', function () { pedir(b.getAttribute('data-marca')); });
+  });
+})();
+
 renderHistory();
 restaurarAposAtualizacao();
 checkStatus();

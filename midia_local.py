@@ -39,6 +39,11 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+try:  # direção de arte por marca (prompt completo + verificação de aparência)
+    import direcao_arte as direcao
+except Exception:  # sem o módulo, mantém os prompts antigos
+    direcao = None
+
 UA = "VivioMedLocal/1.0 (app local no Mac do Victor; midia a pedido dele)"
 SAIDAS = Path(os.environ.get("VIVIOMED_SAIDAS") or (Path.home() / "IA-Local" / "saidas"))
 DRAWTHINGS_URL = os.environ.get("DRAWTHINGS_URL", "http://127.0.0.1:7860")
@@ -723,7 +728,8 @@ def _post_drawthings(payload, timeout=600):
         return json.loads(resp.read(60_000_000).decode("utf-8", "ignore"))
 
 
-def gerar_imagem_local(cena, formato="post", seed=None, post_fn=None, saida_dir=None, preset=None):
+def gerar_imagem_local(cena, formato="post", seed=None, post_fn=None, saida_dir=None, preset=None,
+                       marca=None, variacao=0, _tentativa=0):
     """Gera a imagem editorial no Draw Things (FLUX.2 klein local).
     Sem Draw Things acessível, levanta RuntimeError honesto com o passo
     para ligar; quem chama faz fallback para foto de banco.
@@ -732,14 +738,23 @@ def gerar_imagem_local(cena, formato="post", seed=None, post_fn=None, saida_dir=
     cena = str(cena or "").strip()
     if not cena:
         raise ValueError("Faltou a cena da imagem.")
+    dirigido = None
     if preset:
         largura, altura = _TAMANHOS_FOTO.get(str(formato or "post").lower(), _TAMANHOS_FOTO["post"])
         prompt = prompt_foto_editorial(cena, preset)
         negativo = _NEG_FOTO_EDITORIAL
+        if marca and direcao:  # preset de foto + identidade da marca
+            dirigido = direcao.expandir(marca, cena, plano=preset, variacao=variacao)
     else:
         largura, altura = _TAMANHOS.get(str(formato or "post").lower(), _TAMANHOS["post"])
         prompt = prompt_imagem_viviomed(cena)
         negativo = "text, letters, words, logo, watermark, smiling people, cartoon, illustration, cluttered, amateur"
+        if direcao:  # padrão: VivioMed; WebDiet quando a marca da sessão pedir
+            marca = marca or "viviomed"
+            dirigido = direcao.expandir(marca, cena, variacao=variacao)
+    if dirigido and dirigido["expandido"]:
+        # pedido curto vira roteiro de ensaio completo (luz, lente, cor, composição)
+        prompt, negativo = dirigido["prompt"], dirigido["negativo"] or negativo
     payload = {
         "prompt": prompt,
         "negative_prompt": negativo,
@@ -772,9 +787,24 @@ def gerar_imagem_local(cena, formato="post", seed=None, post_fn=None, saida_dir=
     nome = ("editorial-" if preset else "viviomed-") + datetime.now().strftime("%Y%m%d-%H%M%S%f") + ".png"
     arquivo = destino / nome
     arquivo.write_bytes(dados)
-    return {"arquivo": str(arquivo), "nome": nome, "prompt": prompt,
-            "cena": cena, "largura": largura, "altura": altura,
-            "fonte": "Draw Things · FLUX.2 klein local"}
+    resultado = {"arquivo": str(arquivo), "nome": nome, "prompt": prompt,
+                 "cena": cena, "largura": largura, "altura": altura,
+                 "marca": marca, "plano": (dirigido or {}).get("plano"),
+                 "fonte": "Draw Things · FLUX.2 klein local"}
+    if dirigido and dirigido["expandido"]:
+        try:  # filtro de aparência: escuro e crocante, pretos estourados, mancha verde
+            av = direcao.avaliar_aparencia(arquivo, marca)
+        except Exception:
+            av = None  # imagem ilegível para o Pillow: segue sem filtro
+        if av:
+            resultado["aparencia"] = av
+            if not av["aprovado"] and _tentativa < 2:
+                base = int(seed) if seed is not None else 1234567
+                return gerar_imagem_local(
+                    cena, formato, seed=base + 104729 * (_tentativa + 1), post_fn=post_fn,
+                    saida_dir=saida_dir, preset=preset, marca=marca,
+                    variacao=variacao + 1, _tentativa=_tentativa + 1)
+    return resultado
 
 
 # ------------------------------------------------------------ recorte do sujeito (macOS Vision)
@@ -823,10 +853,11 @@ def recortar_sujeito(arquivo, saida=None, rodar_fn=None):
 
 
 def gerar_foto_com_recorte(cena, preset="retrato", formato="post", seed=None,
-                           gerar_fn=None, recortar_fn=None, saida_dir=None):
+                           gerar_fn=None, recortar_fn=None, saida_dir=None, marca=None):
     """Foto editorial local + recorte do sujeito, prontos para o efeito de profundidade."""
+    extra = {"marca": marca} if marca else {}
     foto = (gerar_fn or gerar_imagem_local)(cena, formato=formato, seed=seed,
-                                            saida_dir=saida_dir, preset=preset)
+                                            saida_dir=saida_dir, preset=preset, **extra)
     recorte = (recortar_fn or recortar_sujeito)(foto["arquivo"])
     return {"foto": {**foto, "url": "/midia/" + foto["nome"]},
             "recorte": {**recorte, "url": "/midia/" + recorte["nome"]}}
@@ -843,7 +874,7 @@ def _drawthings_indisponivel(erro):
 
 
 def gerar_ou_fallback(cena, formato="post", post_fn=None, saida_dir=None,
-                      fotos_fn=None, log_path=None):
+                      fotos_fn=None, log_path=None, marca=None):
     """Geração local é o caminho principal: 2 tentativas com seed nova
     antes de qualquer banco, erro real no log. Banco só entra aprovado
     na trava AAA; sem foto aprovada, devolve ok=False com o motivo, em
@@ -853,7 +884,8 @@ def gerar_ou_fallback(cena, formato="post", post_fn=None, saida_dir=None,
     for tentativa in range(2):
         try:
             imagem = gerar_imagem_local(cena, formato, seed=seed_base + tentativa * 7919,
-                                        post_fn=post_fn, saida_dir=saida_dir)
+                                        post_fn=post_fn, saida_dir=saida_dir,
+                                        marca=marca, variacao=tentativa)
             return {"ok": True, "origem": "gerada_local", "imagem": imagem,
                     "fallback": False, "tentativas": tentativa + 1}
         except Exception as e:
@@ -984,7 +1016,7 @@ def _url_da_imagem(item):
 
 
 def gerar_imagens_distintas(cenas, formato="post", gerar_fn=None, fotos_fn=None,
-                            saida_dir=None, progresso_fn=None, log_path=None):
+                            saida_dir=None, progresso_fn=None, log_path=None, marca=None):
     """Uma imagem por cena, nunca a mesma em duas telas, nunca foto lixo.
 
     Geração local é o caminho principal: 2 tentativas por tela com seed
@@ -1000,7 +1032,8 @@ def gerar_imagens_distintas(cenas, formato="post", gerar_fn=None, fotos_fn=None,
     {url, cena, origem, aviso?} (url vazia = tela sem foto)."""
     cenas = [str(c or "").strip() for c in (cenas or [])]
     gerar = gerar_fn or (lambda cena, seed: gerar_imagem_local(
-        cena, formato, seed=seed, saida_dir=saida_dir))
+        cena, formato, seed=seed, saida_dir=saida_dir, marca=marca,
+        variacao=int(seed or 0) % 97))  # seed muda a cada tentativa: muda também a variação do ensaio
     buscar = fotos_fn or (lambda cena: buscar_fotos_pontuadas(cena, quantas=8))
     imagens, hashes, urls = [], set(), set()
     dt_indisponivel, motivo_dt = False, ""
