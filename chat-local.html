@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ême · VivioMed local</title>
+<title>Ême · post local, qualquer marca</title>
 <link rel="stylesheet" href="fontes.css">
 <style>
 :root{
@@ -60,6 +60,22 @@ main{flex:1 1 auto;min-height:0;overflow-y:auto;padding:18px 124px 18px 20px;dis
 form{flex:0 0 auto;display:flex;gap:10px;padding:10px 20px 8px}
 textarea{flex:1;min-width:0;resize:none;background:var(--panel);border:1px solid var(--line);border-radius:16px;color:var(--ink);font:400 16px/1.45 var(--fb);padding:10px 16px;max-height:140px}
 textarea:focus{outline:2px solid var(--lima);outline-offset:0}
+/* seletor de marca: um toque, identidade da marca na tela inteira */
+#marcas{flex:0 0 auto;position:sticky;top:0;z-index:30;background:var(--bg);display:flex;gap:8px;align-items:center;padding:10px 20px 0}
+#marcas .rotulo{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--mute)}
+#marcas button{flex:1 1 0;min-height:46px;border-radius:14px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font:700 14px var(--fb);cursor:pointer;padding:6px 8px;line-height:1.15}
+#marcas button small{display:block;font-weight:500;font-size:11px;color:var(--mute);margin-top:2px}
+#marcas button[aria-pressed="true"]{border-color:var(--lima);box-shadow:inset 0 0 0 1px var(--lima)}
+#marcas button[aria-pressed="true"] small{color:var(--lima)}
+body[data-marca="webdiet"]{--bg:#26292a;--panel:#2e3233;--panel2:#343839;--lima:#E4482B;--mute:#A8ADAB}
+body[data-marca="webdiet"] .msg.user,body[data-marca="webdiet"] #send,body[data-marca="webdiet"] .postcard a.open,body[data-marca="webdiet"] #agent button.pri,body[data-marca="webdiet"] #queueBadge{color:#FFF7F0}
+body[data-marca="rabisco"]{--bg:#F6F1E7;--panel:#FFFAF0;--panel2:#FFFDF7;--ink:#1C1A17;--mute:#6E675C;--lima:#1C1A17;--line:rgba(28,26,23,.16)}
+body[data-marca="rabisco"] .dot{background:#C81E1E}
+body[data-marca="rabisco"] .msg.user,body[data-marca="rabisco"] #send,body[data-marca="rabisco"] .postcard a.open,body[data-marca="rabisco"] #agent button.pri,body[data-marca="rabisco"] #queueBadge{color:#F6F1E7}
+body[data-marca="rabisco"] .msg code,body[data-marca="rabisco"] #alert code,body[data-marca="rabisco"] #updateAlert code{background:rgba(28,26,23,.08)}
+body[data-marca="rabisco"] header h1,body[data-marca="rabisco"] .postcard h2{font-family:"Fraunces",Georgia,serif}
+.postcard select{width:100%;margin-top:10px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 14px var(--fb);padding:8px 10px}
+@media (max-width:560px){#marcas{padding:8px 14px 0}#marcas .rotulo{display:none}#marcas button{min-height:44px;font-size:13px}}
 #attach{flex:0 0 auto;align-self:flex-end;width:44px;height:44px;border-radius:50%;background:var(--panel);border:1px solid var(--line);color:var(--ink);font:400 20px/1 var(--fb);cursor:pointer}
 #attach:hover{border-color:var(--lima)}#attach:disabled{opacity:.5;cursor:default}
 #anexos{display:flex;flex-wrap:wrap;gap:8px;padding:6px 20px 0}#anexos:empty{display:none}
@@ -189,13 +205,20 @@ body.mascote-off .chips{padding-right:20px}
 <header>
   <span class="dot" aria-hidden="true"></span>
   <div>
-    <h1>Ême <em>· VivioMed local</em></h1>
-    <div class="sub">Sou o Ême, presente aqui na janela. Busco, monto a peça com foto e vídeo no seu Mac. Publicar só com a sua aprovação.</div>
+    <h1>Ême <em id="marcaTitulo">· VivioMed local</em></h1>
+    <div class="sub" id="marcaSub">Marca padrão: VivioMed. Toque em outra marca para trocar só nesta sessão.</div>
   </div>
   <span id="versaoSelo" hidden title="Versão do app neste Mac. Mudou no disco, a tela recarrega sozinha quando você estiver ocioso."></span>
   <div class="status" id="status" role="status"><span class="sdot"></span><span id="statusTxt">Conferindo o Splash…</span></div>
   <button type="button" id="modelOff" title="Liga o Splash e carrega o modelo somente quando você tocar; tocando de novo, desliga e libera a memória.">Ligar modelo</button>
 </header>
+
+<nav id="marcas" aria-label="Marca do post">
+  <span class="rotulo">Marca</span>
+  <button type="button" data-marca="viviomed" aria-pressed="true">VivioMed<small>@vivio.med · padrão</small></button>
+  <button type="button" data-marca="webdiet" aria-pressed="false">WebDiet<small>@webdiet.com.br</small></button>
+  <button type="button" data-marca="rabisco" aria-pressed="false">Rabisco<small>@vicmartellacci · pessoal</small></button>
+</nav>
 
 <div id="updateAlert" hidden role="alert">
   <b>Último reinício manual.</b> O ajudante local que está rodando neste Mac é antigo e ainda não se atualiza sozinho. Rode esta linha uma vez no Terminal e recarregue a página. Depois disso, toda mudança reflete no app sozinha:
@@ -242,7 +265,7 @@ body.mascote-off .chips{padding-right:20px}
   <button id="send" type="submit">Enviar</button>
 </form>
 <div class="foot">
-  <span>Modelo local: Splash · qwen4-35b-a3b · tema VivioMed sempre · formato sempre perguntado se você não disser.</span>
+  <span id="marcaFoot">Modelo local: Splash · qwen4-35b-a3b · VivioMed é o padrão · formato sempre perguntado se você não disser.</span>
   <button id="clear" type="button">Limpar conversa</button>
   <button id="back" type="button">Voltar ao app</button>
 </div>
@@ -274,6 +297,53 @@ var KEY = 'chatLocal.v1';
 var history = [];
 try { history = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { history = []; }
 var busy = false, online = false;
+// Marca da sessão: VivioMed por padrão, sempre. Troca só por toque no
+// seletor ou pedido explícito na mensagem, e só vale nesta sessão
+// (sessionStorage): fechar e abrir volta para VivioMed.
+var marcaAtual = C.MARCA_PADRAO;
+try {
+  var marcaUrl = new URLSearchParams(location.search).get('marca');
+  var marcaSessao = sessionStorage.getItem('chatLocal.marca');
+  if (C.MARCAS[marcaUrl]) marcaAtual = marcaUrl;
+  else if (C.MARCAS[marcaSessao]) marcaAtual = marcaSessao;
+} catch (e) {}
+
+function setMarca(id, avisar) {
+  var m = C.marcaInfo(id);
+  var mudou = m.id !== marcaAtual;
+  marcaAtual = m.id;
+  try { sessionStorage.setItem('chatLocal.marca', m.id); } catch (e) {}
+  document.body.dataset.marca = m.id;
+  document.querySelectorAll('#marcas button').forEach(function (b) {
+    b.setAttribute('aria-pressed', String(b.dataset.marca === m.id));
+  });
+  document.getElementById('marcaTitulo').textContent = '· ' + m.nome + ' local';
+  document.getElementById('marcaSub').textContent = m.id === 'viviomed'
+    ? 'Marca padrão: VivioMed. Toque em outra marca para trocar só nesta sessão.'
+    : 'Nesta sessão: ' + m.nome + ' (' + m.handle + '). O padrão continua VivioMed.';
+  document.getElementById('marcaFoot').textContent =
+    'Modelo local: Splash · qwen4-35b-a3b · marca desta sessão: ' + m.nome +
+    ' · formato sempre perguntado se você não disser.';
+  input.placeholder = m.id === 'rabisco'
+    ? 'Sua frase, do seu jeito, e o formato: texto, Reels ou Story…'
+    : 'Tema, formato, o que você quer para a ' + m.nome + '…';
+  var chips = document.getElementById('chips');
+  chips.innerHTML = '';
+  m.chips.forEach(function (texto) {
+    var b = document.createElement('button');
+    b.className = 'chip'; b.type = 'button'; b.textContent = texto;
+    chips.appendChild(b);
+  });
+  if (avisar && mudou) {
+    bubble('sys', 'Marca desta sessão: ' + m.nome + ' (' + m.handle + ') · ' +
+      m.identidade + '. O padrão continua VivioMed.');
+    scroll();
+  }
+}
+document.getElementById('marcas').addEventListener('click', function (e) {
+  var b = e.target.closest('button[data-marca]');
+  if (b) setMarca(b.dataset.marca, true);
+});
 var helperOutdated = false, helperChecked = false;
 
 function save() { try { localStorage.setItem(KEY, JSON.stringify(history.slice(-40))); } catch (e) {} }
@@ -399,20 +469,23 @@ function fotoCap(f) {
           f.autor || '', (f.motivos || []).slice(0, 2).join(', ')].filter(Boolean).join(' · ');
 }
 
-function postCard(found, media) {
+function postCard(found, media, marcaCard) {
   media = media || {};
-  var problems = C.specProblem(found, S);
+  var m = C.marcaInfo(marcaCard || marcaAtual);
+  found = C.applyBrand(found, m.id);
+  var problems = C.specProblem(found, S, m.id);
   if (problems.length) { invalidSpecCard(problems, media.retryText); return; }
   var atual = found;
-  var v = C.validateSpec(atual, S);
+  var v = C.validateSpec(atual, S, m.id);
   var capa = (atual.spec && atual.spec.capa) || {};
   var card = document.createElement('div'); card.className = 'postcard';
   var tag = document.createElement('div'); tag.className = 'tag';
-  tag.textContent = 'Peça pronta · ' + C.tipoLabel(atual.tipo) + ' · VivioMed';
+  tag.textContent = 'Peça pronta · ' + C.tipoLabel(atual.tipo) + ' · ' + m.nome + ' · ' + m.handle;
   var h = document.createElement('h2');
   h.textContent = (atual.tipo === 'texto' ? atual.spec.text : capa.headline || 'Sem manchete').replace(/\*/g, '');
   var p = document.createElement('p');
-  p.textContent = atual.tipo === 'texto' ? 'Frase no tema VivioMed, do jeito que você escreveu.'
+  p.textContent = (atual.tipo === 'texto' || m.id === 'rabisco')
+    ? 'Frase do jeito que você escreveu · ' + m.identidade + '.'
     : [capa.tag, capa.sub].filter(Boolean).join(' · ');
   card.appendChild(tag); card.appendChild(h); card.appendChild(p);
 
@@ -438,7 +511,7 @@ function postCard(found, media) {
       (f.origem ? ' · <a href="' + C.escapeHtml(f.origem) + '" target="_blank" rel="noopener">origem</a>' : '');
     alts.querySelectorAll('button').forEach(function (b) { b.classList.remove('sel'); });
     if (btn) btn.classList.add('sel');
-    abrir.href = C.buildPostLink(atual, S, './');
+    abrir.href = C.buildPostLink(atual, S, './', m.id);
   }
   if (fotos.length) {
     midiaBox.appendChild(imgMain); midiaBox.appendChild(cap);
@@ -453,7 +526,7 @@ function postCard(found, media) {
     });
     if (fotos.length > 1) midiaBox.appendChild(alts);
     card.appendChild(midiaBox);
-  } else if (atual.tipo !== 'texto') {
+  } else if (atual.tipo !== 'texto' && m.id !== 'rabisco') {
     cap.textContent = media.aviso || 'Sem foto nesta peça ainda. Toque em "Buscar foto" ou "Gerar imagem local".';
     midiaBox.appendChild(cap); card.appendChild(midiaBox);
   }
@@ -545,12 +618,12 @@ function postCard(found, media) {
   }
   var row = document.createElement('div'); row.className = 'row';
   var abrir = document.createElement('a'); abrir.className = 'open';
-  abrir.href = C.buildPostLink(atual, S, './');
+  abrir.href = C.buildPostLink(atual, S, './', m.id);
   abrir.onclick = function () {
     fetch('/api/agente/memoria', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ultimo_tipo: atual.tipo }) }).catch(function () {});
   };
-  abrir.textContent = (fotos.length || atual.tipo === 'texto')
+  abrir.textContent = (fotos.length || atual.tipo === 'texto' || m.id === 'rabisco')
     ? 'Abrir no app e aprovar →' : 'Abrir SEM foto (não recomendado) →';
   row.appendChild(abrir);
   if (fotos.length) mostrarFoto(fotos[0], alts.querySelector('button'));
@@ -632,7 +705,7 @@ function postCard(found, media) {
     var producao = cartaoProducao();
     var urls = fotos.map(function (f) { return f.url_local || f.url; });
     callHelper('/api/midia/reels', {
-      spec: atual.spec, fotos: urls, cena: C.cenaFromSpec(atual),
+      marca: m.id, spec: atual.spec, fotos: urls, cena: C.cenaFromSpec(atual),
       manchete: capa.headline || '', fonte: capa.tag || ''
     }).then(function (r) {
       return pollJob(r, 180, function (j) {
@@ -650,7 +723,47 @@ function postCard(found, media) {
         scroll();
       });
   }
-  if (!atual.spec.legenda && atual.tipo !== 'texto') {
+  if (m.id === 'rabisco' && (atual.tipo === 'reels' || atual.tipo === 'story')) {
+    var selVideo = document.createElement('select');
+    selVideo.setAttribute('aria-label', 'Vídeo local para montar o reel');
+    selVideo.innerHTML = '<option value="">Procurando vídeos locais recentes…</option>';
+    card.appendChild(selVideo);
+    callHelper('/api/midia/videos-recentes', {}).then(function (r) {
+      var videos = (r && r.videos) || [];
+      selVideo.innerHTML = '';
+      if (!videos.length) {
+        selVideo.innerHTML = '<option value="">Nenhum vídeo local recente em Downloads/saídas</option>';
+        return;
+      }
+      videos.forEach(function (v, i) {
+        var op = document.createElement('option');
+        op.value = v.arquivo;
+        op.textContent = (i === 0 ? 'Mais recente: ' : '') + v.nome;
+        selVideo.appendChild(op);
+      });
+    });
+    botaoMidia('Montar reel com frase e assinatura', function (b) {
+      if (!selVideo.value) { bubble('sys', 'Escolha um vídeo local primeiro (o clipe do LTX em Downloads).'); return; }
+      b.disabled = true; b.textContent = 'Montando no seu Mac…';
+      setMascot('atento', 'montando o reel…');
+      callHelper('/api/midia/montagem-rabisco',
+        { video: selVideo.value, frase: atual.spec.text })
+        .then(function (r) { return pollJob(r, 180); })
+        .then(function (r) {
+          b.disabled = false; b.textContent = 'Montar reel com frase e assinatura';
+          if (r && r.ok && r.url) {
+            mostrarVideo({ url: r.url, duracao: '', telas: 1,
+              aviso: 'Frase e assinatura em fonte real, sobre o seu clipe local.' });
+            bubble('sys', 'Reel montado no seu Mac: ' + r.nome + ' em ~/IA-Local/saidas. Assiste e aprova.');
+          } else if (!(r && r.outdated)) {
+            bubble('sys', (r && r.erro) || 'A montagem não saiu agora.');
+            setMascot('erro', 'montagem falhou', 6000);
+          }
+          scroll();
+        });
+    });
+  }
+  if (!atual.spec.legenda && atual.tipo !== 'texto' && m.id !== 'rabisco') {
     var wl = document.createElement('div'); wl.className = 'warn';
     wl.textContent = 'Peça sem legenda: o Publicar no app vai confirmar antes de postar só com a manchete.';
     card.appendChild(wl);
@@ -1010,12 +1123,12 @@ function askOllama(messages, body) {
 // Turno completo: busca determinística antes do modelo + loop de
 // ferramentas (máx. 3, sem repetir a mesma consulta).
 function runTurn(text, anexos) {
-  var plan = C.searchPlan(text);
+  var plan = C.searchPlan(text, marcaAtual);
   var extras = [];
   var studies = [];
 
   function preSearch() {
-    if (!C.wantsSearch(text)) return Promise.resolve();
+    if (!C.wantsSearch(text, marcaAtual)) return Promise.resolve();
     if (anexos && anexos.length && !/\b(post|carrossel|reels|story|cart[aã]o|pauta|estudo|artigo|pubmed|busca|pesquis)/i.test(text)) return Promise.resolve();
     setMascot('atento', 'buscando estudos…');
     var note = bubble('sys', 'Buscando estudos sobre ' + plan.label + '…');
@@ -1066,7 +1179,7 @@ function runTurn(text, anexos) {
   }).then(function () {
     var lembra = text.match(/^\s*(?:lembra|anota|guarda)(?:\s+que)?\s+(.+)$/i);
     if (lembra) agentFetch('/api/agente/memoria', { preferencia: lembra[1] }).catch(function () {});
-    var messages = C.buildMessages(history, studies, extras);
+    var messages = C.buildMessages(history, studies, extras, marcaAtual);
     if (anexos && anexos.length) aplicarAnexos(messages, anexos);
     var body = bubble('assistant', '');
     body.classList.add('typing'); body.textContent = 'Pensando no seu Mac…';
@@ -1078,7 +1191,7 @@ function runTurn(text, anexos) {
         var tool = C.extractToolBlock(full);
         if (!tool || toolCount >= 3 || used[tool.signature]) {
           var foundNow = C.extractSpecBlock(full);
-          var problemsNow = foundNow ? C.specProblem(foundNow, S) : [];
+          var problemsNow = foundNow ? C.specProblem(foundNow, S, marcaAtual) : [];
           if (foundNow && problemsNow.length && !specCorrected) {
             specCorrected = true;
             bubble('sys', 'A peça veio incompleta (' + problemsNow.join('; ') + '). Pedindo a correção ao modelo…');
@@ -1129,18 +1242,18 @@ function runTurn(text, anexos) {
       var visible = C.stripToolBlock(C.stripSpecBlock(full));
       setAiText(body, visible || (found ? 'Montei o post. Confere e aprova no app:' : '(sem resposta do modelo)'));
       history.push({ role: 'assistant', content: full }); save();
-      var finalProblems = found ? C.specProblem(found, S) : [];
+      var finalProblems = found ? C.specProblem(found, S, marcaAtual) : [];
       if (found && finalProblems.length) {
         invalidSpecCard(finalProblems, text);
         scroll();
         return null;
       }
-      if (found && found.tipo !== 'texto' && !found.spec.foto && helperOutdated) {
+      if (found && found.tipo !== 'texto' && marcaAtual !== 'rabisco' && !found.spec.foto && helperOutdated) {
         postCard(found, { retryText: text });
         scroll();
         return null;
       }
-      if (found && found.tipo !== 'texto' && !found.spec.foto) {
+      if (found && found.tipo !== 'texto' && marcaAtual !== 'rabisco' && !found.spec.foto) {
         return fazerMagica(found).then(function (r) {
           if (r && r.ok && r.spec) {
             var geradas = (r.imagens || []).filter(function (im) { return im.url; }).length;
@@ -1290,6 +1403,8 @@ function sendText(text) {
   var anexos = pend.slice();
   if (!text && anexos.length) text = 'Analise o que enviei em anexo e me diga o que dá para fazer com isso.';
   if (!text || busy) return;
+  var marcaPedida = C.detectBrand(text);
+  if (marcaPedida && marcaPedida !== marcaAtual) setMarca(marcaPedida, true);
   if (!online) {
     bubble('sys', 'O modelo está desligado para economizar memória e energia. Toque em “Ligar modelo” antes de conversar.');
     scroll();
@@ -1318,7 +1433,10 @@ input.addEventListener('keydown', function (e) {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendText(input.value); }
 });
 document.getElementById('chips').addEventListener('click', function (e) {
-  if (e.target.classList.contains('chip')) sendText(e.target.textContent);
+  if (!e.target.classList.contains('chip')) return;
+  var texto = e.target.textContent;
+  if (/:\s*$/.test(texto)) { input.value = texto; input.focus(); return; }
+  sendText(texto);
 });
 document.getElementById('clear').onclick = function () {
   history = []; save(); renderHistory();
@@ -1529,6 +1647,7 @@ function restaurarAposAtualizacao() {
   if (atualizado) { bubble('sys', 'App atualizado ✓'); scroll(); }
 }
 
+setMarca(marcaAtual, false);
 renderHistory();
 restaurarAposAtualizacao();
 checkStatus();

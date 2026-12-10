@@ -108,25 +108,131 @@ function stripSpecBlock(text) {
 }
 
 // Link que abre o post no app local, no tipo certo. WDSpec vem de spec.js.
-function buildPostLink(found, WDSpec, base) {
+// ---- marcas: VivioMed é o padrão sempre. Trocar é escolha explícita
+// do Victor (seletor de um toque ou pedido na mensagem) e vale para a
+// sessão, sem virar novo padrão silencioso.
+var MARCA_PADRAO = 'viviomed';
+var MARCAS = {
+  viviomed: {
+    id: 'viviomed', nome: 'VivioMed', handle: '@vivio.med', tema: 'viviomed',
+    themeTexto: 'viviomed', swatch: 'lima', variant: 'lima', cientifica: true,
+    identidade: 'preto #121418 com lima #C6F432, Fraunces, foto editorial',
+    chips: ['Busca uma pauta forte de hoje', 'Quero um post sobre GLP-1 e massa magra',
+      'Faz um cartão sobre sono e peso', 'Monta um carrossel sobre creatina',
+      'Faz um Reels sobre GLP-1 e massa magra']
+  },
+  webdiet: {
+    id: 'webdiet', nome: 'WebDiet', handle: '@webdiet.com.br', tema: 'webdiet',
+    themeTexto: 'webdiet', swatch: 'grafite', variant: 'grafite', cientifica: true,
+    identidade: 'grafite e coral, Fraunces, símbolo da marca',
+    chips: ['Busca uma pauta forte de hoje', 'Faz um cartão sobre proteína e saciedade',
+      'Monta um carrossel sobre creatina', 'Faz um Reels sobre sono e peso']
+  },
+  rabisco: {
+    id: 'rabisco', nome: 'Rabisco', handle: '@vicmartellacci', tema: null,
+    themeTexto: 'nanquim', swatch: 'claro', variant: 'grafite', cientifica: false,
+    identidade: 'papel off-white, traço preto rabiscado, frase cursiva, assinatura com ponto vermelho',
+    chips: ['Quero um texto no traço com esta frase: ',
+      'Faz um Reels com esta frase: ', 'Faz um Story com esta frase: ']
+  }
+};
+
+function marcaInfo(marca) {
+  return MARCAS[String(marca || '').toLowerCase()] || MARCAS[MARCA_PADRAO];
+}
+
+// Marca dita explicitamente na mensagem, ou null (sem dizer, fica a atual).
+function detectBrand(text) {
+  var t = ' ' + norm(text) + ' ';
+  if (/\brabisco\b|vicmartellacci|insta(gram)? pessoal|meu insta|poesia visual/.test(t)) return 'rabisco';
+  if (/\bwebdiet\b|web diet/.test(t)) return 'webdiet';
+  if (/\bviviomed\b|vivio\.med|vivio med/.test(t)) return 'viviomed';
+  return null;
+}
+
+var PROMPT_WEBDIET = [
+  'Você é o Ême, a IA local dentro do app texto no traço, rodando no Mac do Victor. Nesta sessão a marca é a WebDiet (@webdiet.com.br), porque ele escolheu trocar. Fale português brasileiro, direto e humano. Nada de entusiasmo demais.',
+  '',
+  'REGRAS QUE NÃO QUEBRAM:',
+  '1. Marca WebDiet nesta sessão: grafite e coral, Fraunces, símbolo da marca, @webdiet.com.br na arte. Não use preto com lima nem @vivio.med.',
+  '2. Formato SEMPRE perguntado se ele não disser: carrossel científico, post com cartão, Reels, Story ou texto no traço.',
+  '3. Manchete nunca promete mais que o estudo entrega. Sem clickbait. Nunca invente estudo, número, autor ou revista; use só o material do contexto. Nunca diga que não consegue buscar nem peça PDF/DOI/link como primeira resposta: você tem ferramentas de busca.',
+  '4. Foto editorial distinta por tela, nunca repetida, close do objeto do tema, fundo limpo, luz premium. Descreva a cena em cena_foto, em inglês.',
+  '5. Publicar só com aprovação do Victor. Intercale o tipo de post ao sugerir pauta.',
+  '',
+  'Ferramentas: emita UM bloco tool-json e pare (buscar_web, abrir_pagina, buscar_fotos, gerar_imagem_local), como no fluxo VivioMed.',
+  'Ao gerar, uma frase curta e UM bloco spec-json no fim, sem texto depois:',
+  '```spec-json',
+  '{"tipo":"cartao","tema":"webdiet","handle":"@webdiet.com.br","layout":"cartao","swatch":"grafite","formato":"post","cena_foto":"healthy breakfast bowl close up editorial","capa":{"tag":"Estudo · Revista Ano","headline":"Manchete curta com *destaque*","sub":"Desenho do estudo, amostra","rodape":""},"legenda":"Legenda completa, curta, com a fonte."}',
+  '```',
+  'Carrossel: tipo "carrossel" com slides. Reels/Story: tipo "reels"/"story". Texto: {"tipo":"texto","text":"a frase exata","theme":"webdiet","format":"story"}.',
+  'Se ele só quiser conversar, conversar.'
+].join('\n');
+
+var PROMPT_RABISCO = [
+  'Você é o Ême, a IA local dentro do app texto no traço, rodando no Mac do Victor. Nesta sessão a marca é o Rabisco, o Instagram pessoal dele (@vicmartellacci): poesia visual. Fale português brasileiro, direto e humano, sem entusiasmo demais.',
+  '',
+  'REGRAS QUE NÃO QUEBRAM:',
+  '1. A frase é dele, palavra por palavra. Nunca complete, reescreva, suavize ou corrija a frase que ele mandar. Se ele não mandar frase, peça a frase ou ofereça ideias curtas para ele escolher; a escolhida entra exatamente como ele aprovar.',
+  '2. Formato SEMPRE perguntado se ele não disser: texto no traço (post), Reels ou Story.',
+  '3. Identidade: papel off-white texturizado, traço preto solto e rabiscado, frase manuscrita cursiva centralizada abaixo do desenho, assinatura pequena com ponto vermelho. Sem foto de banco, sem manchete científica, sem @ na arte.',
+  '4. Nada de busca de estudo aqui. Se ele pedir ideia, proponha 3 frases curtas no universo dele (paciência, silêncio, crescimento lento, fins que abrem caminho) e espere a escolha.',
+  '5. Publicar só com aprovação do Victor. Legenda curta, uma ou duas linhas, sem hashtag em excesso.',
+  '',
+  'Ao gerar, uma frase curta e UM bloco spec-json no fim, sem texto depois:',
+  '```spec-json',
+  '{"tipo":"texto","text":"a frase, exatamente como o Victor escreveu","theme":"nanquim","format":"post","legenda":"Legenda curta."}',
+  '```',
+  'Para Reels, tipo "reels" com o mesmo campo text (a frase exata) e legenda; a montagem do vídeo local, com frase e assinatura em fonte real sobre o clipe do Mac, é feita pelo app. Para Story, tipo "story".',
+  'Se ele só quiser conversar, conversar.'
+].join('\n');
+
+function systemPromptFor(marca) {
+  var id = marcaInfo(marca).id;
+  if (id === 'webdiet') return PROMPT_WEBDIET;
+  if (id === 'rabisco') return PROMPT_RABISCO;
+  return SYSTEM_PROMPT;
+}
+
+// Aplica a identidade da marca no spec: tema, @ e variante seguem a
+// marca sempre, mesmo se o modelo escrever outra coisa.
+function applyBrand(found, marca) {
+  if (!found) return found;
+  var m = marcaInfo(marca);
+  var spec = Object.assign({}, found.spec);
+  if (found.tipo === 'texto' || (m.id === 'rabisco' && (found.tipo === 'reels' || found.tipo === 'story'))) {
+    spec.theme = m.themeTexto;
+    if (m.id === 'rabisco') delete spec.handle;
+    else spec.handle = m.handle;
+    if (!spec.format) spec.format = found.tipo === 'texto' ? 'post' : 'story';
+  } else {
+    if (m.tema && m.tema !== 'webdiet') spec.tema = m.tema;
+    else delete spec.tema;
+    spec.handle = m.handle;
+    spec.swatch = m.swatch;
+  }
+  return { tipo: found.tipo, spec: spec, raw: found.raw };
+}
+
+function buildPostLink(found, WDSpec, base, marca) {
   base = base || './';
   if (!found) return null;
-  if (found.tipo === 'texto') {
+  var m = marcaInfo(marca);
+  found = applyBrand(found, m.id);
+  if (found.tipo === 'texto' || (m.id === 'rabisco' && (found.tipo === 'reels' || found.tipo === 'story'))) {
     var o = found.spec;
     var q = new URLSearchParams();
     q.set('text', String(o.text || ''));
-    q.set('theme', 'viviomed');
-    if (o.format) q.set('format', String(o.format));
+    q.set('theme', m.themeTexto);
+    q.set('format', String(o.format || (found.tipo === 'texto' ? 'post' : 'story')));
     if (o.mode) q.set('mode', String(o.mode));
+    if (m.id !== 'rabisco') q.set('handle', m.handle);
     return base + '#texto?' + q.toString();
   }
   var spec = Object.assign({}, found.spec);
   delete spec.tipo;
   delete spec.cena_foto;
   if (SPEC_TIPO[found.tipo]) spec.formato = 'story';
-  spec.tema = 'viviomed';
-  if (!spec.handle) spec.handle = '@vivio.med';
-  if (!spec.swatch) spec.swatch = 'lima';
   if (spec.foto && (!spec.layout || /^(tipografico|tipográfico|limpo)$/i.test(spec.layout))) spec.layout = 'sobre';
   var enc = WDSpec && WDSpec.encodeSpec ? WDSpec.encodeSpec(spec) : b64url(JSON.stringify(spec));
   return base + '#' + (SPEC_TIPO[found.tipo] || found.tipo) + '?spec=' + enc;
@@ -141,14 +247,17 @@ function b64url(str) {
 }
 
 // Valida o spec gerado com o mesmo validador do app. Devolve {ok, warnings, errors}.
-function validateSpec(found, WDSpec) {
+function validateSpec(found, WDSpec, marca) {
   if (!found) return { ok: false, warnings: [], errors: ['sem spec'] };
   if (!WDSpec) return { ok: true, warnings: [], errors: [] };
-  if (found.tipo === 'texto') {
-    var t = WDSpec.normalizeTexto({ text: found.spec.text, theme: 'viviomed', format: found.spec.format, mode: found.spec.mode });
+  var m = marcaInfo(marca);
+  found = applyBrand(found, m.id);
+  if (found.tipo === 'texto' || (m.id === 'rabisco' && (found.tipo === 'reels' || found.tipo === 'story'))) {
+    var t = WDSpec.normalizeTexto({ text: found.spec.text, theme: m.themeTexto, format: found.spec.format, mode: found.spec.mode, handle: found.spec.handle });
     return { ok: t.ok, warnings: t.warnings || [], errors: t.errors || [] };
   }
-  var spec = Object.assign({}, found.spec, { tema: 'viviomed' });
+  var spec = Object.assign({}, found.spec);
+  if (m.tema && m.tema !== 'webdiet') spec.tema = m.tema; else delete spec.tema;
   delete spec.tipo;
   delete spec.cena_foto;
   var r = WDSpec.normalizeSpec(SPEC_TIPO[found.tipo] || found.tipo, spec);
@@ -187,10 +296,11 @@ function isUnknownEndpoint(result) {
 
 // Spec que nunca pode virar card "peça pronta": sem capa, sem manchete
 // ou sem a frase. Devolve a lista de problemas (vazia = peça de verdade).
-function specProblem(found, WDSpec) {
+function specProblem(found, WDSpec, marca) {
   if (!found || !found.spec) return ['a peça veio sem spec'];
   var problems = [];
-  if (found.tipo === 'texto') {
+  var m = marcaInfo(marca);
+  if (found.tipo === 'texto' || (m.id === 'rabisco' && (found.tipo === 'reels' || found.tipo === 'story'))) {
     if (!String(found.spec.text || '').trim()) problems.push('falta a frase da peça');
   } else {
     var capa = found.spec.capa;
@@ -203,7 +313,7 @@ function specProblem(found, WDSpec) {
       problems.push('falta a legenda (campo "legenda" do spec, ela viaja até o botão Publicar)');
     }
   }
-  var v = validateSpec(found, WDSpec);
+  var v = validateSpec(found, WDSpec, m.id);
   (v.errors || []).forEach(function (e) {
     if (problems.indexOf(e) < 0) problems.push(e);
   });
@@ -314,8 +424,8 @@ function studiesContext(studies) {
   return lines.join('\n');
 }
 
-function buildMessages(history, studies, extras) {
-  var msgs = [{ role: 'system', content: SYSTEM_PROMPT }];
+function buildMessages(history, studies, extras, marca) {
+  var msgs = [{ role: 'system', content: systemPromptFor(marca) }];
   var ctx = studiesContext(studies);
   if (ctx) msgs.push({ role: 'system', content: ctx });
   (extras || []).forEach(function (e) {
@@ -337,7 +447,8 @@ function broadPautaIntent(text) {
   return /pauta|novidade|o que saiu|que saiu|de hoje|forte de hoje|noticia|atualidade|recente|ultim[oa]s? (estudo|noticia|novidade)/.test(t);
 }
 
-function wantsSearch(text) {
+function wantsSearch(text, marca) {
+  if (!marcaInfo(marca).cientifica) return false; // Rabisco não busca estudo
   var t = norm(text).trim();
   if (/^(sim|pode|vai|ok|aprovado|aprovo|isso|esse|essa|o primeiro|a primeira|a segunda|o segundo|1|2|3)\b/.test(t)) return false;
   if (broadPautaIntent(t)) return true;
@@ -348,7 +459,7 @@ function wantsSearch(text) {
 }
 
 // Plano de busca determinístico para a mensagem do Victor.
-function searchPlan(text) {
+function searchPlan(text, marca) {
   var broad = broadPautaIntent(text);
   var terms = searchTerms(text);
   var topic = terms.join(' ');
@@ -357,7 +468,7 @@ function searchPlan(text) {
       broad: true, topic: '',
       studiesUrl: europePmcRecentUrl(),
       webQuery: '"GLP-1" obesity endocrinology',
-      label: 'pautas recentes da VivioMed'
+      label: 'pautas recentes da ' + marcaInfo(marca).nome
     };
   }
   return {
@@ -536,6 +647,8 @@ var api = {
   SPLASH_URL: SPLASH_URL, PROVIDER: PROVIDER,
   OLLAMA_URL: OLLAMA_URL, MODEL: MODEL, OLLAMA_MODEL: OLLAMA_MODEL,
   SYSTEM_PROMPT: SYSTEM_PROMPT,
+  MARCAS: MARCAS, MARCA_PADRAO: MARCA_PADRAO, marcaInfo: marcaInfo, detectBrand: detectBrand,
+  systemPromptFor: systemPromptFor, applyBrand: applyBrand,
   HELPER_VERSION: HELPER_VERSION, HELPER_MEDIA_ENDPOINTS: HELPER_MEDIA_ENDPOINTS,
   HELPER_RESTART_CMD: HELPER_RESTART_CMD,
   assessHelper: assessHelper, isUnknownEndpoint: isUnknownEndpoint,

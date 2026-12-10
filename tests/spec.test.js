@@ -38,4 +38,7 @@ t = S.normalizeTexto({}); ok(!t.ok && /text/.test(t.errors[0]), 'texto sem frase
 t = S.normalizeTexto({ spec: S.encodeSpec({ text: 'via spec', format: 'post' }) }); ok(t.ok && t.opts.text === 'via spec' && t.opts.format === 'post', 'texto via spec=');
 // specUrl
 ok(S.checkSpecUrl('https://example.com/a.json') === '', 'https ok'); ok(S.checkSpecUrl('http://example.com/a.json') !== '', 'http recusado'); ok(S.checkSpecUrl('https://localhost/a') !== '' && S.checkSpecUrl('https://192.168.0.2/a') !== '', 'local recusado'); ok(S.checkSpecUrl('lixo') !== '', 'url inválida');
+r = S.normalizeSpec('cartao', { capa: { headline: 'x' }, layout: 'tipografico', foto: '/midia/viviomed-foto-abc.jpg' });
+ok(r.foto === '/midia/viviomed-foto-abc.jpg' && r.spec.layout === 'sobre', 'foto local /midia aceita e tipográfico vira sobre');
+r = S.normalizeSpec('cartao', { capa: { headline: 'x' }, foto: '/etc/passwd' }); ok(r.foto === '', 'caminho local fora de /midia recusado');
 console.log('spec tests OK (' + n + ' checagens)');

@@ -114,7 +114,7 @@ const Gen = (function () {
   function syncUI() {
     fixHandle();
     const c = spec.capa || {};
-    applyMeta(); $$('#gTema button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === (spec.tema || 'webdiet')))); { const V = window.TNTVault, un = !!(V && V.isUnlocked()); $('#gVmLock').hidden = !un; $$('#gTema button').forEach((b) => { if (V && V.isLockable(b.dataset.v)) { const sm = b.querySelector('small'); if (sm) sm.textContent = un ? 'liberado neste aparelho' : 'protegido · senha'; } }); }
+    applyMeta(); if (window.TNT && window.TNT.syncBrandBar) window.TNT.syncBrandBar(spec.tema || 'webdiet'); $$('#gTema button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === (spec.tema || 'webdiet')))); { const V = window.TNTVault, un = !!(V && V.isUnlocked()); $('#gVmLock').hidden = !un; $$('#gTema button').forEach((b) => { if (V && V.isLockable(b.dataset.v)) { const sm = b.querySelector('small'); if (sm) sm.textContent = un ? 'liberado neste aparelho' : 'protegido · senha'; } }); }
     const set = (id, v) => { const el = $('#' + id); if (el && document.activeElement !== el) el.value = v == null ? '' : v; };
     set('gTag', c.tag); set('gHead', c.headline); set('gSub', c.sub); set('gRod', c.rodape); set('gCred', spec.credito); set('gHandle', spec.handle);
     { const X = XT(), eb = $('#gExample'); if (eb) eb.textContent = (X && X.meta && X.meta.exampleLabel) || 'Ver exemplo pronto (GLP-1 e massa magra)'; }

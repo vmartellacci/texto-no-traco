@@ -2712,3 +2712,124 @@ def produzir_video(payload, progresso_fn=None, gerar_fn=None, fotos_fn=None,
         resultado["aviso"] = " ".join(avisos)
     avisar("pronto", "Vídeo pronto.", video=video)
     return resultado
+
+
+# ---------------------------------------------------------------- Rabisco
+_FONTES_CURSIVA = [
+    os.environ.get("RABISCO_FONT_CURSIVA") or "",
+    str(Path.home() / "Library/Fonts/SnellRoundhand.ttc"),
+    "/System/Library/Fonts/Supplemental/SnellRoundhand.ttc",
+    "/System/Library/Fonts/Supplemental/Apple Chancery.ttf",
+    "/System/Library/Fonts/Supplemental/Zapfino.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Italic.ttf",
+]
+
+
+def _fonte_cursiva(tamanho):
+    from PIL import ImageFont
+    for caminho in _FONTES_CURSIVA:
+        if caminho and Path(caminho).exists():
+            try:
+                return ImageFont.truetype(caminho, tamanho)
+            except Exception:
+                continue
+    return ImageFont.load_default()
+
+
+def quebrar_frase(frase, max_chars=30):
+    """Quebra a frase em linhas para a arte, sem mudar nenhuma palavra."""
+    palavras = str(frase or "").split()
+    linhas, atual = [], ""
+    for palavra in palavras:
+        teste = (atual + " " + palavra).strip()
+        if len(teste) <= max_chars or not atual:
+            atual = teste
+        else:
+            linhas.append(atual)
+            atual = palavra
+    if atual:
+        linhas.append(atual)
+    return linhas[:4]
+
+
+def png_frase_rabisco(frase, caminho, largura=1080, altura=1920):
+    """PNG transparente: frase cursiva centralizada abaixo do desenho e
+    assinatura pequena com ponto vermelho no centro inferior.
+    A frase entra com fonte real, nunca escrita por difusão."""
+    from PIL import Image, ImageDraw
+    img = Image.new("RGBA", (largura, altura), (0, 0, 0, 0))
+    desenho = ImageDraw.Draw(img)
+    fonte = _fonte_cursiva(72)
+    linhas = quebrar_frase(frase)
+    y = int(altura * 0.615)
+    for linha in linhas:
+        caixa = desenho.textbbox((0, 0), linha, font=fonte)
+        x = (largura - (caixa[2] - caixa[0])) // 2 - caixa[0]
+        desenho.text((x, y), linha, font=fonte, fill=(30, 28, 25, 255))
+        y += 110
+    # Assinatura dele: laço fechado com um traço horizontal saindo para
+    # a direita, terminando no ponto vermelho na ponta, na mesma altura.
+    cx, cy = largura // 2 - 26, altura - 118
+    desenho.ellipse([cx - 17, cy - 17, cx + 17, cy + 17],
+                    outline=(30, 28, 25, 255), width=4)
+    desenho.line([cx + 14, cy, cx + 62, cy], fill=(30, 28, 25, 255), width=4)
+    desenho.ellipse([cx + 62, cy - 7, cx + 76, cy + 7], fill=(200, 30, 30, 255))
+    img.save(caminho)
+    return caminho
+
+
+def videos_recentes(limite=8, pastas=None):
+    """Vídeos locais recentes (LTX/Draw Things) para montar o reel
+    Rabisco sem ele precisar caçar arquivo: Downloads e saídas."""
+    pastas = pastas or [Path.home() / "Downloads", SAIDAS]
+    achados = []
+    for pasta in pastas:
+        try:
+            for arquivo in Path(pasta).glob("*.mp4"):
+                if arquivo.is_file():
+                    achados.append(arquivo)
+        except OSError:
+            continue
+    achados.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    return [{"nome": p.name, "arquivo": str(p), "bytes": p.stat().st_size}
+            for p in achados[:limite]]
+
+
+def montar_reels_rabisco(video, frase, saida_dir=None, respiro_seg=3.0,
+                         nome=None, ffmpeg=None):
+    """Montagem local do reel Rabisco: frase exata + assinatura com
+    fonte real sobre o clipe local, upscale 1080x1920 e respiro no
+    quadro final para leitura. Sem música. É o mesmo trabalho que o
+    vigia em ~/IA-Local/jobs fazia solto, agora dentro do app."""
+    ffmpeg = ffmpeg or shutil.which("ffmpeg") or (
+        "/opt/homebrew/bin/ffmpeg" if Path("/opt/homebrew/bin/ffmpeg").exists() else None)
+    if not ffmpeg:
+        raise RuntimeError("ffmpeg não encontrado neste Mac. Instale com: brew install ffmpeg")
+    try:
+        import PIL  # noqa: F401
+    except Exception:
+        raise RuntimeError(
+            "Pillow não encontrado no Python deste Mac (a frase é desenhada "
+            "com fonte real). Rode o abrir.sh, que usa o Python do ComfyUI.")
+    origem = Path(os.path.expanduser(str(video or "")))
+    if not origem.is_file():
+        raise ValueError(f"Vídeo local não encontrado: {origem}")
+    if not str(frase or "").strip():
+        raise ValueError("Falta a frase do Rabisco para montar o reel.")
+    destino = Path(saida_dir) if saida_dir else SAIDAS
+    destino.mkdir(parents=True, exist_ok=True)
+    nome = nome or ("rabisco-reels-" + datetime.now().strftime("%Y%m%d-%H%M%S") + ".mp4")
+    arquivo = destino / nome
+    with tempfile.TemporaryDirectory(prefix="rabisco-reels-") as tmp:
+        overlay = Path(tmp) / "frase.png"
+        png_frase_rabisco(frase, overlay)
+        filtro = ("[0:v]scale=1080:1920:flags=lanczos,"
+                  f"tpad=stop_mode=clone:stop_duration={float(respiro_seg):.2f}[base];"
+                  "[base][1:v]overlay=0:0,format=yuv420p[v]")
+        _rodar([ffmpeg, "-y", "-i", str(origem), "-i", str(overlay),
+                "-filter_complex", filtro, "-map", "[v]", "-map", "0:a?",
+                "-c:v", "libx264", "-profile:v", "high", "-crf", "16",
+                "-preset", "slow", "-r", "24", "-c:a", "aac", "-b:a", "192k",
+                "-shortest", "-movflags", "+faststart", str(arquivo)])
+    return {"arquivo": str(arquivo), "nome": nome, "resolucao": "1080x1920",
+            "sem_musica": True, "frase": str(frase)}

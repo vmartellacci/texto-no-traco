@@ -26,10 +26,13 @@ jobs:
           import base64, pathlib, shutil
           root = pathlib.Path('.')
           site = pathlib.Path('_site')
-          for name in ['index.html', 'gerador.js', 'gerador-ui.js', 'spec.js', 'vault.js', 'pack.js', 'README.md', 'SPEC.md', 'manifest.json', 'icon.svg', '.nojekyll']:
+          for name in ['index.html', 'inicio-temas.js', 'fontes.css', 'gerador.js', 'gerador-ui.js', 'spec.js', 'vault.js', 'pack.js', 'README.md', 'SPEC.md', 'manifest.json', 'icon.svg', '.nojekyll']:
               src = root / name
               if src.exists():
                   shutil.copy2(src, site / name)
+          if (root / 'fontes').is_dir():
+              shutil.copytree(root / 'fontes', site / 'fontes', dirs_exist_ok=True)
+              print('fontes', len(list((site / 'fontes').glob('*'))))
           for p in list(root.glob('*.png.b64')) + list((root / 'samples').glob('*.png.b64')):
               dest = site / p.with_suffix('').relative_to(root)
               dest.parent.mkdir(parents=True, exist_ok=True)

@@ -4,10 +4,9 @@
 (function () {
   'use strict';
   const LAST = 'tnt.tema.ultimo';
-  let gate = null, active = false, optional = false, choosing = false;
+  let gate = null, active = false, choosing = false;
 
   const state = () => (window.__tnt && window.__tnt.state) || null;
-  const isPoesia = () => { const s = state(); return !!(s && s.theme === 'nanquim'); };
 
   function brandNeutral() {
     const b = document.querySelector('#brand b');
@@ -39,18 +38,17 @@
     gate.querySelectorAll('[data-gate-theme]').forEach((b) => { b.disabled = !!on; });
   }
 
-  function show(opt) {
+  function show() {
     if (!gate) gate = document.getElementById('themeGate');
     if (!gate || active) return;
     active = true;
-    optional = !!opt;
     window.TNT_GATE_PENDING = true;
     if (window.TNTShell) { try { window.TNTShell.show(null); } catch (e) {} }
     const picker = document.getElementById('picker'); if (picker) picker.hidden = true;
     ['view-texto', 'view-gen', 'view-conectar', 'view-instagram'].forEach((id) => { const el = document.getElementById(id); if (el) el.hidden = true; });
     const tb = document.getElementById('typeBar'); if (tb) tb.hidden = true;
     const hb = document.getElementById('homeBtn'); if (hb) hb.hidden = true;
-    const tbtn = document.getElementById('themeBtn'); if (tbtn) tbtn.hidden = true;
+    const bb = document.getElementById('brandBar'); if (bb) bb.hidden = true;
     gate.hidden = false;
     document.documentElement.classList.remove('tnt-gate-boot');
     brandNeutral();
@@ -62,35 +60,30 @@
     if (!gate) return;
     active = false;
     gate.hidden = true;
-    const tbtn = document.getElementById('themeBtn'); if (tbtn) tbtn.hidden = false;
+    const bb = document.getElementById('brandBar'); if (bb) bb.hidden = false;
     restoreChrome();
     if (navigate === false) return;
-    if (isPoesia()) { if (window.TNTShell) window.TNTShell.show('texto'); }
+    if (state() && state().theme === 'nanquim') { if (window.TNTShell) window.TNTShell.show('texto'); }
     else if (window.TNTShell) window.TNTShell.go(null);
   }
 
   async function choose(id) {
     if (choosing) return;
-    if (!window.__tnt || !window.__tnt.applyTheme) return;
+    const B = window.TNTBrand;
+    if (!B || !B.choose) return;
     choosing = true;
     busy(true);
     try {
-      if (id === 'viviomed') {
-        const V = window.TNTVault;
-        const ok = V ? await V.ensure('viviomed') : false;
-        if (!ok) return;
-        window.__tnt.applyTheme('viviomed');
-        if (state() && state().theme !== 'viviomed') { window.TNT.toast('O tema VivioMed não carregou. Tente de novo.', 5000, true); return; }
-      } else if (id === 'nanquim') {
-        window.__tnt.applyTheme('nanquim');
-        window.TNT.setChrome('poesia', 'Poesia Visual');
-      } else {
-        window.__tnt.applyTheme('webdiet');
-      }
+      await B.choose(id);
+      const s = state();
+      const ok = id === 'viviomed' ? (s && s.theme === 'viviomed')
+        : id === 'webdiet' ? (s && s.theme === 'webdiet')
+        : (s && s.theme === 'nanquim');
+      if (!ok) return; // senha cancelada: a abertura continua aberta
       try { localStorage.setItem(LAST, id); } catch (e) {}
       window.TNT_GATE_PENDING = false;
       hide(false);
-      if (id === 'nanquim') { if (window.TNTShell) window.TNTShell.go('texto'); }
+      if (id === 'rabisco') { if (window.TNTShell) window.TNTShell.show('texto'); }
       else if (window.TNTShell) window.TNTShell.go(null);
     } finally {
       choosing = false;
@@ -104,17 +97,10 @@
     gate.querySelectorAll('[data-gate-theme]').forEach((b) => {
       b.addEventListener('click', () => { choose(b.dataset.gateTheme); });
     });
-    const tbtn = document.getElementById('themeBtn');
-    if (tbtn) tbtn.addEventListener('click', () => show(true));
-    const home = document.getElementById('homeBtn');
-    if (home) home.onclick = () => { if (isPoesia()) show(true); else if (window.TNTShell) window.TNTShell.go(null); };
     window.addEventListener('hashchange', () => { if (active) { window.TNT_GATE_PENDING = false; hide(false); } });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && active && optional && !choosing) { window.TNT_GATE_PENDING = false; hide(true); }
-    });
     const h = (location.hash || '').replace(/^#\/?/, '');
-    if (!h && !location.search) show(false);
-    else { const tb = document.getElementById('themeBtn'); if (tb) tb.hidden = false; window.TNT_GATE_PENDING = false; }
+    if (!h && !location.search) show();
+    else window.TNT_GATE_PENDING = false;
   }
 
   init();

@@ -223,7 +223,7 @@ function normalizeSpec(type, raw) {
   if (spec.layout === 'blocos' && !spec.tema) { spec.layout = type === 'cartao' ? 'cartao' : 'sobre'; r.warnings.push('layout "blocos" é de um tema protegido; usei "' + spec.layout + '"'); }
   const foto = normPhoto(r, raw.foto);
   if (foto && spec.layout === 'tipografico') { spec.layout = 'sobre'; r.warnings.push('layout: com foto, tipográfico virou Sobre a foto'); }
-  return Object.assign(r, { ok: true, spec, foto });
+  return Object.assign(r, { ok: true, spec, foto, mioloInformado: raw.miolo != null && raw.miolo !== '' });
 }
 
 // ---------- Texto no Traço: parâmetros simples (?text=&theme=...) ou { spec: "{...}" } com as mesmas chaves

@@ -18,6 +18,16 @@ O projeto (frase, ajustes e traços) é salvo sozinho neste aparelho. A foto tam
 
 Easter egg: digite `martela` na frase. Ou toque 5 vezes no nome lá em cima.
 
+## Chat local (Ême) e marcas
+
+`chat-local.html` + `agente-local.py` + `midia_local.py`: o Ême roda no Mac do Victor (Ollama/Qwen4 local, porta 8765 pelo `abrir.sh` do projeto local) e monta a peça para aprovação. Nada publica sem o toque dele.
+
+Marca em um toque, no topo do chat e na home do app: **VivioMed** (`@vivio.med`, preto com lima, tema protegido pelo cofre), **WebDiet** (`@webdiet.com.br`, grafite e coral) e **Rabisco** (`@vicmartellacci`, papel off-white, traço rabiscado, frase cursiva, assinatura com ponto vermelho). VivioMed é o padrão sempre; trocar vale só para a sessão e também acontece se ele pedir a marca na mensagem. A identidade entra na peça (tema, @ e variante), não só no rótulo. Formato é perguntado quando ele não diz.
+
+Para o Ême subir sozinho no login do Mac, uma vez só: `zsh ~/Projetos/texto-no-traco/instalar-eme-automatico.sh` (LaunchAgent `com.victor.eme-local`, religa se cair). Depois é só abrir http://127.0.0.1:8765/chat-local.html. O `abrir-eme.sh`, na mesma pasta, é o caminho de um clique: abre, religa ou instala, nessa ordem.
+
+No Rabisco, a frase é dele palavra por palavra e o reel é montado no Mac pelo agente (`/api/midia/montagem-rabisco`): frase e assinatura em fonte real sobre o clipe local mais recente de Downloads/saídas, 1080x1920, sem música.
+
 ## Limitações conhecidas
 - A gravação de vídeo precisa de Safari com iOS 14.3 ou mais novo, aberto direto no Safari (não dentro de navegadores embutidos como os do Instagram e do WhatsApp). Se não houver suporte, o app avisa e o PNG continua funcionando.
 - Em iPhones mais antigos, 1080p pode travar ou sair vazio: use a qualidade **720p**.

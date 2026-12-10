@@ -51,7 +51,8 @@ ENDPOINTS = ["/api/status", "/api/versao", "/api/buscar", "/api/abrir", "/api/fo
              "/api/midia/status", "/api/midia/foto", "/api/midia/gerar-imagem",
              "/api/midia/editorial", "/api/midia/magica", "/api/midia/video", "/api/midia/video/status",
              "/api/midia/video/instalar-modelo", "/api/midia/abrir-pasta",
-             "/api/midia/reels", "/api/midia/job/", "/api/midia/job/<id>/cancelar",
+             "/api/midia/reels", "/api/midia/videos-recentes",
+             "/api/midia/montagem-rabisco", "/api/midia/job/", "/api/midia/job/<id>/cancelar",
              "/api/agente/status",
              "/api/agente/rodar", "/api/agente/memoria", "/api/agente/config",
              "/api/metrics", "/api/splash/status", "/api/splash/start",
@@ -824,24 +825,37 @@ def _extrair_json(texto):
         return None
 
 
-def _link_do_post(tipo, spec):
+MARCAS = {
+    "viviomed": {"tema": "viviomed", "handle": "@vivio.med", "swatch": "lima", "theme": "viviomed"},
+    "webdiet": {"tema": None, "handle": "@webdiet.com.br", "swatch": "grafite", "theme": "webdiet"},
+    "rabisco": {"tema": None, "handle": "@vicmartellacci", "swatch": "claro", "theme": "nanquim"},
+}
+
+
+def _link_do_post(tipo, spec, marca="viviomed"):
     import base64
+    m = MARCAS.get(marca) or MARCAS["viviomed"]
     spec = dict(spec or {})
     spec.pop("tipo", None)
-    spec["tema"] = "viviomed"
-    spec.setdefault("handle", "@vivio.med")
-    spec.setdefault("swatch", "lima")
+    if m["tema"]:
+        spec["tema"] = m["tema"]
+    else:
+        spec.pop("tema", None)
+    spec["handle"] = m["handle"]
+    spec["swatch"] = m["swatch"]
     enc = base64.urlsafe_b64encode(
         json.dumps(spec, ensure_ascii=False).encode("utf-8")).decode().rstrip("=")
+    if tipo == "texto" or (marca == "rabisco" and tipo in SPEC_TIPO):
+        params = {"text": spec.get("text", ""), "theme": m["theme"],
+                  "format": spec.get("format", "story" if tipo in SPEC_TIPO else "post")}
+        if marca != "rabisco":
+            params["handle"] = m["handle"]
+        return f"./#texto?{urllib.parse.urlencode(params)}"
     if tipo in SPEC_TIPO:
         spec["formato"] = "story"
         enc = base64.urlsafe_b64encode(
             json.dumps(spec, ensure_ascii=False).encode("utf-8")).decode().rstrip("=")
         return f"./#cartao?spec={enc}"
-    if tipo == "texto":
-        q = urllib.parse.urlencode({"text": spec.get("text", ""), "theme": "viviomed",
-                                    "format": spec.get("format", "story")})
-        return f"./#texto?{q}"
     return f"./#{tipo}?spec={enc}"
 
 
@@ -1444,6 +1458,14 @@ def _liberar_memoria_qwen(progresso=None):
     avisar("Não consegui desligar o Qwen daqui (ele não foi ligado pelo "
            "app). Sigo mesmo assim, pode ficar mais lento.")
     return False
+
+
+def _job_montagem_rabisco(payload):
+    video = midia.montar_reels_rabisco(
+        payload.get("video") or "",
+        payload.get("frase") or payload.get("text") or "",
+        respiro_seg=float(payload.get("respiro_seg") or 3))
+    return {"ok": True, **video, "url": "/midia/" + video["nome"]}
 
 
 def _job_reels(spec, fotos, payload, progresso=None):
@@ -2220,7 +2242,8 @@ class Handler(SimpleHTTPRequestHandler):
         cancelar_match = re.match(r"^/api/midia/job/([A-Za-z0-9_-]+)/cancelar$", path)
         if path not in ("/api/buscar", "/api/abrir", "/api/fotos",
                         "/api/midia/foto", "/api/midia/gerar-imagem", "/api/midia/editorial", "/api/midia/magica",
-                        "/api/midia/reels", "/api/midia/video", "/api/midia/abrir-pasta",
+                        "/api/midia/reels", "/api/midia/videos-recentes", "/api/midia/montagem-rabisco",
+                        "/api/midia/video", "/api/midia/abrir-pasta",
                         "/api/midia/video/instalar-modelo", "/api/agente/rodar", "/api/agente/memoria", "/api/agente/config",
                         "/api/splash/start", "/api/splash/stop") and not fila_match and not cancelar_match:
             return self._json(404, {"ok": False, "codigo": "endpoint_desconhecido",
@@ -2282,6 +2305,14 @@ class Handler(SimpleHTTPRequestHandler):
                 spec = payload.get("spec") or {}
                 fotos = payload.get("fotos") or ([payload["foto"]] if payload.get("foto") else [])
                 return self._json(200, _novo_job(lambda progresso=None: _job_reels(spec, fotos, payload, progresso)))
+            elif path == "/api/midia/videos-recentes":
+                return self._json(200, {"ok": True, "videos": midia.videos_recentes()})
+            elif path == "/api/midia/montagem-rabisco":
+                if not str(payload.get("frase") or payload.get("text") or "").strip():
+                    raise ValueError("Falta a frase do Rabisco para montar o reel.")
+                if not str(payload.get("video") or "").strip():
+                    raise ValueError("Escolha o vídeo local (o clipe do LTX) para montar.")
+                return self._json(200, _novo_job(lambda progresso=None: _job_montagem_rabisco(payload)))
             elif path == "/api/midia/video":
                 _exigir_midia()
                 # valida já na porta: roteiro vazio volta erro claro, sem job
