@@ -67,6 +67,8 @@ ENDPOINTS = ["/api/status", "/api/versao", "/api/buscar", "/api/abrir", "/api/fo
              "/api/remoto/login", "/api/remoto/logout", "/api/remoto/senha",
              "/api/remoto/status", "/api/ollama/chat",
              "/api/workflow/catalogo", "/api/workflow/rabisco",
+             "/api/workflow/rabisco/aprovar", "/api/workflow/rabisco/aprendizado",
+             "/api/conversa", "/api/conversa/limpar",
              "/api/workflow/viviomed", "/api/workflow/webdiet"]
 # Proxy do Instagram: o app local (127.0.0.1) não chama o Worker direto do
 # navegador (CORS só libera a origem pública). O helper repassa só estas
@@ -90,7 +92,7 @@ UA_NAVEGADOR = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
                 "AppleWebKit/605.1.15 (KHTML, like Gecko) "
                 "Version/17.4 Safari/605.1.15")
 TIMEOUT = 10
-MAX_BODY = 64 * 1024
+MAX_BODY = 4 * 1024 * 1024  # conversa com histórico longo passa de 64 KB; imagens do publish vão por multipart
 MAX_PAGE = 1_500_000
 SPLASH_BIN = "/opt/homebrew/bin/splash"
 SPLASH_MODEL_SPEC = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M"
@@ -597,6 +599,199 @@ TIPOS = ["carrossel", "cartao", "reels", "texto", "story"]
 SPEC_TIPO = {"reels": "cartao", "story": "cartao"}
 _mem_lock = threading.Lock()
 _agent_state = {"rodando": False, "ultima_rodada": None, "ultimo_erro": None, "_slots_feitos": set()}
+
+# ---- conversa local: a janela pode fechar, a linha do tempo não pode sumir
+# Uma fita por marca. Fechar a janela não apaga o fio nem troca a marca.
+CONVERSA_ARQUIVO = Path(__file__).resolve().parent / "conversa-local.json"
+CONVERSA_MEMORIA = Path(__file__).resolve().parent / "memoria-conversa.md"
+_conversa_lock = threading.Lock()
+CONVERSA_MAX = 200
+CONVERSA_MARCAS = ("viviomed", "webdiet", "rabisco")
+# Frases gravadas só no teste da memória. Não entram na conversa de verdade.
+_CONVERSA_TESTE = {
+    "monte uma peça com gotas de água e óleo",
+    "agora faz a legenda dessa peça",
+    "teste de memória: responda só ok",
+}
+
+
+def _texto_curto(s, limite=160):
+    return " ".join(str(s or "").split())[:limite]
+
+
+def _marca_conversa(valor):
+    marca = str(valor or "").strip().lower()
+    return marca if marca in CONVERSA_MARCAS else None
+
+
+def _limpar_msgs(brutas):
+    limpas = []
+    for m in brutas or []:
+        if not isinstance(m, dict) or m.get("role") not in ("user", "assistant", "system"):
+            continue
+        c = str(m.get("content") or "")
+        if not c.strip():
+            continue
+        limpas.append({"role": m["role"], "content": c[:20000], "quando": m.get("quando") or None})
+    return limpas[-CONVERSA_MAX:]
+
+
+def _eh_conversa_teste(msgs):
+    users = [m["content"].strip() for m in msgs if m.get("role") == "user"]
+    return bool(users) and "teste de memória: responda só ok" in users and all(u in _CONVERSA_TESTE for u in users)
+
+
+def _resumo_da_conversa(mensagens):
+    """Memória curta: pedidos antigos e onde a conversa parou. Cabe no modelo mesmo com a janela fechada."""
+    if not mensagens:
+        return ""
+    corte = mensagens[:-8] if len(mensagens) > 8 else []
+    pedidos = []
+    for m in corte:
+        if m.get("role") != "user":
+            continue
+        t = _texto_curto(m.get("content"), 140)
+        if t and (not pedidos or pedidos[-1] != t):
+            pedidos.append(t)
+    onde = []
+    for m in mensagens[-8:]:
+        quem = "Victor" if m.get("role") == "user" else ("Ême" if m.get("role") == "assistant" else "sistema")
+        t = _texto_curto(m.get("content"), 180)
+        if t:
+            onde.append(f"{quem}: {t}")
+    partes = []
+    if pedidos:
+        partes.append("Pedidos anteriores:\n" + "\n".join(pedidos[-12:]))
+    if onde:
+        partes.append("Onde paramos:\n" + "\n".join(onde))
+    return "\n\n".join(partes)
+
+
+def _bloco_vazio():
+    return {"resumo": "", "mensagens": [], "atualizado": None}
+
+
+def _ler_conversas():
+    try:
+        d = json.loads(CONVERSA_ARQUIVO.read_text("utf-8"))
+        if not isinstance(d, dict):
+            raise ValueError("formato")
+    except Exception:
+        return {"versao": 2, "ativa": None, "marcas": {}}
+    if d.get("versao") == 2 and isinstance(d.get("marcas"), dict):
+        marcas = {}
+        for nome, bloco in d["marcas"].items():
+            if nome not in CONVERSA_MARCAS or not isinstance(bloco, dict):
+                continue
+            msgs = _limpar_msgs(bloco.get("mensagens"))
+            if _eh_conversa_teste(msgs):
+                continue
+            marcas[nome] = {"resumo": bloco.get("resumo") or _resumo_da_conversa(msgs),
+                            "mensagens": msgs, "atualizado": bloco.get("atualizado")}
+        ativa = _marca_conversa(d.get("ativa"))
+        if ativa not in marcas:
+            ativa = next(iter(marcas), None)
+        return {"versao": 2, "ativa": ativa, "marcas": marcas}
+    msgs = _limpar_msgs(d.get("mensagens"))
+    if _eh_conversa_teste(msgs):
+        return {"versao": 2, "ativa": None, "marcas": {}}
+    marca = _marca_conversa(d.get("marca")) or "viviomed"
+    return {"versao": 2, "ativa": marca, "marcas": {
+        marca: {"resumo": d.get("resumo") or _resumo_da_conversa(msgs),
+                "mensagens": msgs, "atualizado": d.get("atualizado")}
+    }}
+
+
+def _escrever_memoria_legivel(dados):
+    agora = datetime.now().isoformat(timespec="seconds")
+    linhas = ["# Memória da conversa local",
+              f"Atualizado em {agora}. Cada marca tem o próprio fio. A janela pode fechar.",
+              ""]
+    ativa = dados.get("ativa")
+    for nome in CONVERSA_MARCAS:
+        bloco = (dados.get("marcas") or {}).get(nome) or _bloco_vazio()
+        msgs = bloco.get("mensagens") or []
+        marca = " (aberta por último)" if nome == ativa else ""
+        linhas.append(f"## {nome}{marca} · {len(msgs)} mensagens")
+        if not msgs:
+            linhas.append("(ainda vazia)")
+            linhas.append("")
+            continue
+        if bloco.get("resumo"):
+            linhas.append(bloco["resumo"])
+            linhas.append("")
+        linhas.append("Últimas falas:")
+        for m in msgs[-8:]:
+            quem = "Victor" if m["role"] == "user" else ("Ême" if m["role"] == "assistant" else "sistema")
+            linhas.append(f"- {quem}: {_texto_curto(m['content'], 220)}")
+        linhas.append("")
+    CONVERSA_MEMORIA.write_text("\n".join(linhas).rstrip() + "\n", "utf-8")
+
+
+def _gravar_conversas(dados):
+    tmp = CONVERSA_ARQUIVO.with_suffix(".tmp")
+    tmp.write_text(json.dumps(dados, ensure_ascii=False), "utf-8")
+    tmp.replace(CONVERSA_ARQUIVO)
+    _escrever_memoria_legivel(dados)
+
+
+def _resposta_conversa(dados, marca):
+    bloco = (dados.get("marcas") or {}).get(marca) or _bloco_vazio() if marca else _bloco_vazio()
+    msgs = bloco.get("mensagens") or []
+    ativas = {nome: len((bloco_m or {}).get("mensagens") or [])
+              for nome, bloco_m in (dados.get("marcas") or {}).items()}
+    return {"ok": True, "mensagens": msgs, "resumo": bloco.get("resumo") or "",
+            "marca": marca, "ativa": dados.get("ativa"), "atualizado": bloco.get("atualizado"),
+            "total": len(msgs), "ativas": ativas,
+            "arquivo": str(CONVERSA_ARQUIVO), "memoria": str(CONVERSA_MEMORIA)}
+
+
+def carregar_conversa(marca=None):
+    with _conversa_lock:
+        dados = _ler_conversas()
+    pedida = _marca_conversa(marca)
+    marca_eff = pedida or dados.get("ativa")
+    return _resposta_conversa(dados, marca_eff)
+
+
+def salvar_conversa(payload):
+    """Guarda o fio desta marca e reescreve a memória legível. Sobrevive a fechar a janela."""
+    msgs = payload.get("mensagens") or []
+    if not isinstance(msgs, list):
+        raise ValueError("mensagens precisa ser uma lista")
+    marca = _marca_conversa(payload.get("marca")) or "viviomed"
+    limpas = _limpar_msgs(msgs)
+    if _eh_conversa_teste(limpas):
+        limpas = []
+    resumo = _resumo_da_conversa(limpas)
+    agora = datetime.now().isoformat(timespec="seconds")
+    with _conversa_lock:
+        dados = _ler_conversas()
+        dados["versao"] = 2
+        dados["ativa"] = marca
+        dados.setdefault("marcas", {})[marca] = {
+            "resumo": resumo, "mensagens": limpas, "atualizado": agora}
+        _gravar_conversas(dados)
+    return _resposta_conversa(dados, marca)
+
+
+def limpar_conversa(marca=None):
+    pedida = _marca_conversa(marca)
+    with _conversa_lock:
+        if not pedida:
+            for p in (CONVERSA_ARQUIVO, CONVERSA_MEMORIA):
+                try:
+                    p.unlink()
+                except FileNotFoundError:
+                    pass
+            dados = {"versao": 2, "ativa": None, "marcas": {}}
+        else:
+            dados = _ler_conversas()
+            (dados.get("marcas") or {}).pop(pedida, None)
+            if dados.get("ativa") == pedida:
+                dados["ativa"] = next(iter(dados.get("marcas") or {}), None)
+            _gravar_conversas(dados)
+    return _resposta_conversa(dados, pedida)
 
 
 def _splash_pid_valid(pid):
@@ -1123,16 +1318,19 @@ def _total_ram():
     global _TOTAL_RAM
     if _TOTAL_RAM is None:
         try:
-            saida = subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=3).stdout
+            saida = subprocess.run(["/usr/sbin/sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=3).stdout
             _TOTAL_RAM = round(int(saida.strip()) / 1024 ** 3, 1)
         except Exception:
-            _TOTAL_RAM = 0.0
+            try:
+                _TOTAL_RAM = round(os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 1024 ** 3, 1)
+            except Exception:
+                _TOTAL_RAM = 0.0
     return _TOTAL_RAM
 
 
 def _cpu_top():
     """CPU instantânea. -l 2: a primeira amostra é a média desde o boot."""
-    saida = subprocess.run(["top", "-l", "2", "-n", "0", "-s", "1"], capture_output=True, text=True, timeout=15).stdout
+    saida = subprocess.run(["/usr/bin/top", "-l", "2", "-n", "0", "-s", "1"], capture_output=True, text=True, timeout=15).stdout
     amostras = re.findall(r"CPU usage:\s*([\d.]+)% user,\s*([\d.]+)% sys", saida)
     if amostras:
         usuario, sistema = amostras[-1]
@@ -1153,43 +1351,50 @@ def _amostrador_cpu():
 
 
 def _cpu_e_ram():
+    """Devolve (cpu%, usada_gb, disponivel_gb). Disponível = livre + inativa + especulativa + purgável."""
     cpu = _CPU_SNAP["pct"]
-    ram = None
+    usada = disp = None
     try:
-        vm = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=3).stdout
+        vm = subprocess.run(["/usr/bin/vm_stat"], capture_output=True, text=True, timeout=3).stdout
         pagina = re.search(r"page size of (\d+) bytes", vm)
-        ativa = re.search(r"Pages active:\s+(\d+)", vm)
-        wired = re.search(r"Pages wired down:\s+(\d+)", vm)
-        comp = re.search(r"Pages occupied by compressor:\s+(\d+)", vm)
-        if pagina and ativa and wired and comp:
-            bytes_usados = (int(ativa.group(1)) + int(wired.group(1)) + int(comp.group(1))) * int(pagina.group(1))
-            ram = round(bytes_usados / 1024 ** 3, 2)
+        def pg(nome):
+            m = re.search(nome + r":\s+(\d+)", vm)
+            return int(m.group(1)) if m else 0
+        if pagina:
+            tam = int(pagina.group(1))
+            usada = round((pg("Pages active") + pg("Pages wired down") + pg("Pages occupied by compressor")) * tam / 1024 ** 3, 2)
+            disp = round((pg("Pages free") + pg("Pages inactive") + pg("Pages speculative") + pg("Pages purgeable")) * tam / 1024 ** 3, 2)
     except Exception:
-        ram = None
-    if ram is None:
-        m = re.search(r"PhysMem:\s*([\d.]+)([KMGT])\s+used", saida)
-        if m:
-            ram = _para_gb(m.group(1), m.group(2))
-    return cpu, ram
+        pass
+    return cpu, usada, disp
+
+
+def _mw(valor):
+    """O ioreg mostra inteiros sem sinal de 64 bits; valores negativos chegam como 2^64 - n."""
+    v = int(valor)
+    return v - 2 ** 64 if v >= 2 ** 63 else v
 
 
 def _energia():
+    """Consumo do Mac em watts: SystemLoad (carga total) vale na tomada e na bateria."""
     try:
-        saida = subprocess.run(["ioreg", "-rn", "AppleSmartBattery"], capture_output=True, text=True, timeout=4).stdout
+        saida = subprocess.run(["/usr/sbin/ioreg", "-rn", "AppleSmartBattery"], capture_output=True, text=True, timeout=4).stdout
     except Exception:
         return {"w": None, "fonte": None, "bateria_pct": None}
-    m = re.search(r'"SystemPowerIn"\s*=\s*(\d+)', saida)
-    na_tomada = bool(m and int(m.group(1)) > 500)
+    ext = re.search(r'"ExternalConnected"\s*=\s*(Yes|No)', saida)
+    na_tomada = bool(ext and ext.group(1) == "Yes")
     w = None
-    if na_tomada:
+    m = re.search(r'"SystemLoad"\s*=\s*(\d+)', saida)
+    if m and int(m.group(1)) > 0:
         w = round(int(m.group(1)) / 1000, 1)
-    else:
-        b = re.search(r'"BatteryPower"\s*=\s*(\d+)', saida)
-        if b and int(b.group(1)) > 0:
-            w = round(int(b.group(1)) / 1000, 1)
+    if w is None:
+        a = re.search(r'"Amperage"\s*=\s*(\d+)', saida)
+        v = re.search(r'"Voltage"\s*=\s*(\d+)', saida)
+        if a and v and not na_tomada:
+            w = round(abs(_mw(a.group(1))) * int(v.group(1)) / 1e6, 1) or None
     pct = None
     try:
-        p = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=3).stdout
+        p = subprocess.run(["/usr/bin/pmset", "-g", "batt"], capture_output=True, text=True, timeout=3).stdout
         mp = re.search(r"(\d{1,3})%", p)
         if mp:
             pct = int(mp.group(1))
@@ -1252,9 +1457,9 @@ def metricas_sistema():
         if _METRICS["dados"] and agora - _METRICS["em"] < 1.2:
             return _METRICS["dados"]
         try:
-            cpu, ram = _cpu_e_ram()
+            cpu, ram, disp = _cpu_e_ram()
         except Exception:
-            cpu, ram = None, None
+            cpu, ram, disp = None, None, None
         total = _total_ram()
         energia = _energia()
         tok = _tok_s_splash()
@@ -1262,7 +1467,7 @@ def metricas_sistema():
             "ok": True,
             "em": datetime.now().isoformat(timespec="seconds"),
             "cpu": {"pct": cpu, "nucleos": os.cpu_count() or 0},
-            "ram": {"usada_gb": ram, "total_gb": total,
+            "ram": {"usada_gb": ram, "disponivel_gb": disp, "total_gb": total,
                     "pct": round(ram / total * 100, 1) if ram and total else None},
             "energia": energia,
             "splash": {"no_ar": _splash_no_ar(), "modelo": SPLASH_MODEL, **tok},
@@ -2202,6 +2407,17 @@ class Handler(SimpleHTTPRequestHandler):
             if workflows is None:
                 return self._json(502, {"ok": False, "erro": "Workflows das marcas indisponíveis neste Mac."})
             return self._json(200, {"ok": True, **workflows.catalogo()})
+        if path == "/api/workflow/rabisco/aprendizado":
+            import poesia_papel
+            a = poesia_papel.carregar_aprendizado()
+            return self._json(200, {"ok": True, "arquivo": str(poesia_papel.APRENDIZADO),
+                                    "aprovadas": len(a["aprovadas"]), "cenas": a["cenas"],
+                                    "estilos": a["estilos"], "ultimas": a["historico"][-5:],
+                                    "receitas": {e: poesia_papel.estilo_efetivo(e, a) for e in poesia_papel.ESTILOS}})
+        if path == "/api/conversa":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            marca = (qs.get("marca") or [None])[0]
+            return self._json(200, carregar_conversa(marca))
         if path == "/api/splash/status":
             return self._json(200, splash_status())
         if path == "/api/metrics":
@@ -2257,7 +2473,8 @@ class Handler(SimpleHTTPRequestHandler):
                         "/api/midia/video", "/api/midia/abrir-pasta",
                         "/api/midia/video/instalar-modelo", "/api/agente/rodar", "/api/agente/memoria", "/api/agente/config",
                         "/api/splash/start", "/api/splash/stop",
-                        "/api/workflow/rabisco", "/api/workflow/viviomed",
+                        "/api/workflow/rabisco", "/api/workflow/rabisco/aprovar", "/api/workflow/viviomed",
+                        "/api/conversa", "/api/conversa/limpar",
                         "/api/workflow/webdiet") and not fila_match and not cancelar_match:
             return self._json(404, {"ok": False, "codigo": "endpoint_desconhecido",
                                     "versao": VERSAO_AJUDANTE, "erro": "Endpoint desconhecido."})
@@ -2347,6 +2564,22 @@ class Handler(SimpleHTTPRequestHandler):
                 subprocess.run(["/usr/bin/open", str(midia.SAIDAS)],
                                capture_output=True, timeout=20)
                 return self._json(200, {"ok": True, "pasta": str(midia.SAIDAS)})
+            elif path == "/api/conversa":
+                return self._json(200, salvar_conversa(payload))
+            elif path == "/api/conversa/limpar":
+                return self._json(200, limpar_conversa(payload.get("marca")))
+            elif path == "/api/workflow/rabisco/aprovar":
+                import poesia_papel
+                arquivo = str(payload.get("arquivo") or payload.get("nome") or "").strip()
+                if not arquivo:
+                    raise ValueError("Faltou o arquivo da peça aprovada.")
+                r = poesia_papel.aprovar_peca(arquivo, payload.get("frase"), payload.get("nota") or "",
+                                              payload.get("estilo") or None, payload.get("parametros") or None)
+                ajuste = payload.get("ajuste")
+                if isinstance(ajuste, dict) and r["aprovada"].get("estilo"):
+                    poesia_papel.aprender_estilo(r["aprovada"]["estilo"], **ajuste)
+                    r["receita"] = poesia_papel.estilo_efetivo(r["aprovada"]["estilo"])
+                return self._json(200, r)
             elif path.startswith("/api/workflow/"):
                 if workflows is None:
                     raise ValueError("Workflows das marcas indisponíveis neste Mac.")
@@ -2356,9 +2589,13 @@ class Handler(SimpleHTTPRequestHandler):
                     if not frase:
                         raise ValueError("Faltou a frase do Victor, exata.")
                     conceito = payload.get("conceito") or None
+                    estilo = str(payload.get("estilo") or "").strip() or None
+                    cena = str(payload.get("cena") or "").strip() or None
+                    seed = payload.get("seed")
                     return self._json(200, _novo_job(
                         lambda progresso=None: workflows.produzir_rabisco(
-                            frase, conceito, progresso=progresso),
+                            frase, conceito, progresso=progresso,
+                            estilo=estilo, cena=cena, seed=seed),
                         tipo="workflow-rabisco"))
                 cena = str(payload.get("cena") or "").strip()
                 manchete = str(payload.get("manchete") or "").strip()

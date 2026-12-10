@@ -58,10 +58,10 @@
     sub('splash', splash.no_ar ? 'qwen4 · 35B' : 'motor parado');
     classe('splash', 'on', splash.no_ar);
 
-    texto('ram', num(ram.usada_gb, 1));
-    barra('ram', ram.pct);
-    sub('ram', 'de ' + num(ram.total_gb, 0) + ' GB');
-    classe('ram', 'hot', ram.pct >= 85);
+    texto('ram', num(ram.disponivel_gb, 1));
+    barra('ram', ram.total_gb ? (ram.disponivel_gb / ram.total_gb) * 100 : 0);
+    sub('ram', 'livres de ' + num(ram.total_gb, 0) + ' GB');
+    classe('ram', 'hot', ram.total_gb && ram.disponivel_gb / ram.total_gb <= 0.15);
 
     texto('cpu', num(cpu.pct, 0));
     barra('cpu', cpu.pct);
@@ -70,7 +70,8 @@
 
     texto('energia', num(energia.w, 1));
     barra('energia', energia.w ? (energia.w / 140) * 100 : 0);
-    if (energia.fonte === 'tomada') sub('energia', 'na tomada');
+    if (energia.w === null || energia.w === undefined) sub('energia', 'sem leitura');
+    else if (energia.fonte === 'tomada') sub('energia', 'na tomada' + (energia.bateria_pct != null ? ' · ' + energia.bateria_pct + '%' : ''));
     else if (energia.bateria_pct !== null && energia.bateria_pct !== undefined) sub('energia', 'bateria · ' + energia.bateria_pct + '%');
     else sub('energia', 'sem leitura');
 
@@ -80,7 +81,7 @@
       classe('tok', 'on', true);
     } else {
       texto('tok', splash.tok_s ? num(splash.tok_s, 1) : '—');
-      sub('tok', desde(splash.ha_s));
+      sub('tok', splash.tok_s ? 'última · ' + desde(splash.ha_s) : 'sem geração');
       classe('tok', 'on', false);
     }
   }
