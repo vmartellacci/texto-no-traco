@@ -368,6 +368,37 @@ body.kb .gnav{display:none}
 .marcas-home a.rb{background:#F6F1E7;color:#1C1A17}
 .marcas-home a.rb small{color:#C81E1E}
 /* seletor de marca fixo no topo: sempre visível, um toque troca */
+/* ---- v1.12 · jornada e tema por marca ---- */
+html[data-brand="viviomed"]{--paper:#EFF2EE;--card:#FFFFFF;--ink:#121418;--mute:#5E6670;--line:rgba(18,20,24,.14);--lima:#C6F432;--coral:#C6F432}
+html[data-brand="webdiet"]{--paper:#FFF7F0;--card:#FFFFFF;--ink:#343839;--mute:#6A7071;--lima:#DBE826;--coral:#E4482B}
+html[data-brand="rabisco"]{--paper:#F6F1E7;--card:#FBF8F2;--ink:#1C1A17;--mute:#6f6a60;--line:rgba(28,26,23,.16);--lima:#F6F1E7;--coral:#C81E1E}
+html[data-brand="rabisco"] .picker h1 em,html[data-brand="rabisco"] .gate h1 em{background:none;box-shadow:inset 0 -.28em 0 rgba(200,30,30,.28)}
+html[data-brand="viviomed"] #brandBar button[aria-pressed="true"]{outline-color:#C6F432}
+html,body{transition:background-color .3s ease}
+.pk-kicker{display:flex;align-items:baseline;gap:10px;margin:14px 0 0;font:700 12px/1 var(--fb);letter-spacing:.14em;text-transform:uppercase;color:var(--ink)}
+.pk-kicker i{width:8px;height:8px;border-radius:50%;background:var(--coral);align-self:center}
+.pk-kicker small{font-weight:500;letter-spacing:.02em;text-transform:none;color:var(--mute);font-size:13px}
+.pk-sec{display:flex;align-items:center;gap:10px;font:600 15px/1 var(--fb);color:var(--mute);margin:26px 0 12px;letter-spacing:.01em}
+.pk-sec span{width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--paper);display:inline-flex;align-items:center;justify-content:center;font:700 12px/1 var(--fb)}
+.ccard.hero{border:0;background:var(--ink);color:var(--paper);margin-top:18px;padding:20px 22px;min-height:104px;position:relative}
+.ccard.hero h2{font-size:24px;color:var(--paper)}.ccard.hero p{color:var(--paper);opacity:.78;font-size:15px}
+.ccard.hero .ic{background:var(--lima);color:var(--ink);border-radius:50%;flex-basis:44px;height:44px;font-size:18px}
+.ccard.hero .go{margin-left:auto;flex:0 0 auto;font:700 14px/1 var(--fb);background:var(--lima);color:var(--ink);border-radius:999px;padding:11px 16px;white-space:nowrap}
+.ccard.hero:hover .go{transform:translateX(2px)}
+.ccard.soft{border:1px solid var(--line);background:var(--card);min-height:0;padding:12px 14px;margin-top:8px}
+.ccard.soft .ic{flex-basis:40px;height:40px;border-radius:12px;font-size:17px}
+.ccard.soft h2{font-size:16px}.ccard.soft p{font-size:13.5px}
+details.tools{margin-top:26px;border-top:1px solid var(--line);padding-top:12px}
+details.tools summary{cursor:pointer;font:600 14px/1 var(--fb);color:var(--mute);list-style:none;padding:8px 0;display:flex;align-items:center;gap:8px}
+details.tools summary::before{content:"+";width:20px;height:20px;border-radius:50%;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center}
+details.tools[open] summary::before{content:"−"}
+details.tools summary::-webkit-details-marker{display:none}
+#toolsBox #videoCard,#toolsBox #remotoCard{background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:22px!important;margin:8px 0 0!important;padding:12px 14px!important}
+#toolsBox #videoCard strong,#toolsBox #remotoCard strong{color:var(--ink)!important;font:600 16px/1.15 var(--fh)!important}
+#toolsBox #videoCard span,#toolsBox #remotoCard span{font-size:13.5px!important;color:var(--mute)!important;opacity:1!important}
+.tcard{transition:transform .18s ease,box-shadow .18s ease}
+.tcard:hover{transform:translateY(-3px);box-shadow:0 18px 36px rgba(0,0,0,.12)}
+@media(max-width:640px){.ccard.hero{flex-wrap:wrap}.ccard.hero .go{margin-left:58px}}
 header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wrap}
 #brandBar{display:flex;gap:6px;flex:1 1 100%;order:3;padding:6px 0 2px}
 #brandBar button{flex:1 1 0;min-height:42px;border-radius:12px;border:1.5px solid var(--line);font:700 13.5px/1.1 var(--fb,inherit);cursor:pointer;padding:5px 6px}
@@ -432,8 +463,8 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
 </nav>
 <section id="themeGate" class="gate" hidden aria-label="Escolha do tema">
   <p class="kicker"><i></i>texto no traço · estúdio local</p>
-  <h1>Com qual <em>tema</em> vamos criar hoje?</h1>
-  <p class="glead">Escolha a marca do trabalho. O app abre só o que você precisa, e as IAs entram na hora certa: o Splash quando houver conversa, o Draw Things quando você pedir imagem.</p>
+  <h1>Qual <em>marca</em> vamos criar hoje?</h1>
+  <p class="glead">A marca escolhida define cores, fontes e o jeito do chat. Você troca quando quiser, sem perder o que já fez.</p>
   <div class="ggrid" role="group" aria-label="Temas">
     <button class="gcard" type="button" data-gate-theme="webdiet" aria-label="Usar o tema WebDiet">
       <span class="gprev wd" aria-hidden="true"><span class="mock"><b><i></i>WebDiet</b><strong>1,09 kg</strong><span></span><span class="s"></span></span></span>
@@ -455,24 +486,23 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
       <span class="gbody"><h2>Poesia Visual</h2><p>Frases e retratos em nanquim, com assinatura e ponto vermelho.</p><span class="gmeta"><span class="gopen">Entrar →</span><span class="glast" data-last="rabisco" hidden>último</span></span></span>
     </button>
   </div>
-  <p class="gfoot">Dá para trocar quando quiser pela barra de marcas no topo. A escolha não liga modelo nenhum: só prepara a marca e o editor.</p>
+  <p class="gfoot">Escolher a marca não liga nenhum modelo. Eles só entram quando você pedir uma conversa ou uma imagem.</p>
 </section>
-<section id="picker" class="picker" hidden aria-label="Escolha o tipo de post">
-  <h1>O que vamos <em>criar</em> hoje?</h1>
-  <p class="lead">Para qual marca? Um toque e o Ême já abre nela. A conversa de cada marca fica guardada neste Mac.</p>
-  <nav class="marcas-home" aria-label="Marca do post">
-    <a class="vm" href="chat-local.html?marca=viviomed">VivioMed<small>@vivio.med · padrão</small></a>
-    <a class="wd" href="chat-local.html?marca=webdiet">WebDiet<small>@webdiet.com.br</small></a>
-    <a class="rb" href="chat-local.html?marca=rabisco">Rabisco<small>@vicmartellacci · pessoal</small></a>
-  </nav>
-  <p class="lead" style="margin-top:16px">Ou monte você mesmo: escolha o tipo de post.</p>
+<section id="picker" class="picker" hidden aria-label="Início da marca">
+  <p class="pk-kicker"><i></i><span id="pkMarca">WebDiet</span><small id="pkHandle">@webdiet.com.br</small></p>
+  <h1>O que vamos <em>fazer</em> hoje?</h1>
+  <p class="lead">Comece pela conversa para achar a ideia, ou vá direto ao tipo de post. O que você criar fica no tema da marca de cima.</p>
+
+  <a class="ccard hero" id="chatLocalCard" href="chat-local.html" style="text-decoration:none"><span class="ic" aria-hidden="true">1</span><div><h2>Conversar sobre <span id="pkMarcaChat">a marca</span></h2><p>Conte a ideia ou cole um artigo. O Ême busca, monta a peça e você aprova. Roda neste Mac, nada sai daqui.</p></div><span class="go">Abrir conversa →</span></a>
+
+  <h2 class="pk-sec"><span>2</span> Ou monte direto</h2>
   <div class="tgrid">
     <button class="tcard" data-go="texto" type="button">
       <svg viewBox="0 0 120 150" aria-hidden="true"><rect width="120" height="150" fill="#343839"/>
         <path id="pk1" d="M10 96 C 40 40, 70 150, 110 60" fill="none" stroke="none"/>
         <text font-family="Fraunces,Georgia,serif" font-size="13" font-weight="600" fill="#DBE826"><textPath href="#pk1" startOffset="2%">o tempo é o desenho · o tempo é o desenho ·</textPath></text>
         <circle cx="106" cy="16" r="6" fill="#F2EFEF" opacity=".9"/></svg>
-      <div><h2>Texto no Traço</h2><p>A frase corre pelo traço: desenhe a curva, use o auto-contorno da foto ou escreva em bloco. Exporta PNG e vídeo.</p><span class="go">Abrir →</span></div>
+      <div><h2>Texto no traço</h2><p>A frase corre por uma curva que você desenha, ou pelo contorno de uma foto. Sai em PNG e vídeo.</p><span class="go">Abrir →</span></div>
       <span class="cont" hidden>em andamento</span>
     </button>
     <button class="tcard" data-go="cartao" type="button">
@@ -480,7 +510,7 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
         <rect width="120" height="150" fill="url(#pk2)"/><circle cx="64" cy="48" r="20" fill="#e8b49a" opacity=".85"/><rect x="38" y="70" width="52" height="30" rx="14" fill="#c1553d" opacity=".8"/>
         <rect x="14" y="88" width="94" height="52" rx="10" fill="#343839"/><rect x="22" y="97" width="38" height="9" rx="4.5" fill="#DBE826"/>
         <rect x="22" y="112" width="74" height="6" rx="3" fill="#F2EFEF"/><rect x="22" y="123" width="52" height="6" rx="3" fill="#F2EFEF"/></svg>
-      <div><h2>Post com cartão</h2><p>Um post de foto com a marca: cartão, texto sobre a foto, faixa ou tipográfico. Você busca a foto e escreve a manchete.</p><span class="go">Abrir →</span></div>
+      <div><h2>Post com cartão</h2><p>Uma foto com a manchete da marca por cima: cartão, faixa ou só tipografia.</p><span class="go">Abrir →</span></div>
       <span class="cont" hidden>em andamento</span>
     </button>
     <button class="tcard" data-go="carrossel" type="button">
@@ -488,15 +518,22 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
         <rect x="8" y="30" width="80" height="108" rx="8" fill="#343839"/><rect x="16" y="40" width="34" height="8" rx="4" fill="#DBE826"/>
         <text x="16" y="82" font-family="Fraunces,Georgia,serif" font-weight="700" font-size="22" fill="#DBE826">1,09 kg</text>
         <rect x="16" y="94" width="64" height="6" rx="3" fill="#F2EFEF"/><rect x="16" y="106" width="46" height="6" rx="3" fill="#F2EFEF" opacity=".7"/></svg>
-      <div><h2>Carrossel científico</h2><p>Capa editorial e slides de achado, números, prática e fonte. Do estudo ao carrossel pronto para postar.</p><span class="go">Abrir →</span></div>
+      <div><h2>Carrossel</h2><p>Capa e slides de achado, números, prática e fonte. Do estudo ao carrossel pronto.</p><span class="go">Abrir →</span></div>
       <span class="cont" hidden>em andamento</span>
     </button>
   </div>
-  <a class="ccard" id="chatLocalCard" href="chat-local.html" style="text-decoration:none"><span class="ic">◉</span><div><h2>Chat local · qualquer marca</h2><p>Converse aqui dentro com a IA do seu Mac: VivioMed, WebDiet ou Rabisco, um toque troca a marca. Ela busca, monta a peça e você aprova. Nada sai da máquina.</p></div><span class="cstate on">Local</span></a>
-  <button class="ccard" id="connCard" type="button"><span class="ic">✦</span><div><h2>Conectar com minha IA</h2><p>Claude, ChatGPT, Grok: mande o artigo pela IA e receba o post pronto aqui.</p></div><span class="cstate" id="connState" hidden>Endereço pronto</span></button>
-  <button class="ccard" id="igCard" type="button"><span class="ic">◎</span><div><h2>Conectar Instagram</h2><p>Ligue a conta do Instagram da VivioMed para publicar os posts automaticamente.</p></div><span class="cstate" id="igState" hidden>Conectado</span></button>
   <p class="restore" id="restoreRow" hidden></p>
-  <p class="foot">Dá para trocar de tipo a qualquer momento pela barra no topo. Rabisco é o tema <b>Nanquim (Victor)</b> em Texto no Traço, na aba Fundo → Tema.</p>
+
+  <h2 class="pk-sec"><span>3</span> Acompanhe</h2>
+  <a class="ccard soft" id="producaoCard" href="producao.html" style="text-decoration:none"><span class="ic" aria-hidden="true">▶</span><div><h2>Produção ao vivo</h2><p>Veja a peça nascendo: etapa, quadros saindo e o vídeo pronto para tocar.</p></div><span class="cstate on">Ao vivo</span></a>
+
+  <details class="tools" id="toolsBox"><summary>Conexões e ferramentas</summary>
+    <div class="toolsin">
+      <button class="ccard soft" id="connCard" type="button"><span class="ic" aria-hidden="true">+</span><div><h2>Usar minha IA (Claude, ChatGPT, Grok)</h2><p>Mande o artigo por lá e receba o post pronto aqui.</p></div><span class="cstate" id="connState" hidden>Endereço pronto</span></button>
+      <button class="ccard soft" id="igCard" type="button"><span class="ic" aria-hidden="true">@</span><div><h2>Instagram</h2><p>Ligue a conta para publicar os posts direto daqui.</p></div><span class="cstate" id="igState" hidden>Conectado</span></button>
+    </div>
+  </details>
+  <p class="foot">Troque de marca ou de tipo a qualquer momento pela barra de cima.</p>
 </section>
 
 <section id="view-conectar" class="picker conn" hidden aria-label="Conectar com minha IA">
@@ -2512,7 +2549,6 @@ function setChrome(id, name) {
   const prot = chromeId !== 'webdiet';
   const b = document.querySelector('#brand b'); if (b) b.innerHTML = poesia ? 'Poesia Visual' : chromeName + '<em>posts</em>';
   const dot = document.getElementById('logoDot'); if (dot) { dot.style.visibility = prot ? 'hidden' : ''; dot.setAttribute('aria-label', chromeName); } // sem o símbolo da outra marca no topo
-  const lead = document.querySelector('#picker .lead'); if (lead) lead.textContent = poesia ? 'Escolha o que vamos criar: a frase, o traço e o retrato.' : (prot ? 'Escolha o tipo de post.' : CHROME_LEAD);
   if (poesia) document.title = 'Poesia Visual · texto no traço';
   else if (document.title) document.title = document.title.replace(/ · [^·]+ posts$/, ' · ' + chromeName + ' posts').replace(/^[^·]+ posts · texto no traço$/, chromeName + ' posts · texto no traço');
   applyBrowserTheme();
@@ -2593,8 +2629,13 @@ function brandOfTheme() {
   if (state.theme === 'nanquim') return 'rabisco';
   return EXT[state.theme] ? state.theme : 'webdiet';
 }
+const MARCA_INFO = { viviomed: ['VivioMed', '@vivio.med'], webdiet: ['WebDiet', '@webdiet.com.br'], rabisco: ['Rabisco', '@vicmartellacci'] };
 function syncBrandBar(forceId) {
   const atual = forceId || brandOfTheme();
+  document.documentElement.dataset.brand = atual;
+  const mi = MARCA_INFO[atual] || MARCA_INFO.webdiet;
+  [['pkMarca', mi[0]], ['pkHandle', mi[1]], ['pkMarcaChat', mi[0]]].forEach(([id, t]) => { const e = document.getElementById(id); if (e) e.textContent = t; });
+
   document.querySelectorAll('#brandBar button').forEach(b =>
     b.setAttribute('aria-pressed', String(b.dataset.brand === atual)));
   syncChatLink(atual);
