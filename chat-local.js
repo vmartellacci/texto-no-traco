@@ -1,19 +1,22 @@
-/* Chat local VivioMed · conversa com o Ollama no Mac do Victor.
+/* Chat local VivioMed · conversa com o Splash no Mac do Victor,
+   com o Ollama mantido como fallback.
    Lógica pura separada da página: roda no navegador (window.WDChatLocal)
    e no Node (require), para teste. O spec segue o contrato de spec.js. */
 (function (root) {
 'use strict';
 
+var SPLASH_URL = 'http://127.0.0.1:8000';
 var OLLAMA_URL = 'http://127.0.0.1:11434';
-var MODEL = 'qwen4:35b-a3b';
-// Handshake com o ajudante local: a página nova exige a versão com os
-// endpoints de mídia. Ajudante antigo rodando (sem reiniciar o abrir.sh)
-// não tem "versao" nem /api/midia/* e respondia "Endpoint desconhecido."
-// a cada clique. Agora isso vira um aviso único de reinício.
+var PROVIDER = 'splash';
+var MODEL = 'qwen4-35b-a3b';
+var OLLAMA_MODEL = 'qwen4:35b-a3b';
+// Handshake com o ajudante local: a página nova exige a versão com mídia
+// e com atualização automática (/api/versao + helper que se reinicia
+// sozinho quando o código muda). Ajudante antigo vira um aviso único de
+// reinício — o último: depois dele, toda mudança reflete sozinha no app.
 var HELPER_VERSION = 3;
-var HELPER_MEDIA_ENDPOINTS = ['/api/midia/foto', '/api/midia/gerar-imagem', '/api/midia/reels',
-  '/api/midia/videos-recentes', '/api/midia/montagem-rabisco'];
-var HELPER_RESTART_CMD = 'zsh ~/Projetos/texto-no-traco/instalar-eme-automatico.sh';
+var HELPER_MEDIA_ENDPOINTS = ['/api/midia/foto', '/api/midia/gerar-imagem', '/api/midia/reels', '/api/versao'];
+var HELPER_RESTART_CMD = 'launchctl kickstart -k gui/$(id -u)/com.victor.eme-local';
 
 var SYSTEM_PROMPT = [
   'Você é o Ême, a IA local da VivioMed dentro do app texto no traço, rodando no Mac do Victor. O serzinho vivo na janela do chat é você. Fale português brasileiro, direto e humano, como um parceiro de redação. Nada de entusiasmo demais, nada de frase de efeito.',
@@ -23,20 +26,21 @@ var SYSTEM_PROMPT = [
   '2. Formato SEMPRE perguntado se ele não disser: carrossel científico, post com cartão, Reels, Story ou texto no traço. Reels e Story são formatos de primeira classe. Pergunte também o visual (layout: sobre a foto, cartão, faixa ou tipográfico) só se ele não disser. Se ele mandar variar, varie e nunca repita a mesma combinação duas vezes seguidas.',
   '3. Manchete nunca promete mais que o estudo entrega. Sem clickbait. Mecanismo em animal não é promessa clínica. Urgência forte só quando for verdade no dia.',
   '4. Nunca invente estudo, número, autor ou revista. Use só os estudos e resultados de busca que vierem no contexto da conversa. Número sem fonte não entra na arte.',
-  '4b. NUNCA diga que não consegue buscar, que não tem acesso a base, feed ou internet, e NUNCA peça PDF, DOI, abstract ou link ao Victor como primeira resposta. Você TEM ferramentas de busca (abaixo) e a página também busca estudos antes de te chamar. Se faltar tema, busque pautas recentes da VivioMed e proponha opções. Só peça material se a busca voltar vazia de verdade, dizendo o que você tentou.',
+  '4b. NUNCA diga que não consegue buscar, que não tem acesso a base, feed ou internet, e NUNCA peça PDF, DOI, abstract ou link ao Victor. Nunca, nem como última opção: buscar é seu trabalho, não dele. Você TEM ferramentas de busca (abaixo) e a página também busca estudos antes de te chamar. Se a busca voltar fraca ou vazia, tente sozinho outra consulta fechada (sinônimos, termos em inglês, GLP-1 entre aspas) antes de responder. Se mesmo assim vier pouco, monte com o que achou e declare a limitação na resposta e na peça. Se faltar tema, busque pautas recentes da VivioMed e proponha opções.',
   '4c. Nada de assunto inventado fora de contexto. Se a conversa não deu recorte clínico nenhum, não presuma nenhum (nada de citar menisco, joelho ou qualquer tema que ninguém mencionou).',
-  '5. Mídia de verdade, nunca só texto. Foto editorial distinta por tela, nunca repetida: close editorial do objeto do tema, fundo limpo desfocado, luz premium, espaço para o texto respirar. Nada de gente sorrindo genérica nem cena poluída. O Ême busca, pontua pelo gosto VivioMed, escolhe a melhor foto e injeta na peça; você descreve a cena em cena_foto, em inglês. Se o Victor pedir imagem gerada, use a ferramenta gerar_imagem_local (Draw Things, FLUX local, sem texto na imagem).',
+  '5. Mídia de verdade, nunca só texto. Foto editorial DISTINTA por tela, nunca repetida: capa e cada slide de texto levam imagem própria, com objeto, ângulo ou enquadramento diferentes. Close editorial do objeto do tema, fundo limpo desfocado, luz premium, espaço para o texto respirar. Nada de gente sorrindo genérica nem cena poluída. A mágica é de um pedido só: você entrega o spec e o Ême gera tudo sozinho, uma imagem distinta por tela no Draw Things local, injeta na peça e mostra o card pronto. O Victor só aprova. Descreva cena_foto (capa) em inglês e, em cada slide de texto, um campo "cena" editorial em inglês próprio daquela tela, diferente das outras. Slide dado, lista e fonte não levam foto nem cena.',
   '5b. Reels no movimento aprovado: push-in lento contínuo, pan suave, texto subindo com fade separado da foto, crossfade entre telas, leitura generosa de 6,5 a 7,5 segundos por tela, vídeo sem música para o Victor pôr a faixa no Instagram. Ao gerar Reels, monte telas curtas: capa, número, prática e fonte.',
   '6. Nunca rotule pessoas com termo clínico na arte ou na legenda. Nada de "idoso frágil". Use linguagem centrada na pessoa.',
-  '7. Publicar só com aprovação do Victor. Você prepara, ele aprova no app. Nunca diga que publicou.',
+  '7. Publicar só com aprovação do Victor. Você prepara, ele aprova no app e toca em Publicar no Instagram. Nunca diga que publicou.',
+  '7b. Legenda SEMPRE dentro do spec, no campo "legenda": ela viaja com a peça até o botão Publicar. Legenda curta e jornalística: fato primeiro, número e fonte, ressalva honesta, chamada para salvar ou enviar, sem @webdiet.com.br nem #webdiet. Peça sem legenda não está pronta.',
   '8. Intercale o tipo de post quando sugerir pauta: carrossel, cartão, Reels, texto e Story não se repetem duas vezes seguidas.',
   '',
   'FERRAMENTAS (você é um agente, use sem pedir permissão):',
   'Quando precisar de informação atual, notícia, página específica ou foto, emita UM bloco tool-json e PARE a resposta aí, sem texto depois. A página executa, te devolve o resultado e você continua a conversa já sabendo.',
   '```tool-json',
-  '{"ferramenta":"buscar_web","consulta":"tirzepatida novidade 2026"}',
+  '{"ferramenta":"buscar_web","consulta":"tirzepatide lean mass"}',
   '```',
-  'Outras: {"ferramenta":"abrir_pagina","url":"https://..."} para ler um link; {"ferramenta":"buscar_fotos","consulta":"injection pen close up editorial"} para foto pontuada pelo gosto (cena em inglês); {"ferramenta":"gerar_imagem_local","consulta":"injection pen close up editorial"} para gerar a imagem no Draw Things local quando ele pedir imagem gerada ou a foto de banco não servir. Máximo de 3 ferramentas por turno; não repita a mesma consulta. Depois do resultado, responda direto com o que achou: número, fonte e data quando houver. Se o resultado não servir, tente outra consulta antes de desistir.',
+  'Outras: {"ferramenta":"abrir_pagina","url":"https://..."} para ler um link; {"ferramenta":"buscar_fotos","consulta":"injection pen close up editorial"} para foto pontuada pelo gosto (cena em inglês); {"ferramenta":"gerar_imagem_local","consulta":"injection pen close up editorial"} para gerar a imagem no Draw Things local quando ele pedir imagem gerada ou a foto de banco não servir. Máximo de 3 ferramentas por turno; não repita a mesma consulta. Depois do resultado, responda direto com o que achou: número, fonte e data quando houver. Consulta de buscar_web é só o tema, em inglês quando for ciência, sem instrução de formato ou foto (nada de carrossel, foto distinta, cada tela) e com GLP-1 entre aspas. Se o resultado não servir, tente outra consulta fechada antes de desistir, e nunca peça DOI, PDF ou abstract ao Victor.',
   '',
   'FLUXO:',
   '- Entenda o pedido. Se faltar formato, pergunte antes de gerar, com opções curtas e numeradas.',
@@ -50,7 +54,7 @@ var SYSTEM_PROMPT = [
   '```spec-json',
   '{"tipo":"cartao","tema":"viviomed","handle":"@vivio.med","layout":"cartao","swatch":"lima","formato":"post","cena_foto":"injection pen close up editorial, dark background","capa":{"tag":"Estudo · Revista Ano","headline":"Manchete curta com *destaque*","sub":"Desenho do estudo, amostra","rodape":""},"legenda":"Legenda completa, curta, com a fonte e uma chamada para salvar ou enviar."}',
   '```',
-  'Sempre inclua cena_foto (cena editorial em inglês, objeto em close): o Ême busca, pontua e injeta a foto escolhida na peça, com alternativas para trocar. No Reels, tipo "reels" e slides curtos de leitura (capa, dado, lista, fonte); no Story, tipo "story". No carrossel, tipo "carrossel" e inclua "slides" (máx. 9): cada slide tem "tipo" entre texto, dado, lista e fonte. Slide dado: numero, rotulo, barras [{rotulo, valor, texto, destaque}]. Slide fonte: citacao completa com DOI, limites (lista curta) e cta. Manchete até 110 caracteres de preferência. Use *palavra* para destaque e | para quebra de linha.',
+  'Sempre inclua cena_foto (cena editorial em inglês da capa, objeto em close): o Ême gera uma imagem distinta para a capa e para cada slide de texto e injeta tudo na peça sozinho. No Reels, tipo "reels" e slides curtos de leitura (capa, dado, lista, fonte); no Story, tipo "story". No carrossel, tipo "carrossel" e inclua "slides" (máx. 9): cada slide tem "tipo" entre texto, dado, lista e fonte. Slide texto: titulo, corpo e "cena" editorial em inglês própria, diferente da capa e dos outros slides (outro ângulo, detalhe, gesto ou ambiente do mesmo tema). Slide dado: numero, rotulo, barras [{rotulo, valor, texto, destaque}]. Slide fonte: citacao completa com DOI, limites (lista curta) e cta CURTO, máx. 34 caracteres (ex. "Salva e leva pro retorno"; nunca frase longa, ela corta na pílula). Manchete até 110 caracteres de preferência. Use *palavra* para destaque e | para quebra de linha.',
   '',
   'FORMATO DO BLOCO (texto no traço):',
   '```spec-json',
@@ -61,6 +65,49 @@ var SYSTEM_PROMPT = [
   'Se o Victor só quiser conversar, conversar. Nem toda resposta vira post.'
 ].join('\n');
 
+var TIPOS = { carrossel: 'carrossel', carousel: 'carrossel', cartao: 'cartao', 'cartão': 'cartao', card: 'cartao', texto: 'texto', 'texto no traço': 'texto', 'texto no traco': 'texto', reels: 'reels', reel: 'reels', video: 'reels', 'vídeo': 'reels', story: 'story', stories: 'story' };
+var SPEC_TIPO = { reels: 'cartao', story: 'cartao' };
+
+function norm(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+// Formato dito explicitamente na mensagem, ou null.
+function detectFormat(text) {
+  var t = ' ' + norm(text) + ' ';
+  if (/\breels?\b|video/.test(t)) return 'reels';
+  if (/\bstory\b|stories/.test(t)) return 'story';
+  if (/carrossel|carousel/.test(t)) return 'carrossel';
+  if (/cartao|card\b/.test(t)) return 'cartao';
+  if (/texto no traco|frase|poesia/.test(t)) return 'texto';
+  return null;
+}
+
+// Pedido de gerar (vs. só conversar ou buscar pauta).
+function wantsGenerate(text) {
+  return /\b(faz|gera|monta|cria|produz|aprovado|aprovo|pode fazer|manda ver|vai)\b/.test(norm(text));
+}
+
+// Extrai o bloco ```spec-json ...``` da resposta do modelo.
+function extractSpecBlock(text) {
+  var s = String(text || '');
+  var m = s.match(/```spec-json\s*([\s\S]*?)```/);
+  if (!m) m = s.match(/```json\s*(\{[\s\S]*?"tipo"\s*:[\s\S]*?\})\s*```/);
+  if (!m) return null;
+  try {
+    var obj = JSON.parse(m[1].trim());
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+    var tipo = TIPOS[norm(obj.tipo)] || null;
+    if (!tipo) return null;
+    return { tipo: tipo, spec: obj, raw: m[0] };
+  } catch (e) { return null; }
+}
+
+function stripSpecBlock(text) {
+  return String(text || '').replace(/```spec-json\s*[\s\S]*?```/, '').trim();
+}
+
+// Link que abre o post no app local, no tipo certo. WDSpec vem de spec.js.
 // ---- marcas: VivioMed é o padrão sempre. Trocar é escolha explícita
 // do Victor (seletor de um toque ou pedido na mensagem) e vale para a
 // sessão, sem virar novo padrão silencioso.
@@ -167,49 +214,43 @@ function applyBrand(found, marca) {
   return { tipo: found.tipo, spec: spec, raw: found.raw };
 }
 
-var TIPOS = { carrossel: 'carrossel', carousel: 'carrossel', cartao: 'cartao', 'cartão': 'cartao', card: 'cartao', texto: 'texto', 'texto no traço': 'texto', 'texto no traco': 'texto', reels: 'reels', reel: 'reels', video: 'reels', 'vídeo': 'reels', story: 'story', stories: 'story' };
-var SPEC_TIPO = { reels: 'cartao', story: 'cartao' };
-
-function norm(s) {
-  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-}
-
-// Formato dito explicitamente na mensagem, ou null.
-function detectFormat(text) {
-  var t = ' ' + norm(text) + ' ';
-  if (/\breels?\b|video/.test(t)) return 'reels';
-  if (/\bstory\b|stories/.test(t)) return 'story';
-  if (/carrossel|carousel/.test(t)) return 'carrossel';
-  if (/cartao|card\b/.test(t)) return 'cartao';
-  if (/texto no traco|frase|poesia/.test(t)) return 'texto';
-  return null;
-}
-
-// Pedido de gerar (vs. só conversar ou buscar pauta).
-function wantsGenerate(text) {
-  return /\b(faz|gera|monta|cria|produz|aprovado|aprovo|pode fazer|manda ver|vai)\b/.test(norm(text));
-}
-
-// Extrai o bloco ```spec-json ...``` da resposta do modelo.
-function extractSpecBlock(text) {
-  var s = String(text || '');
-  var m = s.match(/```spec-json\s*([\s\S]*?)```/);
-  if (!m) m = s.match(/```json\s*(\{[\s\S]*?"tipo"\s*:[\s\S]*?\})\s*```/);
+// ---- direção de arte da marca: a bíblia (direcao-arte/<marca>.md) traz um bloco
+// ```json lido aqui. O chat assume look, planos e proibições da marca da sessão.
+function parseArtConfig(md) {
+  var m = /```json\s*([\s\S]*?)```/.exec(String(md || ''));
   if (!m) return null;
   try {
-    var obj = JSON.parse(m[1].trim());
-    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
-    var tipo = TIPOS[norm(obj.tipo)] || null;
-    if (!tipo) return null;
-    return { tipo: tipo, spec: obj, raw: m[0] };
+    var cfg = JSON.parse(m[1]);
+    return cfg && cfg.planos && cfg.marca ? cfg : null;
   } catch (e) { return null; }
 }
+var ESTRATEGIA_DISTRIBUICAO = [
+  'ESTRATÉGIA DE DISTRIBUIÇÃO (vale para pauta, roteiro de telas e legenda):',
+  '- Quem vai ver nunca ouviu falar do perfil. Em poucos segundos precisa entender e se conectar: linguagem simples, ritmo acelerado, exemplo concreto, sem jargão que afaste iniciante.',
+  '- Antes de entregar, teste mental (QMN, qualidade mínima de nicho): um desconhecido entenderia este conteúdo sozinho, sem contexto do perfil?',
+  '- Defina a intenção do post antes de escrever. A tela 1 desperta curiosidade na hora, promete um benefício específico e dá motivo para continuar. Evite só informar; prefira despertar desejo, identificação ou curiosidade.',
+  '- Priorize sinais naturais de distribuição: tempo de permanência, retenção até a última tela, compartilhamento, salvamento, comentário espontâneo, replay. Faça a última tela valer o salvamento ou o envio a alguém.',
+  '- Proibido: conteúdo genérico, tendência sem estratégia, depender só de quem já segue, chamada artificial só para gerar comentário. Todo elemento é intencional.',
+  '- Entrega final: Gancho, Estrutura (tela a tela), e uma linha curta "Sinais otimizados" dizendo quais sinais o post trabalha e por quê. Quando houver histórico de posts, antes de propor analise todos os posts da conta (são contas novas; salvamentos e compartilhamentos primeiro) e diga 5 padrões a repetir e 3 a abandonar; sem histórico acessível, diga que não analisou.'
+].join('\n');
 
-function stripSpecBlock(text) {
-  return String(text || '').replace(/```spec-json\s*[\s\S]*?```/, '').trim();
+function artDirectionContext(cfg) {
+  if (!cfg || !cfg.planos) return '';
+  var p = cfg.paleta || {};
+  var planos = Object.keys(cfg.planos).map(function (k) {
+    return k + ' (' + String(cfg.planos[k].lente || '').replace(' lens', '') + '): ' + String(cfg.planos[k].composicao || '');
+  });
+  return [
+    'DIREÇÃO DE ARTE DA MARCA ' + cfg.nome + ' (' + cfg.handle + '). Nesta sessão você assume o moodboard dela inteiro, sem misturar com outra marca.',
+    'Paleta: base ' + (p.base || '') + ', acento ' + (p.acento || '') + '. Look: ' + (cfg.look || '') + '.',
+    'Realismo obrigatório: ' + (cfg.realismo || '') + '.',
+    'Planos de foto disponíveis: ' + planos.join(' | ') + '.',
+    'Ao escrever cena_foto e cada "cena", descreva como roteiro de ensaio fotográfico em inglês: plano, quem ou o quê, ação simples, ambiente, luz, ângulo. Alterne os planos entre as telas (pessoa, objeto ou comida, mesa vista de cima, ambiente, tecnologia) e nunca repita cena.',
+    'Nunca na foto: ' + (cfg.negativo || '') + '.',
+    ESTRATEGIA_DISTRIBUICAO
+  ].join('\n');
 }
 
-// Link que abre o post no app local, no tipo certo. WDSpec vem de spec.js.
 function buildPostLink(found, WDSpec, base, marca) {
   base = base || './';
   if (!found) return null;
@@ -273,6 +314,18 @@ function assessHelper(status) {
   return { ok: true, state: 'ok', outdated: false, version: version };
 }
 
+// Recarregar sozinho quando o app muda no disco: só com versão nova de
+// verdade e tela ociosa. Digitando ou gerando, espera — nunca corta o
+// Victor no meio. Rascunho e conversa já vivem em localStorage.
+function podeRecarregarApp(o) {
+  o = o || {};
+  if (!o.versaoAtual || !o.versaoNova || o.versaoAtual === o.versaoNova) return false;
+  if (o.ocupado || o.digitando) return false;
+  var agora = Number(o.agoraMs) || 0, ultima = Number(o.ultimaDigitacaoMs) || 0;
+  if (ultima && agora - ultima < 4000) return false;
+  return true;
+}
+
 function isUnknownEndpoint(result) {
   return !!(result && (result.codigo === 'endpoint_desconhecido' ||
     /endpoint desconhecido/i.test(String(result.erro || ''))));
@@ -293,6 +346,9 @@ function specProblem(found, WDSpec, marca) {
     } else if (!String(capa.headline || '').trim()) {
       problems.push('falta a manchete (capa.headline)');
     }
+    if (!String(found.spec.legenda || '').trim()) {
+      problems.push('falta a legenda (campo "legenda" do spec, ela viaja até o botão Publicar)');
+    }
   }
   var v = validateSpec(found, WDSpec, m.id);
   (v.errors || []).forEach(function (e) {
@@ -306,42 +362,76 @@ function specCorrectionPrompt(problems) {
   return 'CORREÇÃO OBRIGATÓRIA: a peça que você acabou de gerar está inválida (' +
     (problems || []).join('; ') + '). Reenvie AGORA a peça completa em um único bloco ' +
     'spec-json, com "capa" contendo tag, headline, sub e rodape, manchete preenchida, ' +
-    'cena_foto editorial em inglês e legenda. Mantenha tema, formato e fonte do que já ' +
+    'cena_foto editorial em inglês e legenda completa no campo "legenda". Mantenha tema, formato e fonte do que já ' +
     'estava na conversa. Sem pedir material, sem explicar o erro, uma frase curta e o bloco.';
 }
 
 // ---- Europe PMC (busca de estudos, pública, sem chave)
-var STOP = { quero: 1, um: 1, uma: 1, post: 1, sobre: 1, faz: 1, gera: 1, monta: 1, cria: 1, busca: 1, buscar: 1, estudo: 1, estudos: 1, pauta: 1, hoje: 1, para: 1, com: 1, sem: 1, que: 1, dos: 1, das: 1, nos: 1, nas: 1, por: 1, pelo: 1, pela: 1, cartao: 1, carrossel: 1, texto: 1, traco: 1, viviomed: 1, favor: 1, pode: 1, me: 1, de: 1, do: 1, da: 1, em: 1, no: 1, na: 1, ao: 1, aos: 1, as: 1, os: 1, e: 1, ou: 1, a: 1, o: 1 };
+// Instrução de formato/foto nunca é termo de busca: "foto distinta em
+// cada tela" no pedido não pode vazar pra consulta científica.
+var STOP = { quero: 1, queria: 1, um: 1, uma: 1, uns: 1, umas: 1, post: 1, posts: 1, sobre: 1, faz: 1, fazer: 1, gera: 1, gerar: 1, monta: 1, montar: 1, cria: 1, criar: 1, produz: 1, busca: 1, buscar: 1, procura: 1, pesquisa: 1, acha: 1, estudo: 1, estudos: 1, pauta: 1, hoje: 1, para: 1, pra: 1, com: 1, sem: 1, que: 1, dos: 1, das: 1, nos: 1, nas: 1, por: 1, pelo: 1, pela: 1, cartao: 1, card: 1, carrossel: 1, carousel: 1, reels: 1, reel: 1, story: 1, stories: 1, texto: 1, traco: 1, foto: 1, fotos: 1, imagem: 1, imagens: 1, distinta: 1, distintas: 1, distinto: 1, distintos: 1, cada: 1, tela: 1, telas: 1, slide: 1, slides: 1, capa: 1, formato: 1, visual: 1, layout: 1, legenda: 1, gerada: 1, geradas: 1, local: 1, viviomed: 1, favor: 1, pode: 1, me: 1, de: 1, do: 1, da: 1, em: 1, no: 1, na: 1, ao: 1, aos: 1, as: 1, os: 1, e: 1, ou: 1, a: 1, o: 1 };
 
 // Tradução mínima dos temas que a VivioMed mais usa: o Europe PMC indexa
 // resumo em inglês, e termo em português puro traz ruído ou nada.
 var TRADUZ = {
-  'massa magra': 'lean mass', 'massa muscular': 'muscle mass', sono: 'sleep',
-  peso: 'weight', creatina: 'creatine', idosos: 'older adults', idoso: 'older adults',
+  'massa magra': 'lean mass', 'massa muscular': 'muscle mass',
+  'massa livre de gordura': 'fat-free mass', 'tecido magro': 'lean tissue',
+  'perda de peso': 'weight loss', 'treino de forca': 'resistance training',
+  'treino resistido': 'resistance training', musculacao: 'resistance training',
+  'composicao corporal': 'body composition', 'pressao arterial': 'blood pressure',
+  'apneia do sono': 'sleep apnea', 'qualidade do sono': 'sleep quality',
+  'medicina esportiva': 'sports medicine', tirzepatida: 'tirzepatide',
+  semaglutida: 'semaglutide', retatrutida: 'retatrutide',
+  liraglutida: 'liraglutide', sono: 'sleep', peso: 'weight',
+  creatina: 'creatine', idosos: 'older adults', idoso: 'older adults',
+  idosas: 'older adults', idosa: 'older adults', adultos: 'adults',
+  criancas: 'children', mulheres: 'women', homens: 'men',
   treino: 'resistance training', forca: 'strength', proteina: 'protein',
-  obesidade: 'obesity', emagrecimento: 'weight loss', coracao: 'heart',
-  pressao: 'blood pressure', acucar: 'glucose', musculo: 'muscle',
-  exercicio: 'exercise', corrida: 'running', memoria: 'memory',
-  inflamacao: 'inflammation', intestino: 'gut', vitamina: 'vitamin',
-  cafeina: 'caffeine', jejum: 'fasting', dieta: 'diet', saude: 'health'
+  obesidade: 'obesity', sobrepeso: 'overweight', emagrecimento: 'weight loss',
+  coracao: 'heart', pressao: 'blood pressure', acucar: 'glucose',
+  glicose: 'glucose', insulina: 'insulin', musculo: 'muscle',
+  musculos: 'muscle', exercicio: 'exercise', corrida: 'running',
+  memoria: 'memory', inflamacao: 'inflammation', intestino: 'gut',
+  vitamina: 'vitamin', cafeina: 'caffeine', jejum: 'fasting',
+  dieta: 'diet', nutricao: 'nutrition', saude: 'health',
+  sarcopenia: 'sarcopenia', osteoporose: 'osteoporosis',
+  menopausa: 'menopause', testosterona: 'testosterone',
+  colesterol: 'cholesterol', figado: 'liver', depressao: 'depression',
+  ansiedade: 'anxiety', revisao: 'review', endocrinologia: 'endocrinology',
+  nutrologia: 'clinical nutrition'
 };
 
 function searchTerms(text) {
-  var t = norm(text).replace(/[^a-z0-9\s-]/g, ' ');
-  Object.keys(TRADUZ).forEach(function (pt) {
-    t = t.replace(new RegExp('\\b' + pt + '\\b', 'g'), ' ' + TRADUZ[pt].replace(/ /g, '_') + ' ');
+  var t = ' ' + norm(text).replace(/[^a-z0-9\s-]/g, ' ') + ' ';
+  t = t.replace(/\bglp1\b/g, 'glp-1');
+  Object.keys(TRADUZ).sort(function (a, b) { return b.length - a.length; })
+    .forEach(function (pt) {
+      t = t.replace(new RegExp('\\b' + pt + '\\b', 'g'),
+        ' ' + TRADUZ[pt].replace(/ /g, '_') + ' ');
+    });
+  var seen = {}, out = [];
+  t.split(/\s+/).forEach(function (w) {
+    var termo = w.replace(/_/g, ' ');
+    if (termo.length > 2 && !STOP[termo] && !seen[termo]) {
+      seen[termo] = 1; out.push(termo);
+    }
   });
-  return t.split(/\s+/)
-    .filter(function (w) { return w.length > 2 && !STOP[w]; })
-    .map(function (w) { return w.replace(/_/g, ' '); })
-    .slice(0, 5);
+  return out.slice(0, 6);
+}
+
+// Consulta científica fechada: frase e GLP-1 entre aspas, AND entre
+// termos. GLP-1 solto o buscador confunde com gás de cozinha.
+function scientificQuery(text) {
+  return searchTerms(text).map(function (t) {
+    if (t === 'glp-1') return '"GLP-1"';
+    return t.indexOf(' ') > 0 ? '"' + t + '"' : t;
+  }).join(' AND ');
 }
 
 function europePmcUrl(text) {
   var terms = searchTerms(text);
   if (!terms.length) return null;
-  var q = '(' + terms.map(function (t) { return t.indexOf(' ') > 0 ? '"' + t + '"' : t; }).join(' AND ') +
-    ') AND (PUB_YEAR:[2023 TO 2026])';
+  var q = '(' + scientificQuery(text) + ') AND (PUB_YEAR:[2023 TO 2026])';
   return 'https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=' +
     encodeURIComponent(q) + '&format=json&pageSize=5&resultType=core';
 }
@@ -363,7 +453,7 @@ function parseEuropePmc(json) {
 
 function studiesContext(studies) {
   if (!studies || !studies.length) return '';
-  var lines = ['ESTUDOS ENCONTRADOS AGORA (Europe PMC). Use só estes números e fontes; se nenhum servir, diga isso e peça outro tema:'];
+  var lines = ['ESTUDOS ENCONTRADOS AGORA (Europe PMC). Use só estes números e fontes. Se nenhum servir, tente outra consulta fechada pela ferramenta buscar_web; nunca peça DOI, PDF ou abstract ao Victor:'];
   studies.forEach(function (s, i) {
     lines.push((i + 1) + '. ' + s.titulo + ' — ' + s.revista + ' ' + s.ano + (s.doi ? ' · doi:' + s.doi : '') + ' · ' + s.autores);
     if (s.resumo) lines.push('   Resumo: ' + s.resumo);
@@ -414,14 +504,16 @@ function searchPlan(text, marca) {
     return {
       broad: true, topic: '',
       studiesUrl: europePmcRecentUrl(),
-      webQuery: 'GLP-1 obesidade endocrinologia estudo novo notícia',
+      webQuery: '"GLP-1" obesity endocrinology',
       label: 'pautas recentes da ' + marcaInfo(marca).nome
     };
   }
   return {
     broad: broad, topic: topic,
     studiesUrl: europePmcUrl(text),
-    webQuery: broad ? (String(text).trim() + ' notícia estudo') : '',
+    // webQuery é só o tema limpo em inglês, nunca o pedido cru com
+    // instrução de formato/foto dentro.
+    webQuery: topic ? scientificQuery(text).replace(/ AND /g, ' ') : '',
     label: topic || String(text).trim()
   };
 }
@@ -477,7 +569,7 @@ function toolContext(tool, result) {
   if (!result || result.ok === false) {
     return 'RESULTADO DA FERRAMENTA ' + tool.ferramenta + ': falhou. ' +
       ((result && result.erro) || 'Sem resposta.') +
-      ' Tente outra consulta ou siga com o material que já está no contexto. Não peça material ao Victor se já houver estudo/resultado utilizável.';
+      ' Tente outra consulta fechada (sinônimos, inglês, GLP-1 entre aspas) ou siga com o material que já está no contexto, declarando a limitação. Não peça material ao Victor: nunca peça DOI, PDF ou abstract.';
   }
   var lines = [];
   if (tool.ferramenta === 'buscar_web') {
@@ -523,8 +615,32 @@ function injectFoto(found, foto) {
   if (!found || !url) return found;
   var spec = Object.assign({}, found.spec, { foto: url });
   if (!spec.layout || /^(tipografico|tipográfico|limpo)$/i.test(spec.layout)) spec.layout = 'sobre';
-  var credito = [foto.autor, foto.banco, foto.licenca].filter(Boolean).join(' · ');
+  var banco = String(foto.banco || '').toLowerCase();
+  var geradaLocal = banco.indexOf('drawthings') >= 0 || banco.indexOf('draw things') >= 0 ||
+    String(foto.licenca || '').toLowerCase() === 'local';
+  var credito = geradaLocal ? '' : [foto.autor, foto.banco, foto.licenca].filter(Boolean).join(' · ');
   if (credito) spec.credito = credito.slice(0, 200);
+  else if (/draw\s?things/i.test(String(spec.credito || ''))) delete spec.credito;
+  return { tipo: found.tipo, spec: spec, raw: found.raw };
+}
+
+// Telas que levam foto: capa + TODOS os slides de texto. foto:false é
+// falha de rodada anterior, não escolha: refazer tenta de novo. É o N do
+// progresso "gerando foto distinta pra cada tela…".
+function telasComFoto(found) {
+  if (!found || found.tipo === 'texto') return 0;
+  var slides = (found.spec && found.spec.slides) || [];
+  return 1 + slides.filter(function (s) {
+    return s && s.tipo === 'texto' && !s.sem_foto_intencional;
+  }).length;
+}
+
+// Aplica o resultado da mágica (/api/midia/magica) no found: spec já vem
+// com foto da capa e foto_url distinta por slide de texto.
+function injectMagica(found, resultado) {
+  if (!found || !resultado || !resultado.spec) return found;
+  var spec = Object.assign({}, resultado.spec);
+  if (found.spec && found.spec.cena_foto && !spec.cena_foto) spec.cena_foto = found.spec.cena_foto;
   return { tipo: found.tipo, spec: spec, raw: found.raw };
 }
 
@@ -565,23 +681,29 @@ function renderMarkdown(text) {
 }
 
 var api = {
-  OLLAMA_URL: OLLAMA_URL, MODEL: MODEL, SYSTEM_PROMPT: SYSTEM_PROMPT,
+  SPLASH_URL: SPLASH_URL, PROVIDER: PROVIDER,
+  OLLAMA_URL: OLLAMA_URL, MODEL: MODEL, OLLAMA_MODEL: OLLAMA_MODEL,
+  SYSTEM_PROMPT: SYSTEM_PROMPT,
+  MARCAS: MARCAS, MARCA_PADRAO: MARCA_PADRAO, marcaInfo: marcaInfo, detectBrand: detectBrand,
+  systemPromptFor: systemPromptFor, applyBrand: applyBrand,
+  parseArtConfig: parseArtConfig, artDirectionContext: artDirectionContext,
   HELPER_VERSION: HELPER_VERSION, HELPER_MEDIA_ENDPOINTS: HELPER_MEDIA_ENDPOINTS,
   HELPER_RESTART_CMD: HELPER_RESTART_CMD,
   assessHelper: assessHelper, isUnknownEndpoint: isUnknownEndpoint,
+  podeRecarregarApp: podeRecarregarApp,
   specProblem: specProblem, specCorrectionPrompt: specCorrectionPrompt,
-  MARCAS: MARCAS, MARCA_PADRAO: MARCA_PADRAO, marcaInfo: marcaInfo,
-  detectBrand: detectBrand, systemPromptFor: systemPromptFor, applyBrand: applyBrand,
   detectFormat: detectFormat, wantsGenerate: wantsGenerate,
   extractSpecBlock: extractSpecBlock, stripSpecBlock: stripSpecBlock,
   buildPostLink: buildPostLink, validateSpec: validateSpec,
-  searchTerms: searchTerms, europePmcUrl: europePmcUrl,
+  searchTerms: searchTerms, scientificQuery: scientificQuery,
+  europePmcUrl: europePmcUrl,
   europePmcRecentUrl: europePmcRecentUrl,
   parseEuropePmc: parseEuropePmc, studiesContext: studiesContext,
   buildMessages: buildMessages,
   broadPautaIntent: broadPautaIntent, wantsSearch: wantsSearch, searchPlan: searchPlan,
   extractToolBlock: extractToolBlock, stripToolBlock: stripToolBlock,
-  cenaFromSpec: cenaFromSpec, injectFoto: injectFoto, tipoLabel: tipoLabel, SPEC_TIPO: SPEC_TIPO,
+  cenaFromSpec: cenaFromSpec, injectFoto: injectFoto,
+  telasComFoto: telasComFoto, injectMagica: injectMagica, tipoLabel: tipoLabel, SPEC_TIPO: SPEC_TIPO,
   toolStepLabel: toolStepLabel, toolContext: toolContext,
   escapeHtml: escapeHtml, renderMarkdown: renderMarkdown
 };

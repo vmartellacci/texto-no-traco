@@ -6,11 +6,18 @@ Serve o app texto no traço e expõe ferramentas JSON só para 127.0.0.1:
   POST /api/abrir   {"url": "..."}       -> texto legível da página
   POST /api/fotos   {"consulta": "..."}  -> fotos do Openverse
   GET  /api/status                       -> saúde do ajudante
+  GET  /api/versao                       -> versão dos arquivos do app (a tela
+                                            recarrega sozinha quando muda)
+  /api/instagram/{status,feed,publish,delete,connect}
+                                         -> proxy local pro Worker do Instagram
+                                            (o navegador em 127.0.0.1 não chama
+                                            o Worker direto: CORS barra)
 
 Só biblioteca padrão do Python 3. Sem chave de API.
 Uso: python3 agente-local.py [--port 8765] [--directory CAMINHO]
 """
 import argparse
+import hashlib
 import html
 import ipaddress
 import json
@@ -18,9 +25,12 @@ import re
 import shutil
 import os
 import subprocess
+import signal
 import threading
 import time
+import unicodedata
 import uuid
+import xml.etree.ElementTree as ET
 from datetime import datetime
 import sys
 import urllib.error
@@ -35,21 +45,65 @@ try:
     import midia_local as midia
 except Exception:  # sem o módulo, o agente segue só com texto e avisa
     midia = None
+try:
+    import workflows_marcas as workflows
+except Exception:  # workflows por marca indisponíveis, resto segue
+    workflows = None
 
-VERSAO_AJUDANTE = 3
-ENDPOINTS = ["/api/status", "/api/buscar", "/api/abrir", "/api/fotos",
+VERSAO_AJUDANTE = 10
+ENDPOINTS = ["/api/status", "/api/versao", "/api/buscar", "/api/abrir", "/api/fotos",
              "/api/midia/status", "/api/midia/foto", "/api/midia/gerar-imagem",
+             "/api/midia/editorial", "/api/midia/magica", "/api/midia/video", "/api/midia/video/status",
+             "/api/midia/video/instalar-modelo", "/api/midia/abrir-pasta",
              "/api/midia/reels", "/api/midia/videos-recentes",
-             "/api/midia/montagem-rabisco", "/api/midia/job/", "/api/agente/status",
-             "/api/agente/rodar", "/api/agente/memoria", "/api/agente/config"]
+             "/api/midia/montagem-rabisco", "/api/midia/job/", "/api/midia/job/<id>/cancelar",
+             "/api/agente/status",
+             "/api/agente/rodar", "/api/agente/memoria", "/api/agente/config",
+             "/api/metrics", "/api/splash/status", "/api/splash/start",
+             "/api/splash/stop",
+             "/api/instagram/status", "/api/instagram/feed",
+             "/api/instagram/publish", "/api/instagram/delete",
+             "/api/instagram/connect",
+             "/api/remoto/login", "/api/remoto/logout", "/api/remoto/senha",
+             "/api/remoto/status", "/api/ollama/chat",
+             "/api/workflow/catalogo", "/api/workflow/rabisco",
+             "/api/workflow/rabisco/aprovar", "/api/workflow/rabisco/aprendizado",
+             "/api/conversa", "/api/conversa/limpar",
+             "/api/workflow/viviomed", "/api/workflow/webdiet"]
+# Proxy do Instagram: o app local (127.0.0.1) não chama o Worker direto do
+# navegador (CORS só libera a origem pública). O helper repassa só estas
+# rotas fixas, com a chave que o navegador já manda no cabeçalho. Nada de
+# URL arbitrária, e a chave nunca vai pra log.
+INSTAGRAM_WORKER_ORIGIN = "https://webdiet-mcp.vmartellacci.workers.dev"
+INSTAGRAM_ROTAS = {  # rota local -> (método, rota no Worker)
+    "/api/instagram/status": ("GET", "/instagram/status"),
+    "/api/instagram/feed": ("GET", "/instagram/feed"),
+    "/api/instagram/publish": ("POST", "/instagram/publish"),
+    "/api/instagram/delete": ("POST", "/instagram/delete"),
+    "/api/instagram/connect": ("POST", "/instagram/connect"),
+}
+MAX_PROXY_BODY = 32 * 1024 * 1024  # publish é multipart com as imagens
+PROXY_TIMEOUTS = {"/instagram/publish": 175}  # a tela espera 180 s; carrossel de 7 telas leva mais que 58 s no Graph e o post saía sem a resposta voltar
+PROXY_TIMEOUT = 20
 UA = "VivioMedLocal/2.0 (app local no Mac do Victor; busca a pedido dele)"
+# APIs científicas (EBI/Europe PMC, NCBI) respondem 403 para UA de app
+# desconhecido. Nessas, vai UA de navegador comum, como o Safari do Mac.
+UA_NAVEGADOR = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/605.1.15 (KHTML, like Gecko) "
+                "Version/17.4 Safari/605.1.15")
 TIMEOUT = 10
-MAX_BODY = 64 * 1024
+MAX_BODY = 4 * 1024 * 1024  # conversa com histórico longo passa de 64 KB; imagens do publish vão por multipart
 MAX_PAGE = 1_500_000
+SPLASH_BIN = "/opt/homebrew/bin/splash"
+SPLASH_MODEL_SPEC = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M"
+SPLASH_PID_FILE = Path.home() / "IA-Local" / "logs" / "splash-managed.json"
+_SPLASH_LOCK = threading.Lock()
 
 
-def fetch(url, timeout=TIMEOUT, accept="text/html,application/json"):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": accept})
+def fetch(url, timeout=TIMEOUT, accept="text/html,application/json", ua=None):
+    req = urllib.request.Request(
+        url, headers={"User-Agent": ua or UA, "Accept": accept,
+                      "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = resp.read(MAX_PAGE + 1)
         return resp.geturl(), resp.headers.get_content_charset() or "utf-8", data[:MAX_PAGE]
@@ -112,33 +166,265 @@ def parse_ddg(page):
     return [r for r in results if r["titulo"] and r["url"].startswith("http")]
 
 
-def buscar_web(consulta):
+# ------------------------------------------------------- busca científica
+# Pedido do Victor mistura tema + instrução de formato ("monta um
+# carrossel sobre GLP-1 e massa magra, com foto distinta em cada tela").
+# Instrução não é termo de busca: sai tudo, sobra o tema, traduzido e
+# fechado (GLP-1 entre aspas, senão o buscador lê gás de cozinha).
+_MAPA_PT_EN = [
+    ("massa magra", "lean mass"), ("massa muscular", "muscle mass"),
+    ("massa livre de gordura", "fat-free mass"),
+    ("tecido magro", "lean tissue"), ("perda de peso", "weight loss"),
+    ("treino de forca", "resistance training"),
+    ("treino resistido", "resistance training"),
+    ("musculacao", "resistance training"),
+    ("composicao corporal", "body composition"),
+    ("pressao arterial", "blood pressure"),
+    ("apneia do sono", "sleep apnea"),
+    ("qualidade do sono", "sleep quality"),
+    ("tirzepatida", "tirzepatide"), ("semaglutida", "semaglutide"),
+    ("retatrutida", "retatrutide"), ("liraglutida", "liraglutide"),
+    ("creatina", "creatine"), ("obesidade", "obesity"),
+    ("sobrepeso", "overweight"), ("emagrecimento", "weight loss"),
+    ("musculo", "muscle"), ("musculos", "muscle"),
+    ("forca", "strength"), ("sono", "sleep"), ("proteina", "protein"),
+    ("treino", "resistance training"), ("exercicio", "exercise"),
+    ("idosos", "older adults"), ("idoso", "older adults"),
+    ("idosas", "older adults"), ("idosa", "older adults"),
+    ("adultos", "adults"), ("criancas", "children"),
+    ("mulheres", "women"), ("homens", "men"),
+    ("diabetes", "diabetes"), ("glicose", "glucose"),
+    ("acucar", "glucose"), ("insulina", "insulin"),
+    ("coracao", "heart"), ("cardiovascular", "cardiovascular"),
+    ("inflamacao", "inflammation"), ("intestino", "gut"),
+    ("microbiota", "microbiota"), ("vitamina", "vitamin"),
+    ("cafeina", "caffeine"), ("jejum", "fasting"), ("dieta", "diet"),
+    ("nutricao", "nutrition"), ("memoria", "memory"),
+    ("depressao", "depression"), ("ansiedade", "anxiety"),
+    ("corrida", "running"), ("sarcopenia", "sarcopenia"),
+    ("osteoporose", "osteoporosis"), ("menopausa", "menopause"),
+    ("testosterona", "testosterone"), ("colesterol", "cholesterol"),
+    ("figado", "liver"), ("rim", "kidney"), ("ossos", "bone"),
+    ("articulacao", "joint"), ("dor", "pain"), ("saude", "health"),
+    ("revisao", "review"), ("meta-analise", "meta-analysis"),
+    ("ensaio clinico", "clinical trial"), ("estudo", "study"),
+    ("endocrinologia", "endocrinology"),
+    ("medicina esportiva", "sports medicine"),
+    ("nutrologia", "clinical nutrition"),
+]
+# Termos que marcam consulta científica/de saúde (já sem acento).
+_TERMOS_CIENCIA = {
+    "glp-1", "glp1", "tirzepatida", "tirzepatide", "semaglutida",
+    "semaglutide", "retatrutida", "retatrutide", "liraglutida",
+    "creatina", "creatine", "obesidade", "obesity", "musculo",
+    "muscle", "massa", "sono", "sleep", "proteina", "protein",
+    "treino", "exercicio", "exercise", "estudo", "revisao", "review",
+    "diabetes", "sarcopenia", "idosos", "idoso", "emagrecimento",
+    "endocrinologia", "nutrologia", "vitamina", "cafeina", "jejum",
+    "inflamacao", "intestino", "menopausa", "testosterona",
+    "colesterol", "osteoporose", "depressao", "ansiedade", "saude",
+    "nutricao", "dieta", "forca", "strength", "lean",
+}
+# Instrução de formato/foto e palavras de ligação: nunca vão pra busca.
+_INSTRUCAO = {
+    "monta", "montar", "faz", "fazer", "gera", "gerar", "cria", "criar",
+    "produz", "carrossel", "carousel", "cartao", "card", "post", "posts",
+    "reels", "reel", "story", "stories", "texto", "traco", "foto",
+    "fotos", "imagem", "imagens", "distinta", "distintas", "distinto",
+    "distintos", "cada", "tela", "telas", "slide", "slides", "capa",
+    "formato", "visual", "layout", "legenda", "viviomed", "quero",
+    "queria", "pode", "favor", "sobre", "com", "sem", "para", "pra",
+    "por", "pelo", "pela", "que", "dos", "das", "nos", "nas", "uma",
+    "um", "uns", "umas", "de", "do", "da", "em", "no", "na", "ao",
+    "aos", "as", "os", "e", "ou", "a", "o", "me", "hoje", "pauta",
+    "busca", "buscar", "procura", "pesquisa", "acha", "noticia",
+    "novidade", "novo", "nova", "recente", "gerada", "geradas",
+    "local", "aprovado", "aprovo",
+}
+
+
+def _sem_acento(s):
+    return "".join(c for c in unicodedata.normalize("NFD", str(s or "").lower())
+                   if not unicodedata.combining(c))
+
+
+def eh_consulta_cientifica(consulta):
+    t = _sem_acento(consulta)
+    return any(re.search(r"(?<![a-z0-9])" + re.escape(termo) + r"(?![a-z0-9])", t)
+               for termo in _TERMOS_CIENCIA)
+
+
+def termos_cientificos(consulta):
+    """Tema limpo e em inglês: sem instrução, traduzido, sem repetir."""
+    t = " " + re.sub(r"[^a-z0-9\s-]", " ", _sem_acento(consulta)) + " "
+    t = t.replace(" glp1 ", " glp-1 ")
+    for pt, en in sorted(_MAPA_PT_EN, key=lambda p: -len(p[0])):
+        t = re.sub(r"(?<![a-z0-9])" + re.escape(pt) + r"(?![a-z0-9])",
+                   " " + en.replace(" ", "_") + " ", t)
+    termos = []
+    for w in t.split():
+        w = w.replace("_", " ")
+        if len(w) <= 2 or w in _INSTRUCAO or w in termos:
+            continue
+        termos.append(w)
+    return termos[:6]
+
+
+def consulta_cientifica(consulta):
+    """Consulta fechada p/ Europe PMC/PubMed: frase e GLP-1 entre aspas."""
+    partes = []
+    for termo in termos_cientificos(consulta):
+        if termo == "glp-1" or " " in termo:
+            partes.append('"' + termo.upper() + '"' if termo == "glp-1"
+                          else '"' + termo + '"')
+        else:
+            partes.append(termo)
+    return " AND ".join(partes)
+
+
+def _trecho_estudo(autores, revista, ano, doi, resumo):
+    cabeca = " · ".join(x for x in [autores, revista, str(ano or "")] if x)
+    if doi:
+        cabeca = (cabeca + " · " if cabeca else "") + "doi:" + doi
+    resumo = clean_text(resumo or "")[:700]
+    return (cabeca + (". Resumo: " + resumo if resumo else "")).strip()
+
+
+def buscar_europe_pmc(consulta, fetch_fn=None):
+    q = consulta_cientifica(consulta)
+    if not q:
+        return []
+    url = ("https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=" +
+           urllib.parse.quote("(" + q + ") AND (PUB_YEAR:[2023 TO 2026])") +
+           "&format=json&pageSize=6&resultType=core")
+    _, _, data = (fetch_fn or fetch)(url, timeout=15, accept="application/json",
+                                     ua=UA_NAVEGADOR)
+    payload = json.loads(data.decode("utf-8", "ignore"))
+    out = []
+    for r in (payload.get("resultList") or {}).get("result") or []:
+        titulo = clean_text(r.get("title") or "")
+        if not titulo:
+            continue
+        doi = r.get("doi") or ""
+        revista = (((r.get("journalInfo") or {}).get("journal") or {}).get("title")
+                   or r.get("journalTitle") or "")
+        url_artigo = ("https://doi.org/" + doi if doi else
+                      "https://europepmc.org/article/" +
+                      str(r.get("source") or "MED") + "/" + str(r.get("id") or ""))
+        out.append({
+            "titulo": titulo, "url": url_artigo,
+            "trecho": _trecho_estudo(r.get("authorString") or "", revista,
+                                     r.get("pubYear") or "", doi,
+                                     r.get("abstractText") or ""),
+        })
+    return out
+
+
+def buscar_pubmed(consulta, fetch_fn=None):
+    q = consulta_cientifica(consulta)
+    if not q:
+        return []
+    fetch_fn = fetch_fn or fetch
+    base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
+    url = base + "esearch.fcgi?" + urllib.parse.urlencode(
+        {"db": "pubmed", "term": q, "retmode": "json", "retmax": 6,
+         "sort": "date"})
+    _, _, data = fetch_fn(url, timeout=15, accept="application/json",
+                          ua=UA_NAVEGADOR)
+    ids = ((json.loads(data.decode("utf-8", "ignore")).get("esearchresult")
+            or {}).get("idlist") or [])
+    if not ids:
+        return []
+    url = base + "esummary.fcgi?" + urllib.parse.urlencode(
+        {"db": "pubmed", "id": ",".join(ids), "retmode": "json"})
+    _, _, data = fetch_fn(url, timeout=15, accept="application/json",
+                          ua=UA_NAVEGADOR)
+    resumo_meta = json.loads(data.decode("utf-8", "ignore")).get("result") or {}
+    # Abstract vem do efetch (XML); esummary não traz.
+    abstracts = {}
+    try:
+        url = base + "efetch.fcgi?" + urllib.parse.urlencode(
+            {"db": "pubmed", "id": ",".join(ids), "retmode": "xml"})
+        _, _, data = fetch_fn(url, timeout=15, accept="application/xml",
+                              ua=UA_NAVEGADOR)
+        for artigo in ET.fromstring(data).iter("PubmedArticle"):
+            pmid = artigo.findtext(".//PMID") or ""
+            partes = [clean_text("".join(el.itertext()))
+                      for el in artigo.findall(".//AbstractText")]
+            abstracts[pmid] = " ".join(p for p in partes if p)
+    except Exception:
+        abstracts = {}
+    out = []
+    for pmid in ids:
+        meta = resumo_meta.get(pmid) or {}
+        titulo = clean_text(meta.get("title") or "")
+        if not titulo:
+            continue
+        autores = ", ".join(a.get("name") or "" for a in meta.get("authors") or [])
+        doi = ""
+        for aid in meta.get("articleids") or []:
+            if aid.get("idtype") == "doi":
+                doi = aid.get("value") or ""
+        ano = (meta.get("pubdate") or "")[:4]
+        out.append({
+            "titulo": titulo,
+            "url": ("https://doi.org/" + doi if doi else
+                    "https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/"),
+            "trecho": _trecho_estudo(autores, meta.get("fulljournalname") or
+                                     meta.get("source") or "", ano, doi,
+                                     abstracts.get(pmid) or ""),
+        })
+    return out
+
+
+def buscar_web(consulta, fetch_fn=None):
     consulta = str(consulta or "").strip()
     if not consulta:
         raise ValueError("Faltou a consulta da busca.")
+    fetch_fn = fetch_fn or fetch
     erros = []
+    cientifica = eh_consulta_cientifica(consulta)
+    consulta_web = consulta
+    if cientifica:
+        # Ciência primeiro, com abstract e DOI: o modelo monta a peça
+        # com isso, sem pedir DOI/PDF a ninguém. Bing/DDG só depois.
+        for nome, fn in (("Europe PMC", buscar_europe_pmc),
+                         ("PubMed", buscar_pubmed)):
+            try:
+                results = fn(consulta, fetch_fn=fetch_fn)
+                if results:
+                    return {"consulta": consulta, "fonte": nome,
+                            "consulta_cientifica": consulta_cientifica(consulta),
+                            "resultados": results}
+                erros.append(f"{nome}: nenhum estudo")
+            except Exception as e:
+                erros.append(f"{nome}: {e}")
+        # Fallback web com a consulta já limpa e fechada, nunca com a
+        # instrução de formato nem GLP-1 solto.
+        consulta_web = consulta_cientifica(consulta).replace(" AND ", " ") or consulta
     fontes = [
         ("Bing", "https://www.bing.com/search?" + urllib.parse.urlencode(
-            {"q": consulta, "cc": "BR", "setlang": "pt-BR", "mkt": "pt-BR"}), parse_bing),
-        ("DuckDuckGo", "https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(consulta), parse_ddg),
+            {"q": consulta_web, "cc": "BR", "setlang": "pt-BR", "mkt": "pt-BR"}), parse_bing),
+        ("DuckDuckGo", "https://html.duckduckgo.com/html/?q=" + urllib.parse.quote(consulta_web), parse_ddg),
     ]
     for nome, url, parser in fontes:
         try:
-            _, charset, data = fetch(url)
+            _, charset, data = fetch_fn(url)
             results = parser(data.decode(charset, "ignore"))
             # Relevância mínima: resultado sem nenhum termo da consulta
             # no título/trecho é ruído de locale do buscador, não serve.
-            termos = {t for t in re.findall(r"[a-z0-9-]{4,}", consulta.lower())}
+            termos = {t for t in re.findall(r"[a-z0-9-]{4,}", _sem_acento(consulta_web))}
             if termos:
                 results = [r for r in results
                            if termos & set(re.findall(r"[a-z0-9-]{4,}",
-                                                       (r["titulo"] + " " + r["trecho"]).lower()))]
+                                                       _sem_acento(r["titulo"] + " " + r["trecho"])))]
             if results:
                 return {"consulta": consulta, "fonte": nome, "resultados": results}
             erros.append(f"{nome}: nenhum resultado legível")
         except Exception as e:
             erros.append(f"{nome}: {e}")
     raise RuntimeError("A busca na web não respondeu agora (" + "; ".join(erros) + ").")
+
 
 
 # ---------------------------------------------------------------- abrir página
@@ -305,12 +591,319 @@ def buscar_fotos(consulta):
 # Nada publica sem o toque do Victor: aprovar só abre a peça no app.
 AGENT_HOME = Path(os.environ.get("VIVIOMED_AGENT_HOME") or (Path.home() / "IA-Local" / "agente-viviomed"))
 MEMORY_FILE = AGENT_HOME / "memoria.json"
+SPLASH_URL = os.environ.get("SPLASH_URL", "http://127.0.0.1:8000")
+SPLASH_MODEL = os.environ.get("SPLASH_MODEL", "qwen4-35b-a3b")
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")
 MODEL = os.environ.get("VIVIOMED_MODEL", "qwen4:35b-a3b")
 TIPOS = ["carrossel", "cartao", "reels", "texto", "story"]
 SPEC_TIPO = {"reels": "cartao", "story": "cartao"}
 _mem_lock = threading.Lock()
 _agent_state = {"rodando": False, "ultima_rodada": None, "ultimo_erro": None, "_slots_feitos": set()}
+
+# ---- conversa local: a janela pode fechar, a linha do tempo não pode sumir
+# Uma fita por marca. Fechar a janela não apaga o fio nem troca a marca.
+CONVERSA_ARQUIVO = Path(__file__).resolve().parent / "conversa-local.json"
+CONVERSA_MEMORIA = Path(__file__).resolve().parent / "memoria-conversa.md"
+_conversa_lock = threading.Lock()
+CONVERSA_MAX = 200
+CONVERSA_MARCAS = ("viviomed", "webdiet", "rabisco")
+# Frases gravadas só no teste da memória. Não entram na conversa de verdade.
+_CONVERSA_TESTE = {
+    "monte uma peça com gotas de água e óleo",
+    "agora faz a legenda dessa peça",
+    "teste de memória: responda só ok",
+}
+
+
+def _texto_curto(s, limite=160):
+    return " ".join(str(s or "").split())[:limite]
+
+
+def _marca_conversa(valor):
+    marca = str(valor or "").strip().lower()
+    return marca if marca in CONVERSA_MARCAS else None
+
+
+def _limpar_msgs(brutas):
+    limpas = []
+    for m in brutas or []:
+        if not isinstance(m, dict) or m.get("role") not in ("user", "assistant", "system"):
+            continue
+        c = str(m.get("content") or "")
+        if not c.strip():
+            continue
+        limpas.append({"role": m["role"], "content": c[:20000], "quando": m.get("quando") or None})
+    return limpas[-CONVERSA_MAX:]
+
+
+def _eh_conversa_teste(msgs):
+    users = [m["content"].strip() for m in msgs if m.get("role") == "user"]
+    return bool(users) and "teste de memória: responda só ok" in users and all(u in _CONVERSA_TESTE for u in users)
+
+
+def _resumo_da_conversa(mensagens):
+    """Memória curta: pedidos antigos e onde a conversa parou. Cabe no modelo mesmo com a janela fechada."""
+    if not mensagens:
+        return ""
+    corte = mensagens[:-8] if len(mensagens) > 8 else []
+    pedidos = []
+    for m in corte:
+        if m.get("role") != "user":
+            continue
+        t = _texto_curto(m.get("content"), 140)
+        if t and (not pedidos or pedidos[-1] != t):
+            pedidos.append(t)
+    onde = []
+    for m in mensagens[-8:]:
+        quem = "Victor" if m.get("role") == "user" else ("Ême" if m.get("role") == "assistant" else "sistema")
+        t = _texto_curto(m.get("content"), 180)
+        if t:
+            onde.append(f"{quem}: {t}")
+    partes = []
+    if pedidos:
+        partes.append("Pedidos anteriores:\n" + "\n".join(pedidos[-12:]))
+    if onde:
+        partes.append("Onde paramos:\n" + "\n".join(onde))
+    return "\n\n".join(partes)
+
+
+def _bloco_vazio():
+    return {"resumo": "", "mensagens": [], "atualizado": None}
+
+
+def _ler_conversas():
+    try:
+        d = json.loads(CONVERSA_ARQUIVO.read_text("utf-8"))
+        if not isinstance(d, dict):
+            raise ValueError("formato")
+    except Exception:
+        return {"versao": 2, "ativa": None, "marcas": {}}
+    if d.get("versao") == 2 and isinstance(d.get("marcas"), dict):
+        marcas = {}
+        for nome, bloco in d["marcas"].items():
+            if nome not in CONVERSA_MARCAS or not isinstance(bloco, dict):
+                continue
+            msgs = _limpar_msgs(bloco.get("mensagens"))
+            if _eh_conversa_teste(msgs):
+                continue
+            marcas[nome] = {"resumo": bloco.get("resumo") or _resumo_da_conversa(msgs),
+                            "mensagens": msgs, "atualizado": bloco.get("atualizado")}
+        ativa = _marca_conversa(d.get("ativa"))
+        if ativa not in marcas:
+            ativa = next(iter(marcas), None)
+        return {"versao": 2, "ativa": ativa, "marcas": marcas}
+    msgs = _limpar_msgs(d.get("mensagens"))
+    if _eh_conversa_teste(msgs):
+        return {"versao": 2, "ativa": None, "marcas": {}}
+    marca = _marca_conversa(d.get("marca")) or "viviomed"
+    return {"versao": 2, "ativa": marca, "marcas": {
+        marca: {"resumo": d.get("resumo") or _resumo_da_conversa(msgs),
+                "mensagens": msgs, "atualizado": d.get("atualizado")}
+    }}
+
+
+def _escrever_memoria_legivel(dados):
+    agora = datetime.now().isoformat(timespec="seconds")
+    linhas = ["# Memória da conversa local",
+              f"Atualizado em {agora}. Cada marca tem o próprio fio. A janela pode fechar.",
+              ""]
+    ativa = dados.get("ativa")
+    for nome in CONVERSA_MARCAS:
+        bloco = (dados.get("marcas") or {}).get(nome) or _bloco_vazio()
+        msgs = bloco.get("mensagens") or []
+        marca = " (aberta por último)" if nome == ativa else ""
+        linhas.append(f"## {nome}{marca} · {len(msgs)} mensagens")
+        if not msgs:
+            linhas.append("(ainda vazia)")
+            linhas.append("")
+            continue
+        if bloco.get("resumo"):
+            linhas.append(bloco["resumo"])
+            linhas.append("")
+        linhas.append("Últimas falas:")
+        for m in msgs[-8:]:
+            quem = "Victor" if m["role"] == "user" else ("Ême" if m["role"] == "assistant" else "sistema")
+            linhas.append(f"- {quem}: {_texto_curto(m['content'], 220)}")
+        linhas.append("")
+    CONVERSA_MEMORIA.write_text("\n".join(linhas).rstrip() + "\n", "utf-8")
+
+
+def _gravar_conversas(dados):
+    tmp = CONVERSA_ARQUIVO.with_suffix(".tmp")
+    tmp.write_text(json.dumps(dados, ensure_ascii=False), "utf-8")
+    tmp.replace(CONVERSA_ARQUIVO)
+    _escrever_memoria_legivel(dados)
+
+
+def _resposta_conversa(dados, marca):
+    bloco = (dados.get("marcas") or {}).get(marca) or _bloco_vazio() if marca else _bloco_vazio()
+    msgs = bloco.get("mensagens") or []
+    ativas = {nome: len((bloco_m or {}).get("mensagens") or [])
+              for nome, bloco_m in (dados.get("marcas") or {}).items()}
+    return {"ok": True, "mensagens": msgs, "resumo": bloco.get("resumo") or "",
+            "marca": marca, "ativa": dados.get("ativa"), "atualizado": bloco.get("atualizado"),
+            "total": len(msgs), "ativas": ativas,
+            "arquivo": str(CONVERSA_ARQUIVO), "memoria": str(CONVERSA_MEMORIA)}
+
+
+def carregar_conversa(marca=None):
+    with _conversa_lock:
+        dados = _ler_conversas()
+    pedida = _marca_conversa(marca)
+    marca_eff = pedida or dados.get("ativa")
+    return _resposta_conversa(dados, marca_eff)
+
+
+def salvar_conversa(payload):
+    """Guarda o fio desta marca e reescreve a memória legível. Sobrevive a fechar a janela."""
+    msgs = payload.get("mensagens") or []
+    if not isinstance(msgs, list):
+        raise ValueError("mensagens precisa ser uma lista")
+    marca = _marca_conversa(payload.get("marca")) or "viviomed"
+    limpas = _limpar_msgs(msgs)
+    if _eh_conversa_teste(limpas):
+        limpas = []
+    resumo = _resumo_da_conversa(limpas)
+    agora = datetime.now().isoformat(timespec="seconds")
+    with _conversa_lock:
+        dados = _ler_conversas()
+        dados["versao"] = 2
+        dados["ativa"] = marca
+        dados.setdefault("marcas", {})[marca] = {
+            "resumo": resumo, "mensagens": limpas, "atualizado": agora}
+        _gravar_conversas(dados)
+    return _resposta_conversa(dados, marca)
+
+
+def limpar_conversa(marca=None):
+    pedida = _marca_conversa(marca)
+    with _conversa_lock:
+        if not pedida:
+            for p in (CONVERSA_ARQUIVO, CONVERSA_MEMORIA):
+                try:
+                    p.unlink()
+                except FileNotFoundError:
+                    pass
+            dados = {"versao": 2, "ativa": None, "marcas": {}}
+        else:
+            dados = _ler_conversas()
+            (dados.get("marcas") or {}).pop(pedida, None)
+            if dados.get("ativa") == pedida:
+                dados["ativa"] = next(iter(dados.get("marcas") or {}), None)
+            _gravar_conversas(dados)
+    return _resposta_conversa(dados, pedida)
+
+
+def _splash_pid_valid(pid):
+    try:
+        cmd = subprocess.run(["ps", "-p", str(int(pid)), "-o", "command="],
+                             capture_output=True, text=True, timeout=3).stdout.strip()
+        return bool(cmd and "server.server" in cmd and SPLASH_MODEL_SPEC in cmd and "--port 8000" in cmd)
+    except Exception:
+        return False
+
+
+def _splash_pid():
+    for path in (SPLASH_PID_FILE, Path.home() / "IA-Local" / "logs" / "splash.pid"):
+        try:
+            raw = json.loads(path.read_text()) if path.suffix == ".json" else {"pid": int(path.read_text().strip())}
+            pid = int(raw.get("pid") or 0)
+            if pid and _splash_pid_valid(pid):
+                return pid
+        except Exception:
+            continue
+    return None
+
+
+def splash_status():
+    info = {"ok": True, "ligado": False, "modelo_pronto": False,
+            "gerenciado": False, "modelo": SPLASH_MODEL}
+    try:
+        with urllib.request.urlopen(SPLASH_URL + "/health", timeout=1.5) as r:
+            info["ligado"] = r.status == 200
+    except Exception:
+        return info
+    if not info["ligado"]:
+        return info
+    try:
+        with urllib.request.urlopen(SPLASH_URL + "/v1/models", timeout=2.0) as r:
+            payload = json.loads(r.read().decode("utf-8"))
+        models = [str(x.get("id") or x.get("name") or "") for x in (payload.get("data") or payload.get("models") or [])]
+        info["modelo_pronto"] = any(x == SPLASH_MODEL or x.startswith("qwen4") for x in models)
+    except Exception:
+        pass
+    info["gerenciado"] = bool(_splash_pid())
+    return info
+
+
+def iniciar_splash():
+    with _SPLASH_LOCK:
+        atual = splash_status()
+        if atual["ligado"]:
+            return {**atual, "iniciado_agora": False, "mensagem": "O Splash já estava ligado."}
+        logs = Path.home() / "IA-Local" / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        comando = [SPLASH_BIN, "serve", "--model", SPLASH_MODEL_SPEC,
+                   "--max-memory", "32G", "--max-context", "24K", "--state-format", "bf16",
+                   "--allowed-origin", "http://127.0.0.1:8765",
+                   "--allowed-origin", "http://localhost:8765",
+                   "--served-model-name", SPLASH_MODEL]
+        try:
+            with (logs / "splash.log").open("ab") as log:
+                proc = subprocess.Popen(comando, cwd=str(Path.home()), stdin=subprocess.DEVNULL,
+                                        stdout=log, stderr=subprocess.STDOUT,
+                                        start_new_session=True, close_fds=True)
+            SPLASH_PID_FILE.parent.mkdir(parents=True, exist_ok=True)
+            SPLASH_PID_FILE.write_text(json.dumps({"pid": proc.pid, "pgid": proc.pid,
+                                                    "started": datetime.now().isoformat(timespec="seconds")}))
+            (logs / "splash.pid").write_text(str(proc.pid))
+            return {"ok": True, "ligado": True, "modelo_pronto": False,
+                    "gerenciado": True, "modelo": SPLASH_MODEL, "iniciado_agora": True,
+                    "mensagem": "Splash iniciado; aguardando carregar o modelo."}
+        except Exception as e:
+            return {"ok": False, "ligado": False, "erro": str(e)}
+
+
+def parar_splash():
+    with _SPLASH_LOCK:
+        pid = _splash_pid()
+        if not pid:
+            info = splash_status()
+            if info["ligado"]:
+                return {**info, "ok": False,
+                        "erro": "O Splash está ativo, mas não consigo confirmar que foi iniciado pelo app. Não vou encerrar um processo desconhecido."}
+            return {**info, "mensagem": "O Splash já estava desligado."}
+        try:
+            pgid = os.getpgid(pid)
+            if pgid != pid:
+                raise RuntimeError("grupo de processo inesperado; parada cancelada por segurança")
+            os.killpg(pgid, signal.SIGTERM)
+            fim = time.time() + 20
+            vivo = True
+            while time.time() < fim:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    vivo = False
+                    break
+                time.sleep(0.25)
+            if vivo:
+                try:
+                    os.killpg(pgid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            for path in (SPLASH_PID_FILE, Path.home() / "IA-Local" / "logs" / "splash.pid"):
+                try:
+                    if path.suffix == ".json":
+                        path.unlink(missing_ok=True)
+                    elif path.read_text().strip() == str(pid):
+                        path.unlink(missing_ok=True)
+                except Exception:
+                    pass
+            return {"ok": True, "ligado": False, "modelo_pronto": False,
+                    "gerenciado": False, "modelo": SPLASH_MODEL, "mensagem": "Splash desligado; memória do modelo liberada."}
+        except Exception as e:
+            return {"ok": False, "ligado": True, "erro": str(e)}
 
 
 def _memoria_padrao():
@@ -368,7 +961,7 @@ def buscar_estudos_recentes():
     url = ("https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=" +
            urllib.parse.quote(q) +
            "&format=json&pageSize=8&resultType=core&sort=FIRST_PDATE_D%20desc")
-    _, _, data = fetch(url, timeout=15, accept="application/json")
+    _, _, data = fetch(url, timeout=15, accept="application/json", ua=UA_NAVEGADOR)
     payload = json.loads(data.decode("utf-8", "ignore"))
     out = []
     for r in (payload.get("resultList") or {}).get("result") or []:
@@ -383,7 +976,23 @@ def buscar_estudos_recentes():
     return [e for e in out if e["titulo"]]
 
 
-def chamar_modelo(mensagens, timeout=240):
+def _chamar_splash(mensagens, timeout):
+    body = json.dumps({
+        "model": SPLASH_MODEL, "messages": mensagens, "stream": False,
+        "temperature": 0.35,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        SPLASH_URL + "/v1/chat/completions", data=body,
+        headers={"Content-Type": "application/json", "User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        payload = json.loads(resp.read().decode("utf-8", "ignore"))
+    choices = payload.get("choices") or []
+    if not choices:
+        return ""
+    return ((choices[0].get("message") or {}).get("content") or "").strip()
+
+
+def _chamar_ollama(mensagens, timeout):
     body = json.dumps({
         "model": MODEL, "messages": mensagens, "stream": False,
         "options": {"temperature": 0.35, "num_ctx": 16384},
@@ -394,6 +1003,15 @@ def chamar_modelo(mensagens, timeout=240):
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         payload = json.loads(resp.read().decode("utf-8", "ignore"))
     return ((payload.get("message") or {}).get("content") or "").strip()
+
+
+def chamar_modelo(mensagens, timeout=240):
+    # Não carrega nenhum motor como efeito colateral: o Splash só responde
+    # depois de o usuário tocar em "Ligar modelo". Sem ele, propaga o erro.
+    texto = _chamar_splash(mensagens, timeout)
+    if not texto:
+        raise RuntimeError("O Splash respondeu vazio; confira o modelo local.")
+    return texto
 
 
 def _extrair_json(texto):
@@ -525,7 +1143,7 @@ def _notificar(titulo, texto):
         pass
 
 
-def anexar_midia(proposta, fotos_fn=None, reels_fn=None):
+def anexar_midia(proposta, fotos_fn=None, reels_fn=None, gerar_fn=None):
     """Entrega completa: foto escolhida injetada no spec, alternativas,
     fotos distintas por tela e, se o formato for Reels, o vídeo pronto.
     Falha de mídia vira aviso honesto na proposta, nunca trava a pauta."""
@@ -542,16 +1160,37 @@ def anexar_midia(proposta, fotos_fn=None, reels_fn=None):
         proposta.get("cena_foto") or "")
     midia_info = {"cena": cena}
     try:
-        busca = (fotos_fn or (lambda q: midia.buscar_fotos_pontuadas(q, quantas=8)))(cena)
-        escolhida = busca["escolhida"]
-        proposta["spec"] = midia.injetar_foto_no_spec(proposta.get("spec"), escolhida)
+        # Foto distinta por tela, nunca repetida: gera no Draw Things e só
+        # cai pra banco (distinto) se a geração falhar. fotos_fn injetado
+        # (teste) vira a fonte de banco do fallback.
+        formato = "reels" if tipo in ("reels", "story") else "post"
+        if fotos_fn is not None and gerar_fn is None:
+            # Fonte de banco injetada (teste/chamada controlada): não chama
+            # o Draw Things de verdade, o fallback distinto resolve.
+            def gerar_fn(cena_, seed_):
+                raise RuntimeError("geração local desligada nesta chamada")
+        resultado = _magica(proposta.get("spec") or {}, cena, formato,
+                            gerar_fn=gerar_fn, fotos_fn=fotos_fn)
+        proposta["spec"] = resultado["spec"]
         proposta["link"] = _link_do_post(tipo, proposta["spec"])
+        imagens = resultado["imagens"]
+        capa_img = imagens[0] if imagens else {}
         midia_info.update({
-            "foto": escolhida,
-            "alternativas": busca.get("alternativas") or [],
-            "fotos_telas": [f.get("url_local") or f["url"] for f in busca.get("fotos") or []],
-            "bancos": busca.get("bancos") or [],
+            "foto": {"titulo": "Foto da capa", "url": capa_img.get("url") or "",
+                     "url_local": capa_img.get("url") or "",
+                     "banco": "drawthings" if capa_img.get("origem") == "gerada_local" else capa_img.get("banco") or "",
+                     "licenca": "local" if capa_img.get("origem") == "gerada_local" else capa_img.get("licenca") or "",
+                     "nota": 100 if capa_img.get("origem") == "gerada_local" else capa_img.get("nota")},
+            "imagens": imagens,
+            # Alternativas da capa: candidatas do banco que não entraram em
+            # tela nenhuma (trocar a capa nunca repete foto de outra tela).
+            "alternativas": [a for im in imagens for a in (im.get("alternativas") or [])
+                             if a.get("url") and a["url"] not in
+                             {x["url"] for x in imagens if x.get("url")}],
+            "fotos_telas": [im["url"] for im in imagens if im.get("url")],
         })
+        if resultado.get("aviso"):
+            midia_info["aviso_foto"] = resultado["aviso"]
     except Exception as e:
         midia_info["aviso_foto"] = f"Foto não entrou nesta rodada: {e}"
     if tipo == "reels":
@@ -644,6 +1283,10 @@ def status_agente(memoria_path=None):
         "ok": True,
         "versao": VERSAO_AJUDANTE,
         "endpoints": ENDPOINTS,
+        "provedor": "splash",
+        "modelo": SPLASH_MODEL,
+        "splash_url": SPLASH_URL,
+        "fallback": None,
         "ligado": bool((mem.get("config") or {}).get("ligado", True)),
         "rodando": _agent_state["rodando"],
         "horarios": horarios,
@@ -656,6 +1299,182 @@ def status_agente(memoria_path=None):
         "memoria_em": str(Path(memoria_path) if memoria_path else MEMORY_FILE),
         "aviso": "A autonomia vale enquanto o ajudante local estiver rodando neste Mac.",
     }
+
+
+# ---------------------------------------------------------------- métricas
+SPLASH_LOG = Path(os.environ.get("SPLASH_LOG", str(Path.home() / "IA-Local" / "logs" / "splash.log")))
+_METRICS = {"em": 0.0, "dados": None}
+_METRICS_LOCK = threading.Lock()
+_TOTAL_RAM = None
+_CPU_SNAP = {"pct": None}
+
+
+def _para_gb(valor, unidade):
+    f = {"K": 1 / 1024 ** 2, "M": 1 / 1024, "G": 1.0, "T": 1024.0}.get(unidade, 1.0)
+    return round(float(valor) * f, 2)
+
+
+def _total_ram():
+    global _TOTAL_RAM
+    if _TOTAL_RAM is None:
+        try:
+            saida = subprocess.run(["/usr/sbin/sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=3).stdout
+            _TOTAL_RAM = round(int(saida.strip()) / 1024 ** 3, 1)
+        except Exception:
+            try:
+                _TOTAL_RAM = round(os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 1024 ** 3, 1)
+            except Exception:
+                _TOTAL_RAM = 0.0
+    return _TOTAL_RAM
+
+
+def _cpu_top():
+    """CPU instantânea. -l 2: a primeira amostra é a média desde o boot."""
+    saida = subprocess.run(["/usr/bin/top", "-l", "2", "-n", "0", "-s", "1"], capture_output=True, text=True, timeout=15).stdout
+    amostras = re.findall(r"CPU usage:\s*([\d.]+)% user,\s*([\d.]+)% sys", saida)
+    if amostras:
+        usuario, sistema = amostras[-1]
+        return round(float(usuario) + float(sistema), 1)
+    return None
+
+
+def _amostrador_cpu():
+    """O top pode demorar sob carga; mede fora do request para a barra não travar."""
+    while True:
+        try:
+            pct = _cpu_top()
+            if pct is not None:
+                _CPU_SNAP["pct"] = pct
+        except Exception:
+            pass
+        time.sleep(2)
+
+
+def _cpu_e_ram():
+    """Devolve (cpu%, usada_gb, disponivel_gb). Disponível = livre + inativa + especulativa + purgável."""
+    cpu = _CPU_SNAP["pct"]
+    usada = disp = None
+    try:
+        vm = subprocess.run(["/usr/bin/vm_stat"], capture_output=True, text=True, timeout=3).stdout
+        pagina = re.search(r"page size of (\d+) bytes", vm)
+        def pg(nome):
+            m = re.search(nome + r":\s+(\d+)", vm)
+            return int(m.group(1)) if m else 0
+        if pagina:
+            tam = int(pagina.group(1))
+            usada = round((pg("Pages active") + pg("Pages wired down") + pg("Pages occupied by compressor")) * tam / 1024 ** 3, 2)
+            disp = round((pg("Pages free") + pg("Pages inactive") + pg("Pages speculative") + pg("Pages purgeable")) * tam / 1024 ** 3, 2)
+    except Exception:
+        pass
+    return cpu, usada, disp
+
+
+def _mw(valor):
+    """O ioreg mostra inteiros sem sinal de 64 bits; valores negativos chegam como 2^64 - n."""
+    v = int(valor)
+    return v - 2 ** 64 if v >= 2 ** 63 else v
+
+
+def _energia():
+    """Consumo do Mac em watts: SystemLoad (carga total) vale na tomada e na bateria."""
+    try:
+        saida = subprocess.run(["/usr/sbin/ioreg", "-rn", "AppleSmartBattery"], capture_output=True, text=True, timeout=4).stdout
+    except Exception:
+        return {"w": None, "fonte": None, "bateria_pct": None}
+    ext = re.search(r'"ExternalConnected"\s*=\s*(Yes|No)', saida)
+    na_tomada = bool(ext and ext.group(1) == "Yes")
+    w = None
+    m = re.search(r'"SystemLoad"\s*=\s*(\d+)', saida)
+    if m and int(m.group(1)) > 0:
+        w = round(int(m.group(1)) / 1000, 1)
+    if w is None:
+        a = re.search(r'"Amperage"\s*=\s*(\d+)', saida)
+        v = re.search(r'"Voltage"\s*=\s*(\d+)', saida)
+        if a and v and not na_tomada:
+            w = round(abs(_mw(a.group(1))) * int(v.group(1)) / 1e6, 1) or None
+    pct = None
+    try:
+        p = subprocess.run(["/usr/bin/pmset", "-g", "batt"], capture_output=True, text=True, timeout=3).stdout
+        mp = re.search(r"(\d{1,3})%", p)
+        if mp:
+            pct = int(mp.group(1))
+    except Exception:
+        pass
+    return {"w": w, "fonte": "tomada" if na_tomada else "bateria", "bateria_pct": pct}
+
+
+def _tok_s_splash():
+    """Lê o fim do log do Splash: última geração e se há uma em curso."""
+    vazio = {"tok_s": None, "ttft_s": None, "saida": None, "entrada": None,
+             "gerando": False, "ha_s": None}
+    if not SPLASH_LOG.is_file():
+        return vazio
+    try:
+        with open(SPLASH_LOG, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            tamanho = f.tell()
+            f.seek(max(0, tamanho - 65536))
+            texto = f.read().decode("utf-8", "replace")
+    except Exception:
+        return vazio
+    ultimo_inicio = None
+    ultimo_fim = None
+    dados = dict(vazio)
+    for linha in texto.splitlines():
+        mi = re.search(r"Started · request (\d+)", linha)
+        if mi:
+            ultimo_inicio = int(mi.group(1))
+        md = re.search(r"Done · request (\d+) · input ([\d,]+).*?output ([\d,]+).*?TTFT ([\d.]+)s · ([\d.,]+) tok/s", linha)
+        if md:
+            ultimo_fim = int(md.group(1))
+            dados.update({
+                "tok_s": float(md.group(5).replace(",", ".")),
+                "ttft_s": float(md.group(4)),
+                "saida": int(md.group(3).replace(",", "")),
+                "entrada": int(md.group(2).replace(",", "")),
+                "gerando": False,
+            })
+    if ultimo_inicio is not None and (ultimo_fim is None or ultimo_inicio > ultimo_fim):
+        dados["gerando"] = True
+    try:
+        dados["ha_s"] = int(time.time() - SPLASH_LOG.stat().st_mtime)
+    except Exception:
+        pass
+    return dados
+
+
+def _splash_no_ar():
+    try:
+        with urllib.request.urlopen(SPLASH_URL + "/health", timeout=1.0) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def metricas_sistema():
+    with _METRICS_LOCK:
+        agora = time.time()
+        if _METRICS["dados"] and agora - _METRICS["em"] < 1.2:
+            return _METRICS["dados"]
+        try:
+            cpu, ram, disp = _cpu_e_ram()
+        except Exception:
+            cpu, ram, disp = None, None, None
+        total = _total_ram()
+        energia = _energia()
+        tok = _tok_s_splash()
+        dados = {
+            "ok": True,
+            "em": datetime.now().isoformat(timespec="seconds"),
+            "cpu": {"pct": cpu, "nucleos": os.cpu_count() or 0},
+            "ram": {"usada_gb": ram, "disponivel_gb": disp, "total_gb": total,
+                    "pct": round(ram / total * 100, 1) if ram and total else None},
+            "energia": energia,
+            "splash": {"no_ar": _splash_no_ar(), "modelo": SPLASH_MODEL, **tok},
+            "agente": {"rodando": bool(_agent_state["rodando"])},
+        }
+        _METRICS.update({"em": agora, "dados": dados})
+        return dados
 
 
 def _agendador():
@@ -679,23 +1498,91 @@ def _agendador():
 # ---------------------------------------------------------------- mídia (Ême)
 _jobs = {}
 _jobs_lock = threading.Lock()
+_job_cancelamentos = {}  # job_id -> threading.Event (nunca vai pro JSON)
 
 
-def _novo_job(fn):
+def _novo_job(fn, cancelavel=False, tipo="midia"):
     job_id = uuid.uuid4().hex[:12]
+    cancel_event = threading.Event() if cancelavel else None
+    criado_ts = time.time()
     with _jobs_lock:
-        _jobs[job_id] = {"id": job_id, "status": "rodando", "criado_em": datetime.now().isoformat(timespec="seconds")}
+        _jobs[job_id] = {"id": job_id, "status": "rodando", "progresso": [],
+                         "tipo": tipo, "cancelavel": bool(cancelavel),
+                         "criado_em": datetime.now().isoformat(timespec="seconds"),
+                         "criado_em_ts": criado_ts}
+        if cancel_event is not None:
+            _job_cancelamentos[job_id] = cancel_event
+
+    def progresso(evento):
+        with _jobs_lock:
+            job = _jobs.get(job_id)
+            if job is not None and job.get("status") == "rodando":
+                evento = {**evento,
+                          "decorrido_s": round(time.time() - criado_ts, 1)}
+                job.setdefault("progresso", []).append(
+                    {**evento, "em": datetime.now().isoformat(timespec="seconds")})
+                job["etapa"] = evento.get("etapa") or job.get("etapa")
+                job["mensagem"] = evento.get("mensagem") or job.get("mensagem")
+                job["decorrido_s"] = evento["decorrido_s"]
 
     def correr():
         try:
-            resultado = fn()
+            resultado = fn(progresso, cancel_event) if cancelavel else fn(progresso)
             with _jobs_lock:
-                _jobs[job_id].update({"status": "pronto", "resultado": resultado})
+                if _jobs[job_id].get("status") == "cancelado":
+                    return
+                _jobs[job_id].update({"status": "pronto", "resultado": resultado,
+                                      "terminado_em_ts": time.time(),
+                                      "decorrido_s": round(time.time() - criado_ts, 1)})
         except Exception as e:
             with _jobs_lock:
-                _jobs[job_id].update({"status": "erro", "erro": str(e)})
+                if _jobs[job_id].get("status") == "cancelado":
+                    return
+                cancelado = bool(getattr(e, "cancelado", False)) or \
+                    (cancel_event is not None and cancel_event.is_set())
+                _jobs[job_id].update(
+                    {"status": "cancelado" if cancelado else "erro",
+                     "erro": str(e), "cancelado": cancelado,
+                     "mensagem": str(e) if cancelado else _jobs[job_id].get("mensagem"),
+                     "etapa": getattr(e, "etapa", None) or _jobs[job_id].get("etapa"),
+                     "instalavel": bool(getattr(e, "instalavel", False)),
+                     "faltando": getattr(e, "faltando", []) or [],
+                     "terminado_em_ts": time.time(),
+                     "decorrido_s": round(time.time() - criado_ts, 1)})
     threading.Thread(target=correr, daemon=True).start()
-    return {"ok": True, "job": job_id, "status": "rodando"}
+    return {"ok": True, "job": job_id, "status": "rodando",
+            "cancelavel": bool(cancelavel)}
+
+
+def _cancelar_job(job_id):
+    """Cancelar de verdade: sinaliza a thread, interrompe e limpa a fila
+    do ComfyUI e marca cancelado na hora. Download para mantendo o .part
+    pra retomar depois; montagem mata o ffmpeg."""
+    with _jobs_lock:
+        job = _jobs.get(job_id)
+        if not job:
+            return None
+        if job.get("status") != "rodando":
+            return {"ok": True, "job": job_id, "status": job.get("status")}
+        evento = _job_cancelamentos.get(job_id)
+        if evento is not None:
+            evento.set()
+        job.update({
+            "status": "cancelado", "cancelado": True,
+            "mensagem": "Cancelado por você. Parei a produção e limpei a "
+                        "fila; nada continua rodando.",
+            "erro": "Cancelado por você.",
+            "terminado_em_ts": time.time(),
+            "decorrido_s": round(time.time() - (job.get("criado_em_ts") or time.time()), 1),
+        })
+        tipo = job.get("tipo")
+    if tipo == "video" and midia is not None:
+        try:
+            midia.cancelar_comfy()
+        except Exception:
+            pass
+    return {"ok": True, "job": job_id, "status": "cancelado",
+            "mensagem": "Cancelado por você. Nada continua rodando."}
 
 
 def midia_status():
@@ -710,8 +1597,8 @@ def midia_status():
             "saidas": str(midia.SAIDAS)}
 
 
-def _job_imagem(cena, formato):
-    r = midia.gerar_ou_fallback(cena, formato)
+def _job_imagem(cena, formato, marca=None):
+    r = midia.gerar_ou_fallback(cena, formato, marca=marca)
     if r.get("imagem"):
         r["imagem"] = {**r["imagem"], "url": "/midia/" + r["imagem"]["nome"]}
         r["escolhida"] = {"titulo": "Imagem gerada no Draw Things", "url": r["imagem"]["url"],
@@ -721,19 +1608,68 @@ def _job_imagem(cena, formato):
     return r
 
 
-def _job_reels(spec, fotos, payload):
-    fotos = [f for f in fotos if f]
-    if not fotos:
-        cena = midia.cena_editorial(payload.get("texto") or "", payload.get("cena") or "")
-        busca = midia.buscar_fotos_pontuadas(cena, quantas=8)
-        fotos = [f.get("url_local") or f["url"] for f in busca["fotos"]]
-    video = midia.render_reels(
-        spec, fotos,
-        duracao_tela=float(payload.get("duracao_tela") or 6.8),
-        manchete=payload.get("manchete") or "",
-        numero=payload.get("numero") or "",
-        fonte=payload.get("fonte") or "")
-    return {**video, "url": "/midia/" + video["nome"]}
+def _job_editorial(cena, preset, formato, seed):
+    """Foto realista no Draw Things + recorte do sujeito, para o efeito de profundidade
+    (texto atrás, texto vazado ou cartões de dashboard). Vale para qualquer tema."""
+    return {"ok": True, **midia.gerar_foto_com_recorte(cena, preset=preset, formato=formato, seed=seed)}
+
+
+def _magica(spec, cena, formato="post", gerar_fn=None, fotos_fn=None):
+    """Um pedido só: contextos das telas -> cenas distintas -> uma imagem
+    distinta por tela -> spec pronto pra aprovar. Nunca repete foto."""
+    spec = dict(spec or {})
+    cena_base = midia.cena_editorial(
+        ((spec.get("capa") or {}).get("headline") or ""), cena or spec.get("cena_foto") or "")
+    contextos = midia.contextos_do_spec(spec)
+    cenas = midia.cenas_distintas(cena_base, contextos)
+    marca = "viviomed" if str(spec.get("tema") or "") == "viviomed" else "webdiet"
+    imagens = midia.gerar_imagens_distintas(
+        cenas, formato, gerar_fn=gerar_fn, fotos_fn=fotos_fn, marca=marca)
+    for ctx, imagem in zip(contextos, imagens):
+        imagem["rotulo"] = ctx["rotulo"]
+        imagem["slide"] = ctx["slide"]
+    novo_spec = midia.injetar_fotos_no_spec(spec, imagens)
+    avisos = [f"{im['rotulo']}: {im['aviso']}" for im in imagens if im.get("aviso")]
+    resultado = {"ok": True, "spec": novo_spec, "cena": cena_base,
+                 "imagens": imagens}
+    if avisos:
+        resultado["aviso"] = " ".join(avisos)
+    return resultado
+
+
+def _job_magica(spec, cena, formato):
+    return _magica(spec, cena, formato)
+
+
+def _liberar_memoria_qwen(progresso=None):
+    """Antes de mídia pesada, descarrega o Qwen pra sobrar memória pros
+    motores de imagem/vídeo. Só encerra o Splash que o próprio app ligou;
+    se foi ligado por fora, avisa e não mata processo desconhecido."""
+    def avisar(mensagem):
+        if progresso:
+            progresso({"etapa": "motor", "mensagem": mensagem})
+    # Ollama (caminho antigo): descarrega sem encerrar o serviço.
+    try:
+        req = urllib.request.Request(
+            OLLAMA_URL + "/api/generate",
+            data=json.dumps({"model": MODEL, "keep_alive": 0}).encode(),
+            headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=5).read()
+    except Exception:
+        pass
+    info = splash_status()
+    if not info.get("ligado"):
+        avisar("O Qwen já estava desligado, memória livre pros motores.")
+        return False
+    avisar("Desligando o Qwen pra liberar memória…")
+    r = parar_splash()
+    if r.get("ok"):
+        avisar("Qwen desligado, memória liberada. Ele religa sozinho "
+               "na sua próxima mensagem.")
+        return True
+    avisar("Não consegui desligar o Qwen daqui (ele não foi ligado pelo "
+           "app). Sigo mesmo assim, pode ficar mais lento.")
+    return False
 
 
 def _job_montagem_rabisco(payload):
@@ -744,9 +1680,520 @@ def _job_montagem_rabisco(payload):
     return {"ok": True, **video, "url": "/midia/" + video["nome"]}
 
 
+def _job_reels(spec, fotos, payload, progresso=None):
+    _liberar_memoria_qwen(progresso)
+    fotos = [f for f in fotos if f]
+    if not fotos:
+        if progresso:
+            progresso({"etapa": "imagens",
+                       "mensagem": "Procurando foto pra cada cena do Reels…"})
+        cena = midia.cena_editorial(payload.get("texto") or "", payload.get("cena") or "")
+        busca = midia.buscar_fotos_pontuadas(cena, quantas=8)
+        fotos = [f.get("url_local") or f["url"] for f in busca["fotos"]]
+    if progresso:
+        progresso({"etapa": "montagem",
+                   "mensagem": "Montando o vídeo, cena por cena…"})
+    video = midia.render_reels(
+        spec, fotos,
+        duracao_tela=float(payload.get("duracao_tela") or 6.8),
+        manchete=payload.get("manchete") or "",
+        numero=payload.get("numero") or "",
+        fonte=payload.get("fonte") or "",
+        progresso_fn=progresso)
+    if progresso:
+        progresso({"etapa": "pronto", "mensagem": "Reels pronto."})
+    return {**video, "url": "/midia/" + video["nome"]}
+
+
+def _job_instalar_modelo_video(payload=None, progresso=None, cancel_event=None):
+    """Um toque na tela Vídeo baixa o motor que falta (LTX padrão)."""
+    motor = (payload or {}).get("motor_video") or "ltx"
+    return midia.instalar_modelo_video(progresso_fn=progresso, motor=motor,
+                                       cancel_event=cancel_event)
+
+
+def _job_video(payload, progresso=None, cancel_event=None):
+    """Menu Vídeo: um botão na interface, pipeline inteiro aqui dentro.
+    Progresso por etapa vai pro job e a tela mostra ao vivo."""
+    _liberar_memoria_qwen(progresso)
+    return midia.produzir_video(payload, progresso_fn=progresso,
+                                cancel_event=cancel_event)
+
+
 def _exigir_midia():
     if midia is None:
         raise RuntimeError("Mídia indisponível: midia_local.py não está ao lado do agente-local.py.")
+
+
+# ------------------------------------------------- atualização sem atrito
+# Regra do Victor: tudo que fazemos tem que refletir no app da mesa dele.
+# O navegador nunca segura versão velha (Cache-Control: no-store), a tela
+# pergunta a versão em /api/versao e recarrega sozinha quando ociosa, e o
+# helper se reinicia sozinho quando o código muda no disco — sem launchctl
+# manual a cada correção, sem derrubar job em andamento e sem loop.
+ARQUIVOS_APP = ["index.html", "chat-local.html", "chat-local.js",
+                "gerador.js", "gerador-ui.js", "spec.js", "manifest.json",
+                "midia_local.py", "agente-local.py"]
+ARQUIVOS_CODIGO = ["agente-local.py", "midia_local.py"]
+# espera o arquivo parar de mudar (escrita de vários arquivos em sequência),
+# o cliente coletar o resultado do último job e um respiro entre restarts
+RESTART_ESTAVEL_S = 3
+RESTART_COLETA_S = 8
+RESTART_INTERVALO_MIN_S = 20
+
+
+def _rotulo_atualizado(mtime, agora=None):
+    quando = datetime.fromtimestamp(mtime)
+    hoje = (agora or datetime.now()).date()
+    dias = (hoje - quando.date()).days
+    hora = quando.strftime("%H:%M")
+    if dias == 0:
+        return f"atualizado hoje {hora}"
+    if dias == 1:
+        return f"atualizado ontem {hora}"
+    return f"atualizado {quando.strftime('%d/%m')} {hora}"
+
+
+def versao_app(base=None, agora=None):
+    """Versão barata do app: hash de nome+mtime+tamanho dos arquivos
+    principais. Sem ler conteúdo. Muda se qualquer arquivo mudar."""
+    base = Path(base) if base else Path(__file__).resolve().parent
+    h = hashlib.sha256()
+    arquivos, ultima = {}, 0.0
+    for nome in ARQUIVOS_APP:
+        try:
+            st = (base / nome).stat()
+            arquivos[nome] = datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds")
+            ultima = max(ultima, st.st_mtime)
+            h.update(f"{nome}:{st.st_mtime_ns}:{st.st_size}\n".encode())
+        except OSError:
+            arquivos[nome] = None
+            h.update(f"{nome}:ausente\n".encode())
+    return {"ok": True, "versao": h.hexdigest()[:12],
+            "rotulo": _rotulo_atualizado(ultima, agora) if ultima else "sem arquivos do app",
+            "atualizado_em": datetime.fromtimestamp(ultima).isoformat(timespec="seconds") if ultima else None,
+            "arquivos": arquivos}
+
+
+def _assinatura_codigo(base):
+    base = Path(base)
+    itens = []
+    for nome in ARQUIVOS_CODIGO:
+        try:
+            st = (base / nome).stat()
+            itens.append((nome, st.st_mtime_ns, st.st_size))
+        except OSError:
+            itens.append((nome, None, None))
+    return tuple(itens)
+
+
+def _codigo_valido(base):
+    """Compila o código novo antes de reiniciar: arquivo quebrado não
+    derruba o helper que está no ar."""
+    base = Path(base)
+    for nome in ARQUIVOS_CODIGO:
+        caminho = base / nome
+        if not caminho.is_file():
+            continue
+        try:
+            compile(caminho.read_text(encoding="utf-8"), str(caminho), "exec")
+        except Exception as e:
+            return False, f"{nome}: {e}"
+    return True, ""
+
+
+def _decidir_restart(inicial, atual, *, agora, estavel_desde, jobs_rodando=0,
+                     agente_rodando=False, ultimo_job_ts=0.0,
+                     ultimo_restart_ts=0.0, assinatura_rejeitada=None):
+    """Decisão pura do vigia: nada / esperar / reiniciar, com o motivo."""
+    if atual == inicial:
+        return "nada", "código igual ao que está rodando"
+    if assinatura_rejeitada is not None and atual == assinatura_rejeitada:
+        return "nada", "código novo quebrado já rejeitado; espero outra mudança"
+    if agora - estavel_desde < RESTART_ESTAVEL_S:
+        return "esperar", "arquivo ainda mudando"
+    if jobs_rodando or agente_rodando:
+        return "esperar", "job em andamento"
+    if ultimo_job_ts and agora - ultimo_job_ts < RESTART_COLETA_S:
+        return "esperar", "cliente ainda coletando o resultado do job"
+    if ultimo_restart_ts and agora - ultimo_restart_ts < RESTART_INTERVALO_MIN_S:
+        return "esperar", "restart recente demais (anti-loop)"
+    return "reiniciar", "código mudou no disco"
+
+
+def _estado_jobs():
+    with _jobs_lock:
+        rodando = sum(1 for j in _jobs.values() if j.get("status") == "rodando")
+        ultimo = max([j.get("terminado_em_ts") or 0.0 for j in _jobs.values()] or [0.0])
+    return rodando, ultimo
+
+
+def _vigia_codigo(base, servidor=None, intervalo=2.0, exec_fn=None,
+                  agora_fn=time.time, dormir=time.sleep, max_ciclos=None):
+    """Vigia agente-local.py/midia_local.py e reinicia o processo com o
+    código novo (os.execv, mesmo PID e mesmos argumentos). A assinatura
+    inicial é a do código em execução: depois do restart ela bate com o
+    disco e não há loop. Código quebrado é rejeitado e o helper segue."""
+    base = Path(base)
+    inicial = _assinatura_codigo(base)
+    vista, estavel_desde, rejeitada = inicial, agora_fn(), None
+    try:
+        ultimo_restart = float(os.environ.get("EME_ULTIMO_RESTART") or 0)
+    except ValueError:
+        ultimo_restart = 0.0
+    ciclos = 0
+    while max_ciclos is None or ciclos < max_ciclos:
+        dormir(intervalo)
+        ciclos += 1
+        try:
+            atual = _assinatura_codigo(base)
+            agora = agora_fn()
+            if atual != vista:
+                vista, estavel_desde = atual, agora
+            rodando, ultimo_job = _estado_jobs()
+            acao, motivo = _decidir_restart(
+                inicial, atual, agora=agora, estavel_desde=estavel_desde,
+                jobs_rodando=rodando,
+                agente_rodando=bool(_agent_state.get("rodando")),
+                ultimo_job_ts=ultimo_job, ultimo_restart_ts=ultimo_restart,
+                assinatura_rejeitada=rejeitada)
+            if acao != "reiniciar":
+                continue
+            valido, erro = _codigo_valido(base)
+            if not valido:
+                rejeitada = atual
+                sys.stderr.write(f"[agente-local] código novo quebrado, sigo com o atual: {erro}\n")
+                continue
+            sys.stderr.write(f"[agente-local] {motivo}: reiniciando com o código novo\n")
+            os.environ["EME_ULTIMO_RESTART"] = str(agora)
+            ultimo_restart = agora  # se o exec falhar, a próxima tentativa respeita o intervalo
+            # Sem shutdown antes: serve_forever voltando faria a thread
+            # principal encerrar o processo antes do execv. O socket de
+            # escuta do Python não é herdável (PEP 446), então ele fecha
+            # no execv e a porta libera para o processo novo.
+            script = str(base / "agente-local.py")
+            (exec_fn or os.execv)(sys.executable,
+                                  [sys.executable, script, *sys.argv[1:]])
+            return True  # exec_fn de teste volta; o os.execv real não volta
+        except Exception as e:
+            sys.stderr.write(f"[agente-local] vigia de código falhou: {e}\n")
+    return False
+
+
+# ---------------------------------------------------------------- proxy Instagram
+def proxy_instagram(method, path, headers, body, opener=None):
+    """Repassa uma rota fixa do Instagram pro Worker e devolve
+    (status, content_type, corpo). Corpo vai byte a byte (publish é
+    multipart), cabeçalho da chave e content-type intactos. Erro do
+    Worker volta como veio; falha de rede vira 502 em português."""
+    rota = INSTAGRAM_ROTAS.get(path)
+    if not rota or rota[0] != method:
+        erro = "Essa rota do Instagram não existe aqui."
+        return 404, "application/json; charset=utf-8", json.dumps(
+            {"ok": False, "erro": erro, "error": erro},
+            ensure_ascii=False).encode("utf-8")
+    destino = rota[1]
+    cab = {"User-Agent": UA, "Accept": "application/json"}
+    for nome in ("Authorization", "Content-Type"):
+        valor = (headers or {}).get(nome)
+        if valor:
+            cab[nome] = valor
+    req = urllib.request.Request(
+        INSTAGRAM_WORKER_ORIGIN + destino,
+        data=body if method == "POST" else None,
+        headers=cab, method=method)
+    abrir = opener or urllib.request.urlopen
+    timeout = PROXY_TIMEOUTS.get(destino, PROXY_TIMEOUT)
+    try:
+        with abrir(req, timeout=timeout) as resp:
+            return (resp.status,
+                    resp.headers.get("Content-Type") or "application/json",
+                    resp.read())
+    except urllib.error.HTTPError as e:  # o Worker respondeu: repassa igual
+        return (e.code,
+                e.headers.get("Content-Type") or "application/json",
+                e.read())
+    except Exception:  # rede fora, timeout, DNS: mensagem clara, sem detalhe cru
+        erro = ("Não consegui falar com o servidor do Instagram. "
+                "Confira a rede e toque em Verificar de novo.")
+        return 502, "application/json; charset=utf-8", json.dumps(
+            {"ok": False, "erro": erro, "error": erro},
+            ensure_ascii=False).encode("utf-8")
+
+
+# ---------------------------------------------------------------- acesso remoto
+# Celular via Tailscale coordena o Mac. Regras: nunca 0.0.0.0; remoto só
+# depois de login com a senha do aparelho, leitura inclusive; local
+# (127.0.0.1) segue sem senha como sempre. Senha guardada só como hash
+# PBKDF2 fora do repositório; sessão lembrada 30 dias, revogável.
+import base64
+import hmac
+import secrets
+
+REMOTO_ARQUIVO = Path(os.environ.get("EME_REMOTO_ARQUIVO")
+                      or "~/IA-Local/eme-remoto.json").expanduser()
+REMOTO_COOKIE = "eme_sessao"
+REMOTO_SESSAO_SEGUNDOS = 30 * 24 * 3600
+REMOTO_ITERACOES = 310_000
+_remoto_lock = threading.Lock()
+_remoto_tentativas = {}  # ip -> {"falhas": n, "nivel": n, "espera_ate": ts}
+
+
+def _remoto_carregar():
+    try:
+        dados = json.loads(REMOTO_ARQUIVO.read_text(encoding="utf-8"))
+        return dados if isinstance(dados, dict) else {}
+    except Exception:
+        return {}
+
+
+def _remoto_salvar(dados):
+    REMOTO_ARQUIVO.parent.mkdir(parents=True, exist_ok=True)
+    tmp = REMOTO_ARQUIVO.with_suffix(".tmp")
+    tmp.write_text(json.dumps(dados), encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    tmp.replace(REMOTO_ARQUIVO)
+    os.chmod(REMOTO_ARQUIVO, 0o600)
+
+
+def _hash_senha(senha, salt_b64=None, iteracoes=REMOTO_ITERACOES):
+    salt = base64.b64decode(salt_b64) if salt_b64 else secrets.token_bytes(16)
+    derivado = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), salt, iteracoes)
+    return {"salt": base64.b64encode(salt).decode(),
+            "hash": base64.b64encode(derivado).decode(),
+            "iteracoes": iteracoes}
+
+
+def remoto_senha_definida():
+    return bool(_remoto_carregar().get("senha"))
+
+
+def remoto_definir_senha(senha):
+    """Define/troca a senha e derruba todas as sessões. Só chamado de
+    conexão local (a rota confere antes)."""
+    if not isinstance(senha, str) or len(senha) < 6:
+        raise ValueError("A senha precisa de pelo menos 6 caracteres.")
+    with _remoto_lock:
+        _remoto_salvar({"senha": _hash_senha(senha), "sessoes": {}})
+    return {"ok": True, "aviso": "Senha do aparelho salva. No celular, entre com ela uma vez e fica lembrado por 30 dias."}
+
+
+def _senha_confere(senha):
+    registro = _remoto_carregar().get("senha") or {}
+    if not registro.get("hash") or not isinstance(senha, str):
+        return False
+    calculado = _hash_senha(senha, registro.get("salt"),
+                            int(registro.get("iteracoes") or REMOTO_ITERACOES))
+    return hmac.compare_digest(calculado["hash"], registro["hash"])
+
+
+def _espera_texto(segundos):
+    if segundos >= 3600:
+        return f"{round(segundos / 3600)} hora(s)"
+    if segundos >= 60:
+        return f"{max(1, round(segundos / 60))} minuto(s)"
+    return f"{max(1, int(segundos))} segundo(s)"
+
+
+def remoto_login(senha, ip, agora=None):
+    """Devolve (status, payload, token_ou_None). 5 erradas por IP geram
+    espera crescente: 1 min, 5 min, 30 min."""
+    agora = time.time() if agora is None else agora
+    if not remoto_senha_definida():
+        return 409, {"ok": False, "erro": "A senha do aparelho ainda não foi definida. Defina no Mac, no app, em Acesso pelo celular."}, None
+    with _remoto_lock:
+        tent = _remoto_tentativas.setdefault(ip, {"falhas": 0, "nivel": 0, "espera_ate": 0})
+        if agora < tent["espera_ate"]:
+            falta = tent["espera_ate"] - agora
+            return 429, {"ok": False, "erro": f"Muitas tentativas. Espere {_espera_texto(falta)} e tente de novo."}, None
+        if not _senha_confere(senha):
+            tent["falhas"] += 1
+            if tent["falhas"] >= 5:
+                espera = (60, 300, 1800)[min(tent["nivel"], 2)]
+                tent["nivel"] += 1
+                tent["falhas"] = 0
+                tent["espera_ate"] = agora + espera
+                return 429, {"ok": False, "erro": f"Senha errada várias vezes. Espere {_espera_texto(espera)} e tente de novo."}, None
+            return 401, {"ok": False, "erro": "Senha errada. Confira e tente de novo."}, None
+        _remoto_tentativas.pop(ip, None)
+        token = secrets.token_urlsafe(32)
+        dados = _remoto_carregar()
+        sessoes = {k: v for k, v in (dados.get("sessoes") or {}).items()
+                   if isinstance(v, (int, float)) and v > agora}
+        sessoes[hashlib.sha256(token.encode()).hexdigest()] = agora + REMOTO_SESSAO_SEGUNDOS
+        dados["sessoes"] = sessoes
+        _remoto_salvar(dados)
+    return 200, {"ok": True, "aviso": "Entrou. Este aparelho fica lembrado por 30 dias."}, token
+
+
+def remoto_sessao_valida(cookie_header, agora=None):
+    agora = time.time() if agora is None else agora
+    token = ""
+    for parte in (cookie_header or "").split(";"):
+        nome, _, valor = parte.strip().partition("=")
+        if nome == REMOTO_COOKIE:
+            token = valor
+    if not token:
+        return False
+    expira = (_remoto_carregar().get("sessoes") or {}).get(
+        hashlib.sha256(token.encode()).hexdigest())
+    return isinstance(expira, (int, float)) and expira > agora
+
+
+def remoto_logout(cookie_header):
+    token = ""
+    for parte in (cookie_header or "").split(";"):
+        nome, _, valor = parte.strip().partition("=")
+        if nome == REMOTO_COOKIE:
+            token = valor
+    if token:
+        with _remoto_lock:
+            dados = _remoto_carregar()
+            (dados.get("sessoes") or {}).pop(
+                hashlib.sha256(token.encode()).hexdigest(), None)
+            _remoto_salvar(dados)
+    return {"ok": True, "aviso": "Saiu. Pra voltar, entre com a senha do aparelho."}
+
+
+def ips_tailscale(runner=None):
+    """IP Tailscale 100.64.0.0/10 da máquina, ou []. Nunca inventa interface."""
+    forcado = os.environ.get("EME_TAILSCALE_IPS")
+    candidatos = []
+    if forcado:
+        candidatos = [p.strip() for p in forcado.split(",") if p.strip()]
+    else:
+        binarios = [shutil.which("tailscale"), "/usr/local/bin/tailscale",
+                    "/opt/homebrew/bin/tailscale",
+                    "/Applications/Tailscale.app/Contents/MacOS/Tailscale"]
+        for binario in binarios:
+            if not binario:
+                continue
+            try:
+                r = (runner or subprocess.run)(
+                    [binario, "ip", "-4"], capture_output=True, text=True, timeout=3)
+                if r.returncode == 0 and r.stdout.strip():
+                    candidatos = r.stdout.split()
+                    break
+            except Exception:
+                continue
+    rede = ipaddress.ip_network("100.64.0.0/10")
+    return [ip for ip in candidatos
+            if _ip_valido(ip) and ipaddress.ip_address(ip) in rede]
+
+
+def _ip_valido(texto):
+    try:
+        ipaddress.ip_address(texto)
+        return True
+    except Exception:
+        return False
+
+
+def interfaces_escuta():
+    """127.0.0.1 sempre; IP Tailscale quando existir. Nunca 0.0.0.0."""
+    return ["127.0.0.1"] + [ip for ip in ips_tailscale() if ip != "127.0.0.1"]
+
+
+REMOTO_TAILSCALE_INTERVALO = 30  # segundos entre tentativas de ligar o listener
+_REDE_TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
+
+
+def _ip_tailscale_valido(ip):
+    """Só IP da faixa Tailscale 100.64.0.0/10. Nunca 0.0.0.0, nunca LAN."""
+    return _ip_valido(ip) and ipaddress.ip_address(ip) in _REDE_TAILSCALE
+
+
+def ligar_listener_tailscale(porta, handler, ligados, ips_func=None,
+                             server_factory=None, log=print):
+    """Liga o listener em cada IP Tailscale ainda não ligado.
+
+    Victor pode instalar/logar no Tailscale depois do helper já estar de
+    pé: esta função é chamada na subida e depois periodicamente, sem
+    reiniciar o processo e sem tocar no listener local. Falha num IP não
+    marca como ligado, então a próxima rodada tenta de novo. Devolve os
+    IPs ligados nesta chamada."""
+    novos = []
+    for ip in (ips_func or ips_tailscale)():
+        if ip in ligados or not _ip_tailscale_valido(ip):
+            continue
+        try:
+            srv = (server_factory or ThreadingHTTPServer)((ip, porta), handler)
+        except OSError as e:
+            log(f"Acesso pelo celular indisponível em {ip}: {e} "
+                f"(tento de novo em {REMOTO_TAILSCALE_INTERVALO}s)", flush=True)
+            continue
+        srv.socket.set_inheritable(False)  # fecha no execv do restart automático
+        ligados.add(ip)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        novos.append(ip)
+        log(f"Acesso pelo celular (Tailscale) em http://{ip}:{porta}/ "
+            "com senha do aparelho", flush=True)
+    return novos
+
+
+def _vigia_tailscale(porta, handler, ligados,
+                     intervalo=REMOTO_TAILSCALE_INTERVALO, parar=None,
+                     ligar=None, log=print):
+    """Tenta ligar o listener Tailscale a cada `intervalo` segundos,
+    pra sempre (IP novo ou login tardio entram sem reiniciar o helper).
+    Erro numa rodada nunca derruba a vigia nem o listener local."""
+    ligar = ligar or ligar_listener_tailscale
+    while True:
+        if parar is not None:
+            if parar.wait(intervalo):
+                return
+        else:
+            time.sleep(intervalo)
+        try:
+            ligar(porta, handler, ligados, log=log)
+        except Exception as e:  # vigia não morre por erro de uma rodada
+            log(f"Vigia do Tailscale falhou nesta rodada: {e}", flush=True)
+
+
+_PAGINA_REMOTO = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{titulo} · VivioMed</title><style>
+body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#121418;
+color:#F4F3EF;font-family:-apple-system,system-ui,sans-serif;padding:24px;box-sizing:border-box}}
+main{{width:min(420px,100%)}} h1{{font-family:Georgia,serif;font-size:34px;margin:0 0 8px}}
+p{{color:#9399A4;line-height:1.5}} label{{display:block;margin:22px 0 8px;font-weight:600}}
+input{{width:100%;box-sizing:border-box;font-size:22px;padding:16px;border-radius:14px;
+border:1px solid #333842;background:#1B1E24;color:#F4F3EF}}
+button{{width:100%;margin-top:16px;font-size:19px;font-weight:700;padding:16px;border:0;
+border-radius:14px;background:#C6F432;color:#121418}} #erro{{color:#ff9c9c;min-height:24px}}
+.v{{color:#C6F432}}</style></head><body><main>
+<h1>vivio<span class="v">med</span></h1><p>{texto}</p>
+<form id="f"><label for="senha">{rotulo}</label>
+<input id="senha" type="password" autocomplete="{autocomplete}" autofocus>
+<p id="erro" role="alert"></p><button>{botao}</button></form></main>
+<script>
+document.getElementById('f').addEventListener('submit', async e => {{
+  e.preventDefault();
+  const erro = document.getElementById('erro'); erro.textContent = '';
+  try {{
+    const r = await fetch('{rota}', {{method:'POST', headers:{{'Content-Type':'application/json'}},
+      body: JSON.stringify({{senha: document.getElementById('senha').value}})}});
+    const d = await r.json().catch(() => ({{}}));
+    if (r.ok && d.ok) {{ location.href = '{destino}'; return; }}
+    erro.textContent = d.erro || 'Não deu agora. Tente de novo.';
+  }} catch (_) {{ erro.textContent = 'Não consegui falar com o Mac. Confira o Tailscale e tente de novo.'; }}
+}});
+</script></body></html>"""
+
+
+def pagina_login_remoto():
+    return _PAGINA_REMOTO.format(
+        titulo="Entrar", texto="Entre com a senha do aparelho pra coordenar o Mac daqui.",
+        rotulo="Senha do aparelho", autocomplete="current-password",
+        botao="Entrar", rota="/api/remoto/login", destino="/")
+
+
+def pagina_senha_remoto():
+    return _PAGINA_REMOTO.format(
+        titulo="Acesso pelo celular",
+        texto="Defina a senha do aparelho aqui no Mac. Depois é só abrir o app no celular, pelo Tailscale, e entrar com ela uma vez.",
+        rotulo="Nova senha do aparelho", autocomplete="new-password",
+        botao="Salvar senha", rota="/api/remoto/senha", destino="/")
 
 
 # ---------------------------------------------------------------- servidor
@@ -756,17 +2203,74 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
         sys.stderr.write("[agente-local] " + (fmt % args) + "\n")
 
+    # App da mesa do Victor: navegador nunca segura versão velha.
+    # Vale para html/js/css servidos da pasta e para as respostas JSON.
+    def send_response(self, code, message=None):
+        self._sem_cache_enviado = False
+        super().send_response(code, message)
+
+    def end_headers(self):
+        if not getattr(self, "_sem_cache_enviado", False):
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("Expires", "0")
+            self._sem_cache_enviado = True
+        super().end_headers()
+
     def _local_only(self):
         return self.client_address and self.client_address[0] in ("127.0.0.1", "::1")
 
-    def _json(self, code, payload):
+    def _autorizado(self, path):
+        if self._local_only():
+            return True  # mesa do Victor, como sempre
+        if path in ("/api/remoto/login", "/remoto-login.html"):
+            return True  # única porta de entrada remota
+        return remoto_sessao_valida(self.headers.get("Cookie"))
+
+    def _portao(self, path):
+        """True se pode seguir. Remoto sem login: tela de senha pra página,
+        401 em português pra API, leitura inclusive."""
+        if self._autorizado(path):
+            return True
+        if path.startswith("/api/") or path.startswith("/midia/"):
+            self._json(401, {"ok": False,
+                             "erro": "Entre com a senha do aparelho pra continuar."})
+        else:
+            self.send_response(302)
+            self.send_header("Location", "/remoto-login.html")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        return False
+
+    def _html(self, code, texto):
+        body = texto.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, code, payload, cookie=None):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "http://127.0.0.1:8765")
+        # CORS só da própria origem (local ou endereço Tailscale), nunca *
+        origem = self.headers.get("Origin") or ""
+        host = self.headers.get("Host") or ""
+        if origem in (f"http://{host}", f"https://{host}"):
+            self.send_header("Access-Control-Allow-Origin", origem)
+        else:
+            self.send_header("Access-Control-Allow-Origin", "http://127.0.0.1:8765")
+        if cookie:
+            self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(body)
+
+    def _cookie_sessao(self, token):
+        seguro = "; Secure" if (self.headers.get("X-Forwarded-Proto") == "https") else ""
+        return (f"{REMOTO_COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/; "
+                f"Max-Age={REMOTO_SESSAO_SEGUNDOS}{seguro}")
 
     def _servir_midia(self, nome):
         nome = urllib.parse.unquote(nome)
@@ -796,11 +2300,132 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(dados)
 
+    def _proxy_instagram(self, method, path):
+        body = b""
+        if method == "POST":
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0 or length > MAX_PROXY_BODY:
+                erro = "Pedido grande demais para publicar. Tente com menos telas."
+                return self._json(413, {"ok": False, "erro": erro, "error": erro})
+            body = self.rfile.read(length) if length else b""
+        headers = {nome: self.headers.get(nome)
+                   for nome in ("Authorization", "Content-Type")}
+        status, tipo, dados = proxy_instagram(method, path, headers, body)
+        self.send_response(status)
+        self.send_header("Content-Type", tipo)
+        self.send_header("Content-Length", str(len(dados)))
+        self.end_headers()
+        self.wfile.write(dados)
+
+    def _remoto_post(self, path):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        payload = {}
+        if 0 < length <= MAX_BODY:
+            try:
+                payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            except Exception:
+                payload = {}
+        if path == "/api/remoto/senha":
+            if not self._local_only():
+                return self._json(403, {"ok": False, "erro": "A senha do aparelho só pode ser definida no Mac."})
+            try:
+                return self._json(200, remoto_definir_senha(payload.get("senha")))
+            except ValueError as e:
+                return self._json(400, {"ok": False, "erro": str(e)})
+        if path == "/api/remoto/logout":
+            resultado = remoto_logout(self.headers.get("Cookie"))
+            return self._json(200, resultado,
+                              cookie=f"{REMOTO_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0")
+        ip = self.client_address[0] if self.client_address else "?"
+        status, resultado, token = remoto_login(payload.get("senha"), ip)
+        return self._json(status, resultado,
+                          cookie=self._cookie_sessao(token) if token else None)
+
+    def _proxy_ollama(self):
+        """Chat do Ême pelo celular: o navegador remoto não alcança o
+        Ollama em 127.0.0.1:11434, então o helper repassa só esta rota
+        fixa, com streaming, pra quem já passou no portão."""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0 or length > MAX_BODY:
+            return self._json(400, {"ok": False, "erro": "Pedido vazio ou grande demais."})
+        corpo = self.rfile.read(length)
+        req = urllib.request.Request(
+            "http://127.0.0.1:11434/api/chat", data=corpo,
+            headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            resp = urllib.request.urlopen(req, timeout=600)
+        except Exception:
+            return self._json(502, {"ok": False, "erro": "O modelo local não respondeu. Confira se o Ollama está aberto no Mac."})
+        with resp:
+            self.send_response(resp.status)
+            self.send_header("Content-Type", resp.headers.get("Content-Type") or "application/x-ndjson")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            while True:
+                pedaco = resp.read(8192)
+                if not pedaco:
+                    break
+                self.wfile.write(pedaco)
+                self.wfile.flush()
+        self.close_connection = True
+
+    def do_HEAD(self):
+        path = urllib.parse.urlparse(self.path).path
+        if not self._portao(path):
+            return
+        return super().do_HEAD()
+
     def do_GET(self):
         path = urllib.parse.urlparse(self.path).path
-        if path in ("/api/agente/status", "/api/agente/memoria"):
+        if not self._portao(path):
+            return
+        if path == "/remoto-login.html":
+            return self._html(200, pagina_login_remoto())
+        if path == "/remoto-senha.html":
             if not self._local_only():
-                return self._json(403, {"ok": False, "erro": "Só aceito conexão local."})
+                return self._json(403, {"ok": False, "erro": "A senha do aparelho só pode ser definida no Mac."})
+            return self._html(200, pagina_senha_remoto())
+        if path == "/api/remoto/status":
+            return self._json(200, {"ok": True, "local": bool(self._local_only()),
+                                    "senha_definida": remoto_senha_definida(),
+                                    "remoto_liberado": bool(self._autorizado(path))})
+        if path.startswith("/api/instagram/"):
+            return self._proxy_instagram("GET", path)
+        if path == "/api/versao":
+            base = getattr(self, "directory", None) or str(Path(__file__).resolve().parent)
+            return self._json(200, versao_app(base))
+        if path == "/api/workflow/catalogo":
+            if workflows is None:
+                return self._json(502, {"ok": False, "erro": "Workflows das marcas indisponíveis neste Mac."})
+            return self._json(200, {"ok": True, **workflows.catalogo()})
+        if path == "/api/workflow/rabisco/aprendizado":
+            import poesia_papel
+            a = poesia_papel.carregar_aprendizado()
+            return self._json(200, {"ok": True, "arquivo": str(poesia_papel.APRENDIZADO),
+                                    "aprovadas": len(a["aprovadas"]), "cenas": a["cenas"],
+                                    "estilos": a["estilos"], "ultimas": a["historico"][-5:],
+                                    "receitas": {e: poesia_papel.estilo_efetivo(e, a) for e in poesia_papel.ESTILOS}})
+        if path == "/api/conversa":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            marca = (qs.get("marca") or [None])[0]
+            return self._json(200, carregar_conversa(marca))
+        if path == "/api/splash/status":
+            return self._json(200, splash_status())
+        if path == "/api/metrics":
+            try:
+                return self._json(200, metricas_sistema())
+            except Exception as e:
+                return self._json(502, {"ok": False, "erro": str(e) or "Não consegui ler as métricas."})
+        if path in ("/api/agente/status", "/api/agente/memoria"):
             if path.endswith("/status"):
                 return self._json(200, status_agente())
             mem = carregar_memoria()
@@ -811,9 +2436,11 @@ class Handler(SimpleHTTPRequestHandler):
                 "aprovados": len(mem.get("aprovados") or []),
                 "rejeitados": (mem.get("rejeitados") or [])[-5:],
             }})
+        if path == "/api/midia/video/status":
+            _exigir_midia()
+            motor = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get("motor", ["ltx"])[0]
+            return self._json(200, midia.status_video_animado(motor=motor))
         if path == "/api/midia/status" or path.startswith("/api/midia/job/"):
-            if not self._local_only():
-                return self._json(403, {"ok": False, "erro": "Só aceito conexão local."})
             if path == "/api/midia/status":
                 return self._json(200, midia_status())
             job = _jobs.get(path.rsplit("/", 1)[-1])
@@ -821,12 +2448,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(404, {"ok": False, "erro": "Esse trabalho de mídia não existe mais."})
             return self._json(200, {"ok": True, **job})
         if path.startswith("/midia/"):
-            if not self._local_only():
-                return self._json(403, {"ok": False, "erro": "Só aceito conexão local."})
             return self._servir_midia(path[len("/midia/"):])
         if path == "/api/status":
-            if not self._local_only():
-                return self._json(403, {"ok": False, "erro": "Só aceito conexão local."})
             return self._json(200, {"ok": True, "agente": "vivio-med-local",
                                     "versao": VERSAO_AJUDANTE, "endpoints": ENDPOINTS,
                                     "ferramentas": ["buscar_web", "abrir_pagina", "buscar_fotos", "gerar_imagem_local", "gerar_reels"]})
@@ -834,21 +2457,45 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
+        if not self._portao(path):
+            return
+        if path in ("/api/remoto/login", "/api/remoto/logout", "/api/remoto/senha"):
+            return self._remoto_post(path)
+        if path == "/api/ollama/chat":
+            return self._proxy_ollama()
+        if path.startswith("/api/instagram/"):
+            return self._proxy_instagram("POST", path)
         fila_match = re.match(r"^/api/agente/fila/([A-Za-z0-9_-]+)/(aprovar|rejeitar)$", path)
+        cancelar_match = re.match(r"^/api/midia/job/([A-Za-z0-9_-]+)/cancelar$", path)
         if path not in ("/api/buscar", "/api/abrir", "/api/fotos",
-                        "/api/midia/foto", "/api/midia/gerar-imagem", "/api/midia/reels",
-                        "/api/midia/videos-recentes", "/api/midia/montagem-rabisco",
-                        "/api/agente/rodar", "/api/agente/memoria", "/api/agente/config") and not fila_match:
+                        "/api/midia/foto", "/api/midia/gerar-imagem", "/api/midia/editorial", "/api/midia/magica",
+                        "/api/midia/reels", "/api/midia/videos-recentes", "/api/midia/montagem-rabisco",
+                        "/api/midia/video", "/api/midia/abrir-pasta",
+                        "/api/midia/video/instalar-modelo", "/api/agente/rodar", "/api/agente/memoria", "/api/agente/config",
+                        "/api/splash/start", "/api/splash/stop",
+                        "/api/workflow/rabisco", "/api/workflow/rabisco/aprovar", "/api/workflow/viviomed",
+                        "/api/conversa", "/api/conversa/limpar",
+                        "/api/workflow/webdiet") and not fila_match and not cancelar_match:
             return self._json(404, {"ok": False, "codigo": "endpoint_desconhecido",
                                     "versao": VERSAO_AJUDANTE, "erro": "Endpoint desconhecido."})
-        if not self._local_only():
-            return self._json(403, {"ok": False, "erro": "Só aceito conexão local (127.0.0.1)."})
         try:
             length = int(self.headers.get("Content-Length") or 0)
             if length <= 0 or length > MAX_BODY:
                 raise ValueError("Pedido vazio ou grande demais.")
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
-            if path == "/api/buscar":
+            if cancelar_match:
+                resultado = _cancelar_job(cancelar_match.group(1))
+                if resultado is None:
+                    return self._json(404, {"ok": False,
+                                            "erro": "Esse trabalho de mídia não existe mais."})
+                return self._json(200, resultado)
+            if path == "/api/splash/start":
+                result = iniciar_splash()
+                return self._json(200 if result.get("ok") else 502, result)
+            elif path == "/api/splash/stop":
+                result = parar_splash()
+                return self._json(200 if result.get("ok") else 409, result)
+            elif path == "/api/buscar":
                 result = buscar_web(payload.get("consulta"))
             elif path == "/api/abrir":
                 result = abrir_pagina(payload.get("url"))
@@ -863,22 +2510,102 @@ class Handler(SimpleHTTPRequestHandler):
                 _exigir_midia()
                 cena = midia.cena_editorial(payload.get("texto") or "", payload.get("cena") or "")
                 formato = payload.get("formato") or "post"
-                return self._json(200, _novo_job(lambda: _job_imagem(cena, formato)))
+                marca = str(payload.get("marca") or "").lower() or None
+                return self._json(200, _novo_job(lambda progresso=None: _job_imagem(cena, formato, marca)))
+            elif path == "/api/midia/editorial":
+                _exigir_midia()
+                cena = str(payload.get("cena") or "").strip()
+                if not cena:
+                    raise ValueError("Faltou a cena da foto.")
+                preset = str(payload.get("preset") or "retrato").lower()
+                if preset not in midia.PRESETS_FOTO:
+                    raise ValueError("Preset inválido. Use: " + ", ".join(midia.PRESETS_FOTO) + ".")
+                formato = payload.get("formato") or "post"
+                seed = payload.get("seed")
+                return self._json(200, _novo_job(lambda progresso=None: _job_editorial(cena, preset, formato, seed)))
+            elif path == "/api/midia/magica":
+                _exigir_midia()
+                spec = payload.get("spec") or {}
+                if not isinstance(spec, dict) or not spec.get("capa"):
+                    raise ValueError("A mágica precisa do spec com capa.")
+                cena = payload.get("cena") or spec.get("cena_foto") or ""
+                formato = payload.get("formato") or ("story" if spec.get("formato") == "story" else "post")
+                return self._json(200, _novo_job(lambda progresso=None: _job_magica(spec, cena, formato)))
             elif path == "/api/midia/reels":
                 _exigir_midia()
                 spec = payload.get("spec") or {}
                 fotos = payload.get("fotos") or ([payload["foto"]] if payload.get("foto") else [])
-                return self._json(200, _novo_job(lambda: _job_reels(spec, fotos, payload)))
+                return self._json(200, _novo_job(lambda progresso=None: _job_reels(spec, fotos, payload, progresso)))
             elif path == "/api/midia/videos-recentes":
-                _exigir_midia()
                 return self._json(200, {"ok": True, "videos": midia.videos_recentes()})
             elif path == "/api/midia/montagem-rabisco":
-                _exigir_midia()
                 if not str(payload.get("frase") or payload.get("text") or "").strip():
                     raise ValueError("Falta a frase do Rabisco para montar o reel.")
                 if not str(payload.get("video") or "").strip():
                     raise ValueError("Escolha o vídeo local (o clipe do LTX) para montar.")
-                return self._json(200, _novo_job(lambda: _job_montagem_rabisco(payload)))
+                return self._json(200, _novo_job(lambda progresso=None: _job_montagem_rabisco(payload)))
+            elif path == "/api/midia/video":
+                _exigir_midia()
+                # valida já na porta: roteiro vazio volta erro claro, sem job
+                midia.validar_config_video(payload)
+                return self._json(200, _novo_job(
+                    lambda progresso=None, cancel_event=None:
+                        _job_video(payload, progresso, cancel_event),
+                    cancelavel=True, tipo="video"))
+            elif path == "/api/midia/video/instalar-modelo":
+                _exigir_midia()
+                return self._json(200, _novo_job(
+                    lambda progresso=None, cancel_event=None:
+                        _job_instalar_modelo_video(payload, progresso, cancel_event),
+                    cancelavel=True, tipo="instalar-modelo"))
+            elif path == "/api/midia/abrir-pasta":
+                _exigir_midia()
+                midia.SAIDAS.mkdir(parents=True, exist_ok=True)
+                subprocess.run(["/usr/bin/open", str(midia.SAIDAS)],
+                               capture_output=True, timeout=20)
+                return self._json(200, {"ok": True, "pasta": str(midia.SAIDAS)})
+            elif path == "/api/conversa":
+                return self._json(200, salvar_conversa(payload))
+            elif path == "/api/conversa/limpar":
+                return self._json(200, limpar_conversa(payload.get("marca")))
+            elif path == "/api/workflow/rabisco/aprovar":
+                import poesia_papel
+                arquivo = str(payload.get("arquivo") or payload.get("nome") or "").strip()
+                if not arquivo:
+                    raise ValueError("Faltou o arquivo da peça aprovada.")
+                r = poesia_papel.aprovar_peca(arquivo, payload.get("frase"), payload.get("nota") or "",
+                                              payload.get("estilo") or None, payload.get("parametros") or None)
+                ajuste = payload.get("ajuste")
+                if isinstance(ajuste, dict) and r["aprovada"].get("estilo"):
+                    poesia_papel.aprender_estilo(r["aprovada"]["estilo"], **ajuste)
+                    r["receita"] = poesia_papel.estilo_efetivo(r["aprovada"]["estilo"])
+                return self._json(200, r)
+            elif path.startswith("/api/workflow/"):
+                if workflows is None:
+                    raise ValueError("Workflows das marcas indisponíveis neste Mac.")
+                marca = path.rsplit("/", 1)[-1]
+                if marca == "rabisco":
+                    frase = str(payload.get("frase") or "").strip()
+                    if not frase:
+                        raise ValueError("Faltou a frase do Victor, exata.")
+                    conceito = payload.get("conceito") or None
+                    estilo = str(payload.get("estilo") or "").strip() or None
+                    cena = str(payload.get("cena") or "").strip() or None
+                    seed = payload.get("seed")
+                    return self._json(200, _novo_job(
+                        lambda progresso=None: workflows.produzir_rabisco(
+                            frase, conceito, progresso=progresso,
+                            estilo=estilo, cena=cena, seed=seed),
+                        tipo="workflow-rabisco"))
+                cena = str(payload.get("cena") or "").strip()
+                manchete = str(payload.get("manchete") or "").strip()
+                if not cena or not manchete:
+                    raise ValueError("Faltou cena ou manchete do cartão.")
+                apoio = str(payload.get("apoio") or "")
+                return self._json(200, _novo_job(
+                    lambda progresso=None: workflows.produzir_editorial(
+                        marca, cena, manchete, apoio, progresso=progresso),
+                    tipo="workflow-" + marca))
             elif path == "/api/agente/rodar":
                 if _agent_state["rodando"]:
                     return self._json(200, {"ok": True, "rodando": True,
@@ -919,6 +2646,21 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(502, {"ok": False, "erro": str(e) or "A ferramenta falhou agora. Tente de novo."})
 
 
+def _vigia_jobs_rabisco():
+    """Sobe o vigia de jobs Rabisco (~/IA-Local/jobs/watcher.py) junto do
+    ajudante, com o Python do ComfyUI (tem Pillow). Se cair, religa."""
+    watcher = Path.home() / "IA-Local" / "jobs" / "watcher.py"
+    py = Path.home() / "IA-Local" / "comfyui" / ".venv" / "bin" / "python"
+    while True:
+        try:
+            if watcher.is_file():
+                subprocess.run([str(py if py.is_file() else sys.executable), str(watcher)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception:
+            pass
+        time.sleep(5)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Ajudante local do chat VivioMed")
     ap.add_argument("--port", type=int, default=8765)
@@ -929,8 +2671,25 @@ def main():
         def __init__(self, *a, **kw):
             super().__init__(*a, directory=args.directory, **kw)
 
+    # Escuta só em 127.0.0.1 e, se houver, no IP Tailscale. Nunca 0.0.0.0:
+    # sem Tailscale ligado, comportamento idêntico ao de sempre. Se o
+    # Tailscale só aparecer depois (instalar/logar com o helper de pé), a
+    # vigia liga o listener remoto sozinha, sem reiniciar o processo.
     server = ThreadingHTTPServer(("127.0.0.1", args.port), BoundHandler)
+    server.socket.set_inheritable(False)  # fecha no execv do restart automático
+    ligados_tailscale = set()
+    ligar_listener_tailscale(args.port, BoundHandler, ligados_tailscale)
+    threading.Thread(target=_vigia_tailscale,
+                     args=(args.port, BoundHandler, ligados_tailscale),
+                     daemon=True).start()
+    codigo_base = Path(args.directory)
+    if not (codigo_base / "agente-local.py").is_file():
+        codigo_base = Path(__file__).resolve().parent
+    threading.Thread(target=_vigia_codigo, args=(codigo_base, server),
+                     daemon=True).start()
     threading.Thread(target=_agendador, daemon=True).start()
+    threading.Thread(target=_vigia_jobs_rabisco, daemon=True).start()  # montagem/arte Rabisco local
+    threading.Thread(target=_amostrador_cpu, daemon=True).start()
     print(f"Ême (VivioMed local) em http://127.0.0.1:{args.port}/ (app + ferramentas de busca)", flush=True)
     try:
         server.serve_forever()

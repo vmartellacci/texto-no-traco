@@ -54,7 +54,26 @@ async function loadFonts() {
   const ok = document.fonts.check('700 40px "Fraunces"') && document.fonts.check('500 30px "DM Sans"');
   return ok;
 }
-function loadImage(src) { return new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error('imagem não carregou')); i.src = src; }); }
+const _imgCache = new Map(); // foto por tela: mesma URL carrega uma vez só
+function loadImage(src) {
+  if (_imgCache.has(src)) return _imgCache.get(src);
+  const pr = new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error('imagem não carregou')); i.src = src; });
+  _imgCache.set(src, pr);
+  pr.catch(() => _imgCache.delete(src)); // falha não fica cacheada: pode tentar de novo
+  return pr;
+}
+// Foto DESTA tela: slide de texto com foto_url carrega a própria imagem.
+// Se falhar, a tela fica sem foto. Nunca cai pra foto da capa: foto
+// repetida em outra tela foi o defeito que isso corrige. Slide de texto
+// sem foto_url (peça antiga) mantém o comportamento anterior.
+async function photoForSlide(spec, photo, slide) {
+  if (!slide || slide.tipo === 'capa') return photo;
+  if (slide.tipo !== 'texto' || slide.foto === false) return null;
+  if (slide.foto_url) {
+    try { return await loadImage(slide.foto_url); } catch (e) { return null; }
+  }
+  return photo;
+}
 
 // ------------------------------------------------------------ saliência (sujeito da foto)
 function boxBlur(src, w, h, r) {
@@ -315,9 +334,18 @@ function drawLayout(ctx, L, x, topY, col) {
 }
 function textBlock(ctx, str, o, x, topY, col) { const L = layoutText(ctx, str, o); drawLayout(ctx, L, x, topY, col); return L; }
 
-function pill(ctx, label, x, y, col, size) { // y = topo da pílula; retorna {w,h}
-  size = size || 21; const track = size * 0.07; const txt = String(label || '').toUpperCase();
-  const w = measureRun(ctx, 'sans', size, 700, txt, track) + size * 2.4, h = size * 2.4;
+function pill(ctx, label, x, y, col, size, maxW) { // y = topo; retorna {w,h}
+  size = size || 21; const txt = String(label || '').toUpperCase();
+  let track = size * 0.07;
+  let w = measureRun(ctx, 'sans', size, 700, txt, track) + size * 2.4;
+  // Nunca estoura a largura útil: reduz a fonte até caber com margem.
+  if (maxW && w > maxW) {
+    size = Math.max(9, Math.floor(size * maxW / w));
+    track = size * 0.07;
+    w = measureRun(ctx, 'sans', size, 700, txt, track) + size * 2.4;
+    while (w > maxW && size > 8) { size -= 1; track = size * 0.07; w = measureRun(ctx, 'sans', size, 700, txt, track) + size * 2.4; }
+  }
+  const h = size * 2.4;
   ctx.save(); ctx.fillStyle = col.pillBg; rr(ctx, x, y, w, h, h / 2); ctx.fill();
   ctx.fillStyle = col.pillFg; ctx.font = `700 ${size}px "DM Sans", system-ui, sans-serif`; ctx.textBaseline = 'middle'; if ('letterSpacing' in ctx) ctx.letterSpacing = track + 'px';
   ctx.fillText(txt, x + size * 1.2, y + h / 2 + size * 0.04); ctx.restore(); return { w, h };
@@ -426,7 +454,87 @@ function kitComFundo(fz) {
   return Object.assign({}, KIT, { mk });
 }
 
+// ---- v1.11 · profundidade: texto atrás do sujeito, texto vazado e cartões de dashboard.
+// Vale para QUALQUER tema (WebDiet e temas protegidos como o VivioMed): o efeito é montado DENTRO da foto
+// (fundo escurecido, palavra atrás, sujeito recortado por cima) e a foto composta segue para o tema, que
+// desenha manchete, pílula, logo e degradê por cima como sempre. Não toca no pack cifrado do cofre.
+// Contrato (slide.profundidade): { estilo: 'fundo'|'contorno'|'hud', palavra, recorte_url, escurecer, y }
+//   fundo    = palavra cheia atrás do sujeito (capa de revista)
+//   contorno = palavra só com borda, atrás do sujeito
+//   hud      = cartões vetoriais de dashboard (gráfico, anel, barras) atrás do sujeito, do lado mais vazio
+//   sem profundidade = tela normal (o ritmo "fundo, normal, contorno…" é só alternar este campo)
+const PROF_ESTILOS = ['fundo', 'contorno', 'hud'];
+const PROF_ESCURECER = { fundo: 0.38, contorno: 0.45, hud: 0.18 };
+function profAcento(spec) { return spec && spec.tema === 'viviomed' ? '#C6F432' : (COVER_ACCENT[(spec && spec.swatch) || 'grafite'] || '#DBE826'); }
+const _profCache = new Map();
+
+function profPerfil(cut) { // onde está o sujeito: topo (fração da altura) e massa à esquerda/direita
+  const gw = 48, gh = Math.max(8, Math.round(48 * cut.height / cut.width));
+  const c = mk(gw, gh), x = c.getContext('2d', { willReadFrequently: true });
+  x.drawImage(cut, 0, 0, gw, gh); const d = x.getImageData(0, 0, gw, gh).data;
+  let top = 1, l = 0, r = 0;
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+    const a = d[(j * gw + i) * 4 + 3] / 255; if (a < 0.5) continue;
+    if (j / gh < top) top = j / gh;
+    if (i < gw / 2) l += a; else r += a;
+  }
+  return { top, l, r };
+}
+function profPalavra(ctx, W, H, o, perfil, acento) {
+  const txt = String(o.palavra || '').toUpperCase().slice(0, 12); if (!txt) return;
+  const fam = '"Fraunces", Georgia, serif';
+  let size = W * 0.34; ctx.font = `700 ${size}px ${fam}`; if ('letterSpacing' in ctx) ctx.letterSpacing = (-size * 0.02) + 'px';
+  let w = ctx.measureText(txt).width; if (w > W * 0.94) { size = size * W * 0.94 / w; ctx.font = `700 ${size}px ${fam}`; if ('letterSpacing' in ctx) ctx.letterSpacing = (-size * 0.02) + 'px'; }
+  const cap = size * 0.7; // altura das maiúsculas
+  // padrão: a cabeça do sujeito cobre ~30% de baixo da palavra; limites protegem a pílula do topo e o texto da base
+  let top = o.y != null ? H * o.y : perfil.top * H - cap * 0.7;
+  top = clamp(top, H * 0.07, H * 0.5 - cap);
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center'; ctx.lineJoin = 'round';
+  const base = top + cap, cx = W / 2;
+  if (o.estilo === 'contorno') { ctx.lineWidth = Math.max(3, size * 0.028); ctx.strokeStyle = acento; ctx.strokeText(txt, cx, base); }
+  else { ctx.fillStyle = 'rgba(244,244,240,.96)'; ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = size * 0.12; ctx.fillText(txt, cx, base); ctx.shadowBlur = 0; }
+  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+}
+function profHud(ctx, W, H, perfil, acento) { // cartões de dashboard no lado mais vazio, atrás do sujeito
+  const dir = perfil.r < perfil.l; // sujeito mais à esquerda → cartões à direita
+  const X = (x, w) => (dir ? W - x - w : x), u = W / 432, y0 = H * 0.17;
+  ctx.save(); ctx.lineWidth = Math.max(1, u);
+  const card = (x, y, w, h) => { ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.strokeStyle = rgba(acento, 0.45); rr(ctx, X(x * u, w * u), y, w * u, h * u, 12 * u); ctx.fill(); ctx.stroke(); };
+  card(14, y0, 196, 112); card(26, y0 + 128 * u, 104, 104); card(144, y0 + 134 * u, 118, 84);
+  ctx.shadowColor = acento; ctx.shadowBlur = 8 * u; ctx.strokeStyle = acento; ctx.lineWidth = 2.5 * u; ctx.lineCap = 'round';
+  const lx = X(28 * u, 170 * u), sx = dir ? -1 : 1, bx = dir ? lx + 170 * u : lx;
+  const P = [[0, 94], [20, 84], [28, 58], [50, 64], [76, 34], [94, 42], [120, 26], [138, 14], [170, 8]]; // curva do gráfico de linha
+  ctx.beginPath(); P.forEach(([px, py], i) => { const X0 = bx + sx * px * u, Y0 = y0 + py * u; i ? ctx.lineTo(X0, Y0) : ctx.moveTo(X0, Y0); }); ctx.stroke();
+  const ring = (cxu, cyu, r, frac) => { ctx.lineWidth = 8 * u; ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.arc(X(cxu * u, 0), cyu, r * u, 0, Math.PI * 2); ctx.stroke(); ctx.strokeStyle = acento; ctx.beginPath(); ctx.arc(X(cxu * u, 0), cyu, r * u, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); ctx.stroke(); };
+  ring(78, y0 + 180 * u, 30, 0.72);
+  ctx.shadowBlur = 0; ctx.fillStyle = acento; [[0, 28, .5], [20, 42, .7], [40, 52, 1], [60, 38, .7], [80, 56, 1]].forEach(([dx, h, a]) => { ctx.globalAlpha = a; const bw = 12 * u, bxp = X((158 + dx) * u, bw); rr(ctx, bxp, y0 + 204 * u - h * u, bw, h * u, 3 * u); ctx.fill(); });
+  ctx.restore();
+}
+async function comporProfundidade(spec, photo, slide) {
+  const o = slide && slide.profundidade;
+  if (!photo || !o || PROF_ESTILOS.indexOf(o.estilo) < 0 || !o.recorte_url) return photo;
+  const key = [photo.src || '', o.recorte_url, o.estilo, o.palavra || '', o.escurecer, o.y, profAcento(spec)].join('|');
+  if (_profCache.has(key)) return _profCache.get(key);
+  const pr = (async () => {
+    let cut; try { cut = await loadImage(o.recorte_url); } catch (e) { return photo; } // sem recorte: foto normal, nunca quebra a tela
+    const W = photo.naturalWidth || photo.width, H = photo.naturalHeight || photo.height;
+    const c = mk(W, H), ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(photo, 0, 0, W, H);
+    const esc = clamp(o.escurecer != null ? +o.escurecer : PROF_ESCURECER[o.estilo], 0, 0.7);
+    if (esc > 0) { ctx.fillStyle = 'rgba(20,22,24,' + esc + ')'; ctx.fillRect(0, 0, W, H); }
+    const perfil = profPerfil(cut), ac = profAcento(spec);
+    if (o.estilo === 'hud') profHud(ctx, W, H, perfil, ac); else profPalavra(ctx, W, H, o, perfil, ac);
+    ctx.drawImage(cut, 0, 0, W, H); // sujeito por cima: dá a profundidade
+    const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+    return await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(photo); i.src = URL.createObjectURL(blob); });
+  })();
+  _profCache.set(key, pr);
+  return pr;
+}
+
 async function renderSlide(spec, photo, slide, idx, total) {
+  photo = await photoForSlide(spec, photo, slide);
+  photo = await comporProfundidade(spec, photo, slide);
   const XT = spec.tema && THEMES_EXT[spec.tema];
   if (XT) {
     const fz = await fundoPreparar(spec);
@@ -492,7 +600,7 @@ async function renderCover(ctx, W, H, S, M, spec, photo, slide, col0, idx, total
     // véu leve no pé para dar chão ao cartão
     const g = ctx.createLinearGradient(0, H * 0.55, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.14)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 12; ctx.fillStyle = rgba(col.bg, 0.97); rr(ctx, bx, by, cw, ch, W * 0.034); ctx.fill(); ctx.restore();
-    let yy = by + pad; if (tag) { pill(ctx, tag, bx + pad, yy, col); yy += pillH + gap1; }
+    let yy = by + pad; if (tag) { pill(ctx, tag, bx + pad, yy, col, 21, cw - 2 * pad); yy += pillH + gap1; }
     drawLayout(ctx, Lh, bx + pad, yy, safeEmphasis(col, lumHex(col.bg))); yy += Lh.height;
     if (Ls) { yy += gap2; drawLayout(ctx, Ls, bx + pad, yy, { text: col.muted.replace('.62', '.82'), emphasis: 'bold', accent: col.text }); }
     // marca sobre a foto: cor conforme luminância do canto superior
@@ -531,7 +639,7 @@ async function renderCover(ctx, W, H, S, M, spec, photo, slide, col0, idx, total
     else { const y1 = Math.min(H, stackEnd + H * 0.30); g = ctx.createLinearGradient(0, y1, 0, 0); const q = clamp((y1 - (stackEnd + H * 0.03)) / y1, 0.05, 0.9); [[0, 0], [q * 0.5, 0.32], [q, 0.80], [1, 0.95]].forEach(([p, a]) => g.addColorStop(p, rgba(gc, a))); }
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   } else { const g = ctx.createLinearGradient(0, H * 0.5, 0, pos === 'base' ? H : 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,.16)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
-  let yy = topStart; if (tag) { pill(ctx, tag, M, yy, col); yy += pillH + g1; }
+  let yy = topStart; if (tag) { pill(ctx, tag, M, yy, col, 21, W - 2 * M); yy += pillH + g1; }
   const emCol = mode === 'escuro' ? col : safeEmphasis(col, 0.02);
   drawLayout(ctx, Lh, M, yy, emCol); yy += Lh.height;
   if (Ls) { yy += g2; drawLayout(ctx, Ls, M, yy, { text: col.muted, emphasis: 'bold', accent: col.text }); }
@@ -561,7 +669,7 @@ async function renderFaixa(ctx, W, H, S, M, spec, photo, slide, col0, idx, total
   paper(ctx, W, H, col);
   await lockup(ctx, M, Math.round(H * 0.06), col, W, handle, false); if (total > 1) counter(ctx, W, H, M, col, idx, total);
   let yy = Math.round(H * 0.125);
-  if (slide.tag) { const p = pill(ctx, slide.tag, M, yy, col); yy += p.h + Math.round(H * 0.026); }
+  if (slide.tag) { const p = pill(ctx, slide.tag, M, yy, col, 21, W - 2 * M); yy += p.h + Math.round(H * 0.026); }
   const size = Math.round(W * 0.08);
   const Lh = layoutText(ctx, slide.headline || '', { kind: 'serif', size, weight: 400, emWeight: 700, lh: 1.0, track: -size * 0.022, maxW: W - 2 * M, balance: true, optical: true, maxH: H * 0.34 }); if (Lh.shrunk) info.aviso = 'manchete longa: a fonte foi reduzida para caber';
   drawLayout(ctx, Lh, M, yy, safeEmphasis(col, lumHex(col.bg))); yy += Lh.height + Math.round(H * 0.026);
@@ -582,7 +690,7 @@ async function renderTypoCover(ctx, W, H, S, M, spec, photo, slide, col0, idx, t
   paper(ctx, W, H, col);
   await lockup(ctx, M, Math.round(H * 0.06), col, W, handle, false); if (total > 1) counter(ctx, W, H, M, col, idx, total);
   let yy = Math.round(H * (spec.formato === 'story' ? 0.2 : 0.2));
-  if (slide.tag) { const p = pill(ctx, slide.tag, M, yy, col); yy += p.h + Math.round(H * 0.035); }
+  if (slide.tag) { const p = pill(ctx, slide.tag, M, yy, col, 21, W - 2 * M); yy += p.h + Math.round(H * 0.035); }
   const size = Math.round(W * 0.105);
   const Lh = layoutText(ctx, slide.headline || '', { kind: 'serif', size, weight: 400, emWeight: 700, lh: 1.0, track: -size * 0.024, maxW: W - 2 * M, balance: true, optical: true, maxH: H * 0.46 }); if (Lh.shrunk) info.aviso = 'manchete longa: a fonte foi reduzida para caber';
   drawLayout(ctx, Lh, M, yy, safeEmphasis(col, lumHex(col.bg))); yy += Lh.height + Math.round(H * 0.035);
@@ -612,7 +720,7 @@ async function renderInterior(ctx, W, H, S, M, spec, photo, slide, col0, idx, to
     return Math.max(0, h - gap); };
   const label = slide.rodape || (idx + 1 < total ? 'Arraste para o lado' : 'Salve para consultar');
   if (tipo === 'dado') {
-    if (slide.tag) { const p = pill(ctx, slide.tag, M, yy, col); yy += p.h + Math.round(H * 0.03); }
+    if (slide.tag) { const p = pill(ctx, slide.tag, M, yy, col, 21, W - 2 * M); yy += p.h + Math.round(H * 0.03); }
     const numSize = bigNumberSize(slide.numero, W);
     const N = layoutText(ctx, slide.numero || '', { kind: 'serif', size: numSize, weight: 700, emWeight: 700, lh: 1, track: -numSize * 0.03, maxW: W - 2 * M, optical: true });
     const numCol = ratio(lumHex(dataAcc), lumHex(col.bg)) >= 3 ? dataAcc : col.text; // número gigante = cor de dados (coral no papel claro), nunca em cor ilegível
@@ -622,7 +730,7 @@ async function renderInterior(ctx, W, H, S, M, spec, photo, slide, col0, idx, to
     if (slide.tabela) yy += tabela(ctx, slide.tabela, M, yy, W - 2 * M, col, W) + Math.round(H * 0.035);
     if (slide.corpo) { const h = para(slide.corpo, null); if (yy + h <= bottomLimit) para(slide.corpo, yy); else info.aviso = 'corpo não coube no slide'; }
   } else if (tipo === 'lista') {
-    if (slide.tag) { const p = pill(ctx, slide.tag, M, yy, col); yy += p.h + Math.round(H * 0.03); }
+    if (slide.tag) { const p = pill(ctx, slide.tag, M, yy, col, 21, W - 2 * M); yy += p.h + Math.round(H * 0.03); }
     const Tl = T(slide.titulo || '', Math.round(W * 0.09), { weight: 600, emWeight: 700 }); drawLayout(ctx, Tl, M, yy, emc); yy += Tl.height + Math.round(H * 0.04);
     const items = slide.itens || [], n = items.length; const avail = bottomLimit - yy; const rowH = Math.min(Math.round(H * 0.17), avail / Math.max(1, n));
     items.forEach((it, i) => {
@@ -632,13 +740,13 @@ async function renderInterior(ctx, W, H, S, M, spec, photo, slide, col0, idx, to
       const L = layoutText(ctx, it, Object.assign({}, bodyOpt, { size: Math.round(W * 0.0335), maxW: W - 2 * M - W * 0.16, lh: 1.3 })); drawLayout(ctx, L, M + W * 0.16, y0 + rowH * 0.2 + 2, bodyCol);
     });
   } else if (tipo === 'fonte') {
-    if (slide.tag) { const p = pill(ctx, slide.tag, M, yy, col); yy += p.h + Math.round(H * 0.03); }
+    if (slide.tag) { const p = pill(ctx, slide.tag, M, yy, col, 21, W - 2 * M); yy += p.h + Math.round(H * 0.03); }
     const Tl = T(slide.titulo || 'Fonte e limites', Math.round(W * 0.09), { weight: 600, emWeight: 700 }); drawLayout(ctx, Tl, M, yy, emc); yy += Tl.height + Math.round(H * 0.04);
     const small = Object.assign({}, bodyOpt, { size: Math.round(W * 0.0305), lh: 1.38 });
     if (slide.citacao) { microCaps(ctx, 'Referência', M, yy + 8, col, 15, 'left'); yy += 30; const L = layoutText(ctx, slide.citacao, small); drawLayout(ctx, L, M, yy, bodyCol); yy += L.height + Math.round(H * 0.03); }
     if (slide.limites && slide.limites.length) { microCaps(ctx, 'Limitações', M, yy + 8, col, 15, 'left'); yy += 34; slide.limites.forEach((t) => { const L = layoutText(ctx, '·  ' + t, Object.assign({}, small, { maxW: W - 2 * M })); drawLayout(ctx, L, M, yy, bodyCol); yy += L.height + Math.round(H * 0.012); }); yy += Math.round(H * 0.012); }
     if (slide.corpo) { const L = layoutText(ctx, slide.corpo, small); if (yy + L.height < bottomLimit) { drawLayout(ctx, L, M, yy, { text: col.muted, emphasis: 'bold', accent: col.text }); yy += L.height; } }
-    if (slide.cta) { const y = bottomLimit - 52 - (spec.credito ? 40 : 0); pill(ctx, slide.cta, M, y, col, 21); }
+    if (slide.cta) { const y = bottomLimit - 52 - (spec.credito ? 40 : 0); pill(ctx, slide.cta, M, y, col, 21, W - 2 * M); }
     if (spec.credito) microCaps(ctx, spec.credito, M, bottomLimit + 14, col, 13, 'left');
   } else { // texto
     // Distribui verticalmente: sem foto (ou foto sem corte seguro) o texto cresce e
@@ -661,7 +769,7 @@ async function renderInterior(ctx, W, H, S, M, spec, photo, slide, col0, idx, to
       }
     }
     if (band) {
-      if (slide.tag) { const p = pill(ctx, slide.tag, M, yy, col); yy += p.h + Math.round(H * 0.03); }
+      if (slide.tag) { const p = pill(ctx, slide.tag, M, yy, col, 21, W - 2 * M); yy += p.h + Math.round(H * 0.03); }
       drawLayout(ctx, Tl, M, yy, emc); yy += Tl.height + Math.round(H * 0.045);
       para(slide.corpo, yy); yy += bodyH0 + Math.round(H * 0.035);
       const cw = W - 2 * M;
@@ -674,7 +782,7 @@ async function renderInterior(ctx, W, H, S, M, spec, photo, slide, col0, idx, to
       const usedH = tagH + plan.gapTag + Tl.height + gapTitle0 + plan.gapTitle + bodyH1;
       const topPad = Math.max(0, (availH - usedH) / 2);
       let y = yy + topPad;
-      if (slide.tag) { const p = pill(ctx, slide.tag, M, y, col); y += p.h + Math.round(H * 0.03) + plan.gapTag; }
+      if (slide.tag) { const p = pill(ctx, slide.tag, M, y, col, 21, W - 2 * M); y += p.h + Math.round(H * 0.03) + plan.gapTag; }
       drawLayout(ctx, Tl, M, y, emc); y += Tl.height + gapTitle0 + plan.gapTitle;
       para(slide.corpo, y, plan.bodyK, plan.gapPara);
       if (tagH + Tl.height + gapTitle0 + bodyH1 > availH) info.aviso = 'texto longo: encurte o corpo';
@@ -693,8 +801,8 @@ async function renderAll(spec, photo) {
   for (let i = 0; i < slides.length; i++) { out.push(await renderSlide(spec, photo, slides[i], i, slides.length)); }
   return out;
 }
-const KIT = { mk, rr, rgba, hex2rgb, lumHex, ratio, clamp, loadImage, saliency, massIn, lumStats, coverCrop, drawCover, layoutText, drawLayout, measureRun, parseRuns, DIM, fontKinds: FONT_KINDS, barLayout, bigNumberSize, descenderClearance, salientBox, salientCells, bandCrop, textPlan, dataAccent: DATA_ACCENT };
+const KIT = { mk, rr, pill, photoForSlide, rgba, hex2rgb, lumHex, ratio, clamp, loadImage, saliency, massIn, lumStats, coverCrop, drawCover, layoutText, drawLayout, measureRun, parseRuns, DIM, fontKinds: FONT_KINDS, barLayout, bigNumberSize, descenderClearance, salientBox, salientCells, bandCrop, textPlan, dataAccent: DATA_ACCENT };
 function registerTheme(id, impl) { THEMES_EXT[id] = impl; }
-const WD = { VERSION, SW, DIM, renderAll, renderSlide, saliency, loadFonts, loadImage, massIn, coverCrop, kit: KIT, themes: THEMES_EXT, registerTheme };
+const WD = { VERSION, SW, DIM, renderAll, renderSlide, photoForSlide, comporProfundidade, saliency, loadFonts, loadImage, massIn, coverCrop, kit: KIT, themes: THEMES_EXT, registerTheme };
 root.WD = WD;
 })(typeof window !== 'undefined' ? window : globalThis);

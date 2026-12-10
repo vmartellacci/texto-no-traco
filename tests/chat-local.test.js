@@ -126,14 +126,14 @@ ok(/\.chips\{flex:0 0 auto;[^}]*flex-wrap:nowrap;overflow-x:auto/.test(html), 'c
 ok(/function placeMascot\(\)/.test(html) && /ResizeObserver/.test(html), 'mascote posicionado pela altura real dos chips e da caixa');
 
 // ---- botão fácil de desligar o modelo local
-ok(/id="modelOff"[^>]*>Desligar modelo</.test(html), 'botão Desligar modelo no cabeçalho');
-ok(/Não desliga o agente nem a rotina/.test(html) && /religa sozinho na próxima mensagem/.test(html),
+ok(/id="modelOff"[^>]*>(Ligar|Desligar) modelo</.test(html), 'botão Ligar/Desligar modelo no cabeçalho (Splash)');
+ok(/Liga o Splash e carrega o modelo somente quando você tocar/.test(html) && /libera a memória/.test(html),
   'tooltip deixa claro que só o modelo desliga e religa sozinho');
-ok(/\/api\/generate'/.test(html) && /keep_alive: 0/.test(html) && /model: C\.MODEL/.test(html),
-  'descarrega o Qwen4 da memória via keep_alive 0');
-ok(/Modelo desligado · memória livre/.test(html) && /modelo desligado, descansando/.test(html),
-  'estado desligado visível e mascote reage');
-ok(/provavelmente já está fechado/.test(html), 'Ollama fechado tem mensagem honesta');
+ok(/\/api\/splash\/stop/.test(html) && /\/api\/splash\/start/.test(html),
+  'liga e desliga o Splash sob demanda (libera a memória)');
+ok(/Modelo desligado · sem consumo/.test(html) && /O modelo está desligado/.test(html),
+  'estado desligado visível');
+ok(/Toque em “Ligar modelo” antes de conversar/.test(html), 'modelo desligado tem mensagem honesta');
 
 // ---- Ême: nome visível, Reels/Story e mídia na peça
 ok(/Você é o Ême/.test(C.SYSTEM_PROMPT), 'o agente se chama Ême no prompt');
@@ -184,7 +184,7 @@ ok(C.isUnknownEndpoint({ ok: false, erro: 'Endpoint desconhecido.' }) &&
    C.isUnknownEndpoint({ ok: false, codigo: 'endpoint_desconhecido' }) &&
    !C.isUnknownEndpoint({ ok: false, erro: 'sem rede' }),
   'endpoint desconhecido é reconhecido nas duas formas');
-ok(/O Ême foi atualizado/.test(html) && /ligando sozinho no login/.test(html) &&
+ok(/Último reinício manual/.test(html) &&
    html.includes(C.HELPER_RESTART_CMD) && /id="updateCopy"/.test(html),
   'aviso único no topo com comando copiável');
 ok(/function markHelperOutdated\(\) \{\s*if \(helperOutdated\) return;/.test(html),
@@ -258,5 +258,23 @@ ok(/function chooseBrand/.test(indexHtml) && /chooseTheme\('nanquim'\)/.test(ind
    /TNTGen\.setTema/.test(indexHtml),
   'topo troca editor e gerador; Rabisco é o nanquim');
 ok(/#marcas\{[^}]*position:sticky/.test(html), 'chat: seletor de marca grudado no topo');
+
+
+// ---- o chat herda a marca do tema atual e assume a direção de arte dela
+const fsA = require('fs'), pathA = require('path');
+['viviomed', 'webdiet'].forEach(function (id) {
+  const cfg = C.parseArtConfig(fsA.readFileSync(pathA.join(__dirname, '..', 'direcao-arte', id + '.md'), 'utf8'));
+  ok(cfg && cfg.marca === id && cfg.planos.retrato && cfg.planos.tech, 'bíblia ' + id + ' tem bloco JSON válido com planos');
+  const ctx = C.artDirectionContext(cfg);
+  ok(ctx.indexOf(cfg.nome) >= 0 && ctx.indexOf(cfg.handle) >= 0 && /Planos de foto disponíveis/.test(ctx) && /Nunca na foto/.test(ctx),
+    'contexto de arte ' + id + ' leva nome, planos e proibições');
+});
+ok(/#121418/.test(C.artDirectionContext(C.parseArtConfig(fsA.readFileSync(pathA.join(__dirname, '..', 'direcao-arte', 'viviomed.md'), 'utf8')))) &&
+   /#E4482B/.test(C.artDirectionContext(C.parseArtConfig(fsA.readFileSync(pathA.join(__dirname, '..', 'direcao-arte', 'webdiet.md'), 'utf8')))),
+  'cada marca leva a própria paleta, sem misturar');
+ok(C.parseArtConfig('sem bloco') === null && C.parseArtConfig('```json\n{quebrado\n```') === null, 'bíblia inválida vira null, nunca erro');
+ok(/function syncChatLink/.test(indexHtml) && /'chat-local\.html\?marca='/.test(indexHtml) && /syncChatLink\(atual\)/.test(indexHtml),
+  'app: o link do chat leva a marca do tema atual');
+ok(/loadArt\(marcaAtual\)/.test(html) && /theme-color/.test(html), 'chat: carrega a direção de arte da marca e pinta o tema do navegador');
 
 console.log('chat-local tests OK (' + n + ' checagens)');

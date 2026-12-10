@@ -24,6 +24,8 @@ header .sub{color:var(--mute);font-size:13px;margin-top:2px;white-space:nowrap;o
 .status .sdot{width:9px;height:9px;border-radius:50%;background:var(--mute)}
 .status.on{border-color:var(--lima);color:var(--lima)} .status.on .sdot{background:var(--lima)}
 .status.off{color:#ffb4a2} .status.off .sdot{background:#ff7a5c}
+#versaoSelo{flex:0 0 auto;color:var(--mute);font-size:11.5px;white-space:nowrap}
+#versaoSelo[hidden]{display:none}
 #modelOff{flex:0 0 auto;min-height:34px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font:700 12.5px var(--fb);cursor:pointer}
 #modelOff:hover{border-color:var(--lima);color:var(--lima)}
 #modelOff:disabled{opacity:.5;cursor:default}
@@ -58,6 +60,34 @@ main{flex:1 1 auto;min-height:0;overflow-y:auto;padding:18px 124px 18px 20px;dis
 form{flex:0 0 auto;display:flex;gap:10px;padding:10px 20px 8px}
 textarea{flex:1;min-width:0;resize:none;background:var(--panel);border:1px solid var(--line);border-radius:16px;color:var(--ink);font:400 16px/1.45 var(--fb);padding:10px 16px;max-height:140px}
 textarea:focus{outline:2px solid var(--lima);outline-offset:0}
+/* seletor de marca: um toque, identidade da marca na tela inteira */
+#marcas{flex:0 0 auto;position:sticky;top:0;z-index:30;background:var(--bg);display:flex;gap:8px;align-items:center;padding:10px 20px 0}
+#marcas .rotulo{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--mute)}
+#marcas button{flex:1 1 0;min-height:46px;border-radius:14px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font:700 14px var(--fb);cursor:pointer;padding:6px 8px;line-height:1.15}
+#marcas button small{display:block;font-weight:500;font-size:11px;color:var(--mute);margin-top:2px}
+#marcas button[aria-pressed="true"]{border-color:var(--lima);box-shadow:inset 0 0 0 1px var(--lima)}
+#marcas button[aria-pressed="true"] small{color:var(--lima)}
+body[data-marca="webdiet"]{--bg:#26292a;--panel:#2e3233;--panel2:#343839;--lima:#E4482B;--mute:#A8ADAB}
+body[data-marca="webdiet"] .msg.user,body[data-marca="webdiet"] #send,body[data-marca="webdiet"] .postcard a.open,body[data-marca="webdiet"] #agent button.pri,body[data-marca="webdiet"] #queueBadge{color:#FFF7F0}
+body[data-marca="rabisco"]{--bg:#F6F1E7;--panel:#FFFAF0;--panel2:#FFFDF7;--ink:#1C1A17;--mute:#6E675C;--lima:#1C1A17;--line:rgba(28,26,23,.16)}
+body[data-marca="rabisco"] .dot{background:#C81E1E}
+body[data-marca="rabisco"] .msg.user,body[data-marca="rabisco"] #send,body[data-marca="rabisco"] .postcard a.open,body[data-marca="rabisco"] #agent button.pri,body[data-marca="rabisco"] #queueBadge{color:#F6F1E7}
+body[data-marca="rabisco"] .msg code,body[data-marca="rabisco"] #alert code,body[data-marca="rabisco"] #updateAlert code{background:rgba(28,26,23,.08)}
+body[data-marca="rabisco"] header h1,body[data-marca="rabisco"] .postcard h2{font-family:"Fraunces",Georgia,serif}
+.postcard select{width:100%;margin-top:10px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 14px var(--fb);padding:8px 10px}
+@media (max-width:560px){#marcas{padding:8px 14px 0}#marcas .rotulo{display:none}#marcas button{min-height:44px;font-size:13px}}
+#attach{flex:0 0 auto;align-self:flex-end;width:44px;height:44px;border-radius:50%;background:var(--panel);border:1px solid var(--line);color:var(--ink);font:400 20px/1 var(--fb);cursor:pointer}
+#attach:hover{border-color:var(--lima)}#attach:disabled{opacity:.5;cursor:default}
+#anexos{display:flex;flex-wrap:wrap;gap:8px;padding:6px 20px 0}#anexos:empty{display:none}
+.anx{position:relative;display:flex;align-items:center;gap:8px;max-width:240px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px 26px 4px 4px;font:500 12px/1.3 var(--fb);color:var(--ink)}
+.anx img{width:40px;height:40px;object-fit:cover;border-radius:8px;flex:0 0 auto}
+.anx .ico{width:40px;height:40px;border-radius:8px;background:var(--line);display:grid;place-items:center;font-size:11px;font-weight:700;flex:0 0 auto}
+.anx .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.anx button{position:absolute;top:2px;right:4px;background:none;border:0;color:var(--ink);cursor:pointer;font-size:16px;line-height:1}
+.msg .thumbs{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.msg .thumbs img{max-width:160px;max-height:120px;border-radius:10px;border:1px solid var(--line)}
+.msg .thumbs .anx{padding-right:8px}
+body.arrastando form{outline:2px dashed var(--lima);outline-offset:4px;border-radius:18px}
 #send{flex:0 0 auto;align-self:flex-end;min-height:52px;padding:0 22px;border:0;border-radius:999px;background:var(--lima);color:#121418;font:700 15px var(--fb);cursor:pointer}
 #send:disabled{opacity:.45;cursor:default}
 .foot{flex:0 0 auto;display:flex;align-items:center;gap:12px;flex-wrap:nowrap;padding:0 20px calc(10px + env(safe-area-inset-bottom));color:var(--mute);font-size:12.5px}
@@ -77,7 +107,26 @@ textarea:focus{outline:2px solid var(--lima);outline-offset:0}
 .postcard .alts button{padding:0;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:none;cursor:pointer}
 .postcard .alts button.sel{border-color:var(--lima);outline:2px solid var(--lima)}
 .postcard .alts img{width:76px;height:76px;object-fit:cover;display:block}
+.postcard .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-top:10px}
+.postcard .grade figure{margin:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+.postcard .grade img{width:100%;height:104px;object-fit:cover;display:block}
+.postcard .grade figcaption{color:var(--mute);font-size:11.5px;padding:6px 8px;line-height:1.35}
+.postcard .grade figcaption b{color:var(--lima)}
 .postcard video.reels,.qitem video.reels{width:100%;max-width:300px;aspect-ratio:9/16;object-fit:cover;border-radius:14px;display:block;margin-top:12px;border:1px solid var(--line);background:#000}
+.producao{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--panel)}
+.producao .ptit{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--lima)}
+.producao ul{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+.producao li{color:var(--mute);font-size:14px;line-height:1.4;padding-left:22px;position:relative}
+.producao li::before{content:"";position:absolute;left:2px;top:7px;width:8px;height:8px;border-radius:50%;background:var(--mute);opacity:.45}
+.producao li.atual{color:var(--ink);font-weight:600}
+.producao li.atual::before{background:var(--lima);opacity:1;animation:producaoPulso .8s ease-in-out infinite alternate}
+.producao li.feita{color:var(--mute)}
+.producao li.feita::before{background:var(--lima);opacity:.75}
+.producao li.erro{color:#ffb4a2}
+.producao li.erro::before{background:#ff7a5c;opacity:1}
+.producao .pbarra{height:6px;border-radius:999px;background:rgba(244,243,239,.1);margin-top:12px;overflow:hidden}
+.producao .pbarra i{display:block;height:100%;width:0;background:var(--lima);border-radius:999px;transition:width .4s ease}
+@keyframes producaoPulso{from{transform:scale(.75)}to{transform:scale(1.25)}}
 .qitem img.qfoto{width:100%;max-height:200px;object-fit:cover;border-radius:12px;display:block;margin-top:10px;border:1px solid var(--line)}
 .photos{align-self:flex-start;max-width:88%;display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;width:100%}
 .photos figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
@@ -123,22 +172,6 @@ textarea:focus{outline:2px solid var(--lima);outline-offset:0}
 body.mascote-off main{padding-right:20px}
 body.mascote-off #agent,body.mascote-off #alert,body.mascote-off #updateAlert{margin-right:20px}
 body.mascote-off .chips{padding-right:20px}
-/* seletor de marca: um toque, identidade da marca na tela inteira */
-#marcas{flex:0 0 auto;position:sticky;top:0;z-index:30;background:var(--bg);display:flex;gap:8px;align-items:center;padding:10px 20px 0}
-#marcas .rotulo{font-size:11px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--mute)}
-#marcas button{flex:1 1 0;min-height:46px;border-radius:14px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font:700 14px var(--fb);cursor:pointer;padding:6px 8px;line-height:1.15}
-#marcas button small{display:block;font-weight:500;font-size:11px;color:var(--mute);margin-top:2px}
-#marcas button[aria-pressed="true"]{border-color:var(--lima);box-shadow:inset 0 0 0 1px var(--lima)}
-#marcas button[aria-pressed="true"] small{color:var(--lima)}
-body[data-marca="webdiet"]{--bg:#26292a;--panel:#2e3233;--panel2:#343839;--lima:#E4482B;--mute:#A8ADAB}
-body[data-marca="webdiet"] .msg.user,body[data-marca="webdiet"] #send,body[data-marca="webdiet"] .postcard a.open,body[data-marca="webdiet"] #agent button.pri,body[data-marca="webdiet"] #queueBadge{color:#FFF7F0}
-body[data-marca="rabisco"]{--bg:#F6F1E7;--panel:#FFFAF0;--panel2:#FFFDF7;--ink:#1C1A17;--mute:#6E675C;--lima:#1C1A17;--line:rgba(28,26,23,.16)}
-body[data-marca="rabisco"] .dot{background:#C81E1E}
-body[data-marca="rabisco"] .msg.user,body[data-marca="rabisco"] #send,body[data-marca="rabisco"] .postcard a.open,body[data-marca="rabisco"] #agent button.pri,body[data-marca="rabisco"] #queueBadge{color:#F6F1E7}
-body[data-marca="rabisco"] .msg code,body[data-marca="rabisco"] #alert code,body[data-marca="rabisco"] #updateAlert code{background:rgba(28,26,23,.08)}
-body[data-marca="rabisco"] header h1,body[data-marca="rabisco"] .postcard h2{font-family:"Fraunces",Georgia,serif}
-.postcard select{width:100%;margin-top:10px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 14px var(--fb);padding:8px 10px}
-@media (max-width:560px){#marcas{padding:8px 14px 0}#marcas .rotulo{display:none}#marcas button{min-height:44px;font-size:13px}}
 @media (prefers-reduced-motion:reduce){
   #mascot .frame{animation:none!important}
 }
@@ -175,8 +208,9 @@ body[data-marca="rabisco"] header h1,body[data-marca="rabisco"] .postcard h2{fon
     <h1>Ême <em id="marcaTitulo">· VivioMed local</em></h1>
     <div class="sub" id="marcaSub">Marca padrão: VivioMed. Toque em outra marca para trocar só nesta sessão.</div>
   </div>
-  <div class="status" id="status" role="status"><span class="sdot"></span><span id="statusTxt">Conferindo o Ollama…</span></div>
-  <button type="button" id="modelOff" title="Descarrega o Qwen4 da memória do Mac para não ficar carregando à toa. Não desliga o agente nem a rotina. Ele religa sozinho na próxima mensagem.">Desligar modelo</button>
+  <span id="versaoSelo" hidden title="Versão do app neste Mac. Mudou no disco, a tela recarrega sozinha quando você estiver ocioso."></span>
+  <div class="status" id="status" role="status"><span class="sdot"></span><span id="statusTxt">Conferindo o Splash…</span></div>
+  <button type="button" id="modelOff" title="Liga o Splash e carrega o modelo somente quando você tocar; tocando de novo, desliga e libera a memória.">Ligar modelo</button>
 </header>
 
 <nav id="marcas" aria-label="Marca do post">
@@ -187,8 +221,8 @@ body[data-marca="rabisco"] header h1,body[data-marca="rabisco"] .postcard h2{fon
 </nav>
 
 <div id="updateAlert" hidden role="alert">
-  <b>O Ême foi atualizado.</b> O ajudante local que está rodando neste Mac é antigo e não conhece foto, imagem gerada nem Reels. Rode o instalador abaixo uma vez: ele atualiza e deixa o Ême ligando sozinho no login. Depois recarregue esta página:
-  <code id="updateCmd">zsh ~/Projetos/texto-no-traco/instalar-eme-automatico.sh</code>
+  <b>Último reinício manual.</b> O ajudante local que está rodando neste Mac é antigo e ainda não se atualiza sozinho. Rode esta linha uma vez no Terminal e recarregue a página. Depois disso, toda mudança reflete no app sozinha:
+  <code id="updateCmd">launchctl kickstart -k gui/$(id -u)/com.victor.eme-local</code>
   <button type="button" id="updateCopy">Copiar comando</button>
 </div>
 
@@ -202,13 +236,27 @@ body[data-marca="rabisco"] header h1,body[data-marca="rabisco"] .postcard h2{fon
     <button type="button" id="agentExpand" aria-expanded="false" aria-controls="agentBody">Detalhes</button>
   </div>
   <div id="agentBody" hidden>
-    <div class="anote" id="agentNote">Eu acordo nos horários, busco pauta, preparo a peça com foto escolhida (e o vídeo, se for Reels) e te chamo para aprovar. Nada publica sem o seu toque. A autonomia vale enquanto o ajudante local estiver rodando neste Mac (abrir.sh).</div>
+    <div class="anote" id="agentNote">Eu acordo nos horários, busco pauta, preparo a peça com foto escolhida (e o vídeo, se for Reels) e te chamo para aprovar. Nada publica sem o seu toque. A autonomia vale enquanto o ajudante local estiver rodando neste Mac.</div>
     <span class="abtns">
       <button type="button" id="agentRun" class="pri">Rodar pauta agora</button>
       <button type="button" id="agentToggle">Pausar rotina</button>
     </span>
   </div>
   <div class="queue" id="queue"></div>
+</section>
+
+<section id="workflows" aria-label="Workflows das marcas" style="margin:10px 14px;padding:12px 14px;border:1px solid rgba(198,244,50,.35);border-radius:14px">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+    <strong>Workflows das marcas</strong>
+    <span style="opacity:.75;font-size:.85em">um toque, 100% local no seu Mac · VivioMed é o padrão, WebDiet só quando você pedir</span>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+    <button type="button" class="wfBtn" data-marca="viviomed">Nova peça VivioMed</button>
+    <button type="button" class="wfBtn" data-marca="webdiet">Nova peça WebDiet</button>
+    <button type="button" class="wfBtn" data-marca="rabisco">Nova arte Rabisco</button>
+  </div>
+  <div id="wfStatus" role="status" style="margin-top:8px;font-size:.9em;opacity:.85"></div>
+  <div id="wfResultado" style="margin-top:8px"></div>
 </section>
 
 <main id="log" aria-live="polite"></main>
@@ -223,12 +271,15 @@ body[data-marca="rabisco"] header h1,body[data-marca="rabisco"] .postcard h2{fon
   <button class="chip" type="button">Acha foto editorial de caneta de GLP-1</button>
 </div>
 
+<div id="anexos" aria-label="Anexos desta mensagem"></div>
 <form id="form">
-  <textarea id="input" rows="2" placeholder="Fala comigo como no Muse: tema, formato, o que você quer…" aria-label="Sua mensagem"></textarea>
+  <input type="file" id="fileIn" multiple hidden accept="image/*,.pdf,.txt,.md,.csv,.json,.html,.xml,.log,.tsv,.yaml,.yml">
+  <button id="attach" type="button" title="Anexar imagem, PDF ou texto (também dá para arrastar ou colar). Fica só no seu Mac." aria-label="Anexar arquivo">📎</button>
+  <textarea id="input" rows="2" placeholder="Fala comigo como no Muse: tema, formato, o que você quer… (dá para anexar imagem ou PDF)" aria-label="Sua mensagem"></textarea>
   <button id="send" type="submit">Enviar</button>
 </form>
 <div class="foot">
-  <span id="marcaFoot">Modelo local: qwen4:35b-a3b · VivioMed é o padrão · formato sempre perguntado se você não disser.</span>
+  <span id="marcaFoot">Modelo local: Splash · qwen4-35b-a3b · a marca segue o tema do app · formato sempre perguntado se você não disser.</span>
   <button id="clear" type="button">Limpar conversa</button>
   <button id="back" type="button">Voltar ao app</button>
 </div>
@@ -271,8 +322,24 @@ try {
   else if (C.MARCAS[marcaSessao]) marcaAtual = marcaSessao;
 } catch (e) {}
 
+var artCfg = {};
+function loadArt(id) {
+  if (artCfg[id] !== undefined) return Promise.resolve(artCfg[id]);
+  return fetch('direcao-arte/' + id + '.md', { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.text() : ''; })
+    .then(function (t) { artCfg[id] = C.parseArtConfig(t); return artCfg[id]; })
+    .catch(function () { artCfg[id] = null; return null; });
+}
+var TEMA_COR = { viviomed: '#121418', webdiet: '#26292a', rabisco: '#F6F1E7' };
 function setMarca(id, avisar) {
   var m = C.marcaInfo(id);
+  (function () {
+    var mt = document.querySelector('meta[name="theme-color"]');
+    if (!mt) { mt = document.createElement('meta'); mt.name = 'theme-color'; document.head.appendChild(mt); }
+    mt.content = TEMA_COR[m.id] || TEMA_COR.viviomed;
+    document.title = 'Ême · ' + m.nome + ' local';
+    loadArt(m.id);
+  })();
   var mudou = m.id !== marcaAtual;
   marcaAtual = m.id;
   try { sessionStorage.setItem('chatLocal.marca', m.id); } catch (e) {}
@@ -282,10 +349,10 @@ function setMarca(id, avisar) {
   });
   document.getElementById('marcaTitulo').textContent = '· ' + m.nome + ' local';
   document.getElementById('marcaSub').textContent = m.id === 'viviomed'
-    ? 'Marca padrão: VivioMed. Toque em outra marca para trocar só nesta sessão.'
-    : 'Nesta sessão: ' + m.nome + ' (' + m.handle + '). O padrão continua VivioMed.';
+    ? 'Marca: VivioMed, a do tema do app. Toque em outra marca para trocar só nesta sessão.'
+    : 'Marca: ' + m.nome + ' (' + m.handle + '), a do tema do app. Toque em outra para trocar só nesta sessão.';
   document.getElementById('marcaFoot').textContent =
-    'Modelo local: qwen4:35b-a3b · marca desta sessão: ' + m.nome +
+    'Modelo local: Splash · qwen4-35b-a3b · marca desta sessão: ' + m.nome +
     ' · formato sempre perguntado se você não disser.';
   input.placeholder = m.id === 'rabisco'
     ? 'Sua frase, do seu jeito, e o formato: texto, Reels ou Story…'
@@ -299,7 +366,7 @@ function setMarca(id, avisar) {
   });
   if (avisar && mudou) {
     bubble('sys', 'Marca desta sessão: ' + m.nome + ' (' + m.handle + ') · ' +
-      m.identidade + '. O padrão continua VivioMed.');
+      m.identidade + '. O chat segue o tema do app quando você abre por lá.');
     scroll();
   }
 }
@@ -493,9 +560,33 @@ function postCard(found, media, marcaCard) {
     cap.textContent = media.aviso || 'Sem foto nesta peça ainda. Toque em "Buscar foto" ou "Gerar imagem local".';
     midiaBox.appendChild(cap); card.appendChild(midiaBox);
   }
+  // Grade da mágica: uma imagem distinta por tela, rotulada.
+  if (media.imagens && media.imagens.length) {
+    var grade = document.createElement('div'); grade.className = 'grade';
+    media.imagens.forEach(function (im) {
+      var fig = document.createElement('figure');
+      if (im.url) {
+        var gim = document.createElement('img');
+        gim.src = im.url; gim.alt = 'Foto distinta da ' + (im.rotulo || 'tela');
+        gim.loading = 'lazy'; fig.appendChild(gim);
+      }
+      var gcap = document.createElement('figcaption');
+      gcap.innerHTML = '<b>' + C.escapeHtml(im.rotulo || 'tela') + '</b> · ' +
+        C.escapeHtml(im.origem === 'gerada_local' ? 'gerada no seu Mac'
+          : im.origem === 'foto_banco' ? 'foto de banco' : 'sem foto') +
+        (im.aviso ? '<br>' + C.escapeHtml(im.aviso) : '');
+      fig.appendChild(gcap); grade.appendChild(fig);
+    });
+    card.appendChild(grade);
+    if (media.aviso) {
+      var avisoMagica = document.createElement('div'); avisoMagica.className = 'warn';
+      avisoMagica.textContent = media.aviso;
+      card.appendChild(avisoMagica);
+    }
+  }
   var videoBox = document.createElement('div'); card.appendChild(videoBox);
   function mostrarVideo(video) {
-    videoBox.innerHTML = '';
+    videoBox.querySelectorAll('video.reels,.cap').forEach(function (el) { el.remove(); });
     var vd = document.createElement('video');
     vd.className = 'reels'; vd.src = video.url; vd.controls = true;
     vd.playsInline = true; vd.preload = 'metadata';
@@ -507,6 +598,48 @@ function postCard(found, media, marcaCard) {
     setMascot('pronto', 'Reels pronto, assiste aí', 7000);
   }
   if (media.video) mostrarVideo(media.video);
+
+  // Cartão de produção vivo: cada linha é uma etapa real do job no Mac
+  // (desligar Qwen, ligar motor, gerar/animar cena, montar). Nada de
+  // encenação: só entra linha quando o ajudante avisa que fez.
+  function cartaoProducao() {
+    videoBox.innerHTML = '';
+    var box = document.createElement('div'); box.className = 'producao';
+    box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite');
+    var tit = document.createElement('div'); tit.className = 'ptit';
+    tit.textContent = 'Produzindo seu Reels no Mac';
+    var ul = document.createElement('ul');
+    var barra = document.createElement('div'); barra.className = 'pbarra';
+    var fill = document.createElement('i'); barra.appendChild(fill);
+    box.appendChild(tit); box.appendChild(ul); box.appendChild(barra);
+    videoBox.appendChild(box);
+    var vistas = {};
+    function etapa(ev) {
+      if (!ev || !ev.mensagem || vistas[ev.mensagem]) return;
+      vistas[ev.mensagem] = true;
+      ul.querySelectorAll('li.atual').forEach(function (li) {
+        li.classList.remove('atual'); li.classList.add('feita');
+      });
+      var li = document.createElement('li');
+      li.className = 'atual'; li.textContent = ev.mensagem;
+      ul.appendChild(li);
+      if (ev.atual && ev.total) {
+        fill.style.width = Math.round(100 * ev.atual / ev.total) + '%';
+      }
+      scroll();
+    }
+    function erro(msg) {
+      ul.querySelectorAll('li.atual').forEach(function (li) {
+        li.classList.remove('atual'); li.classList.add('feita');
+      });
+      var li = document.createElement('li');
+      li.className = 'erro';
+      li.textContent = msg || 'Não consegui terminar o Reels agora. Tenta de novo em instantes.';
+      ul.appendChild(li); scroll();
+    }
+    etapa({ mensagem: 'Começando a produção…' });
+    return { etapa: etapa, erro: erro };
+  }
 
   if (!v.ok || v.warnings.length) {
     var w = document.createElement('div'); w.className = 'warn';
@@ -530,17 +663,39 @@ function postCard(found, media, marcaCard) {
     b.dataset.media = '1';
     if (helperOutdated) {
       b.disabled = true;
-      b.title = 'Indisponível até reiniciar o Ême: rode o abrir.sh no Terminal e recarregue a página.';
+      b.title = 'Indisponível até reiniciar o Ême: rode launchctl kickstart -k gui/$(id -u)/com.victor.eme-local no Terminal e recarregue a página.';
     }
     b.onclick = function () { fn(b); };
     row.appendChild(b); return b;
   }
-  if (helperOutdated && atual.tipo !== 'texto' && m.id !== 'rabisco') {
+  if (helperOutdated && atual.tipo !== 'texto') {
     var avisoMidia = document.createElement('div'); avisoMidia.className = 'warn';
     avisoMidia.textContent = 'Foto, imagem gerada e Reels estão pausados até reiniciar o Ême (aviso no topo).';
     card.appendChild(avisoMidia);
   }
-  if (atual.tipo !== 'texto' && m.id !== 'rabisco') {
+  if (atual.tipo !== 'texto') {
+    botaoMidia('Refazer fotos distintas', function (b) {
+      b.disabled = true; b.textContent = 'Gerando fotos distintas…';
+      fazerMagica(atual, b).then(function (r) {
+        b.disabled = false; b.textContent = 'Refazer fotos distintas';
+        if (r && r.ok && r.spec) {
+          bubble('sys', 'Fotos distintas refeitas, uma por tela. Confere a grade no card.');
+          postCard(C.injectMagica(atual, r), { imagens: r.imagens, aviso: r.aviso,
+            escolhida: r.imagens && r.imagens[0] && r.imagens[0].url
+              ? { url: r.imagens[0].url, url_local: r.imagens[0].url,
+                banco: r.imagens[0].origem === 'gerada_local' ? 'drawthings' : (r.imagens[0].banco || 'banco'),
+                licenca: r.imagens[0].origem === 'gerada_local' ? 'local' : (r.imagens[0].licenca || ''),
+                autor: r.imagens[0].autor || '',
+                nota: r.imagens[0].origem === 'gerada_local' ? 100 : r.imagens[0].nota }
+              : null });
+        } else if (r && r.semEndpoint) {
+          bubble('sys', 'Seu Ême ainda não tem a mágica de fotos distintas. Reinicie com launchctl kickstart -k gui/$(id -u)/com.victor.eme-local e recarregue a página; por enquanto uso o fluxo de uma foto.');
+        } else if (!(r && r.outdated)) {
+          bubble('sys', (r && r.erro) || 'A mágica não saiu agora.');
+        }
+        setMascot('ocioso'); scroll();
+      });
+    });
     botaoMidia(fotos.length ? 'Outra foto' : 'Buscar foto', function (b) {
       b.disabled = true; b.textContent = 'Buscando…';
       setMascot('atento', 'procurando foto…');
@@ -557,7 +712,7 @@ function postCard(found, media, marcaCard) {
       b.disabled = true; b.textContent = 'Gerando no Draw Things…';
       setMascot('atento', 'gerando imagem…');
       callHelper('/api/midia/gerar-imagem',
-        { cena: C.cenaFromSpec(atual), formato: atual.tipo === 'reels' || atual.tipo === 'story' ? 'reels' : 'post' })
+        { cena: C.cenaFromSpec(atual), marca: m.id, formato: atual.tipo === 'reels' || atual.tipo === 'story' ? 'reels' : 'post' })
         .then(function (r) { return pollJob(r); })
         .then(function (r) {
           b.disabled = false; b.textContent = 'Gerar imagem local';
@@ -575,19 +730,25 @@ function postCard(found, media, marcaCard) {
   }
   function fazerReels(b) {
     if (helperOutdated) return; // aviso único no topo já explica
-    if (b) { b.disabled = true; b.textContent = 'Montando Reels…'; }
-    setMascot('atento', 'montando o Reels…');
-    bubble('sys', 'Montando o Reels: push-in lento, texto subindo com fade, leitura generosa, sem música…');
+    if (b) { b.disabled = true; b.textContent = 'Produzindo Reels…'; }
+    setMascot('atento', 'produzindo o Reels…');
+    var producao = cartaoProducao();
     var urls = fotos.map(function (f) { return f.url_local || f.url; });
     callHelper('/api/midia/reels', {
       marca: m.id, spec: atual.spec, fotos: urls, cena: C.cenaFromSpec(atual),
       manchete: capa.headline || '', fonte: capa.tag || ''
-    }).then(function (r) { return pollJob(r, 180); })
-      .then(function (r) {
+    }).then(function (r) {
+      return pollJob(r, 180, function (j) {
+        (j.progresso || []).forEach(function (ev) { producao.etapa(ev); });
+      });
+    }).then(function (r) {
         if (b) { b.disabled = false; b.textContent = 'Refazer Reels'; }
-        if (r && r.ok && r.url) mostrarVideo(r);
-        else if (r && r.outdated) { /* aviso único no topo, sem repetir na conversa */ }
-        else { bubble('sys', (r && r.erro) || 'O Reels não renderizou agora.');
+        if (r && r.ok && r.url) {
+          producao.etapa({ mensagem: 'Reels pronto. Assiste aí embaixo.' });
+          mostrarVideo(r);
+        }
+        else if (r && r.outdated) { producao.erro('O Ême precisa reiniciar pra produzir mídia. Olha o aviso no topo.'); }
+        else { producao.erro((r && r.erro) || 'O Reels não saiu agora. Tenta de novo em instantes.');
                setMascot('erro', 'Reels falhou', 6000); }
         scroll();
       });
@@ -632,6 +793,11 @@ function postCard(found, media, marcaCard) {
         });
     });
   }
+  if (!atual.spec.legenda && atual.tipo !== 'texto' && m.id !== 'rabisco') {
+    var wl = document.createElement('div'); wl.className = 'warn';
+    wl.textContent = 'Peça sem legenda: o Publicar no app vai confirmar antes de postar só com a manchete.';
+    card.appendChild(wl);
+  }
   if (atual.spec.legenda) {
     var b2 = document.createElement('button'); b2.type = 'button'; b2.textContent = 'Copiar legenda';
     b2.onclick = function () {
@@ -644,7 +810,7 @@ function postCard(found, media, marcaCard) {
   if (atual.tipo === 'reels' && !media.video && !renderingHistory) fazerReels(null);
 }
 
-// Handshake de versão: ajudante antigo (sem reiniciar o abrir.sh) vira
+// Handshake de versão: ajudante antigo (sem o último reinício manual) vira
 // UM aviso no topo e botões de mídia desabilitados. Nada de repetir
 // "Endpoint desconhecido." na conversa a cada clique.
 function markHelperOutdated() {
@@ -653,7 +819,7 @@ function markHelperOutdated() {
   document.getElementById('updateAlert').hidden = false;
   document.querySelectorAll('[data-media]').forEach(function (b) {
     b.disabled = true;
-    b.title = 'Indisponível até reiniciar o Ême: rode o abrir.sh no Terminal e recarregue a página.';
+    b.title = 'Indisponível até reiniciar o Ême: rode launchctl kickstart -k gui/$(id -u)/com.victor.eme-local no Terminal e recarregue a página.';
   });
   setMascot('erro', 'preciso reiniciar, olha o aviso', 8000);
 }
@@ -720,78 +886,83 @@ function showAlert(html) { alertBox.innerHTML = html; alertBox.hidden = false; }
 function hideAlert() { alertBox.hidden = true; }
 
 function offlineAlert(detail) {
-  showAlert('<b>Não consegui falar com o Ollama local.</b> ' + detail +
-    '<br><br>Confira, nesta ordem: o app <b>Ollama</b> está aberto no Mac? O modelo existe? No Terminal: <code>ollama pull qwen4:35b-a3b</code>' +
-    '<br>Se o Ollama está aberto e mesmo assim não conecta, é o CORS: feche o Ollama, rode no Terminal ' +
-    '<code>launchctl setenv OLLAMA_ORIGINS "http://127.0.0.1:8765,http://localhost:8765"</code> e abra o Ollama de novo. ' +
-    'Use o app pelo servidor local (abrir.sh), não pelo arquivo solto.' +
-    '<br><button type="button" id="retry">Testar de novo</button>');
-  document.getElementById('retry').onclick = checkStatus;
+  showAlert('<b>O modelo está desligado.</b> ' + (detail || 'Quando quiser usar a IA, toque em <b>Ligar modelo</b>.') +
+    '<br>Ele só inicia por esse botão; fechar ou recarregar o app não liga o Splash.');
 }
-
 function checkStatus() {
-  statusBox.className = 'status'; statusTxt.textContent = 'Conferindo o Ollama…';
-  var ctrl = new AbortController();
-  var timer = setTimeout(function () { ctrl.abort(); }, 3500);
-  return fetch(C.OLLAMA_URL + '/api/tags', { signal: ctrl.signal })
-    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(function (j) {
-      clearTimeout(timer);
-      var models = (j.models || []).map(function (m) { return m.name; });
-      var has = models.some(function (n) { return n === C.MODEL || n.indexOf('qwen4') === 0; });
-      online = true;
-      statusBox.className = 'status on';
-      statusTxt.textContent = has ? 'Ollama ligado · Qwen4 pronto' : 'Ollama ligado · falta o Qwen4';
-      if (has) { hideAlert(); if (!busy) setMascot('ocioso'); }
-      else { offlineAlert('O Ollama respondeu, mas o modelo qwen4:35b-a3b não está baixado.');
-             setMascot('erro', 'falta o Qwen4 aqui', 6000); }
-    })
-    .catch(function () {
-      clearTimeout(timer);
-      online = false;
-      statusBox.className = 'status off';
-      statusTxt.textContent = 'Ollama fechado ou bloqueado';
-      setMascot('erro', 'Ollama fechado', 6000);
-      offlineAlert('A página está no seu Mac, mas ninguém respondeu em 127.0.0.1:11434.');
-    });
-}
-
-// Desligar o modelo: descarrega o Qwen4 da memória (keep_alive 0).
-// Não mexe no agente, na rotina nem no servidor. Na próxima
-// mensagem o Ollama carrega o modelo de novo sozinho.
-var modelOffBtn = document.getElementById('modelOff');
-function unloadModel() {
-  if (busy) { bubble('sys', 'Espera a resposta terminar para desligar o modelo.'); scroll(); return; }
-  modelOffBtn.disabled = true; modelOffBtn.textContent = 'Desligando…';
-  var ctrl = new AbortController();
-  var timer = setTimeout(function () { ctrl.abort(); }, 15000);
-  fetch(C.OLLAMA_URL + '/api/generate', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: C.MODEL, keep_alive: 0 }),
-    signal: ctrl.signal
-  }).then(function (r) {
-    clearTimeout(timer);
+  return fetch('/api/splash/status', { cache: 'no-store' }).then(function (r) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json().catch(function () { return {}; });
-  }).then(function () {
-    statusBox.className = 'status';
-    statusTxt.textContent = 'Modelo desligado · memória livre';
-    modelOffBtn.textContent = 'Modelo desligado';
-    bubble('sys', 'Modelo desligado e fora da memória. O agente e a rotina continuam ligados. Na próxima mensagem ele religa sozinho, só demora um pouco para carregar.');
-    setMascot('ocioso', 'modelo desligado, descansando', 6000);
-    scroll();
+    return r.json();
+  }).then(function (s) {
+    splashState = s;
+    online = !!s.modelo_pronto;
+    modelOffBtn.disabled = false;
+    modelOffBtn.textContent = s.ligado ? 'Desligar modelo' : 'Ligar modelo';
+    statusBox.className = 'status' + (s.modelo_pronto ? ' on' : (s.ligado ? '' : ' off'));
+    statusTxt.textContent = s.modelo_pronto ? 'Splash ligado · Qwen4 pronto' :
+      (s.ligado ? 'Splash ligado · carregando o Qwen4…' : 'Modelo desligado · sem consumo');
+    if (!s.ligado) {
+      hideAlert();
+      if (!busy) setMascot('ocioso');
+    } else if (!s.modelo_pronto) {
+      offlineAlert('O Splash está carregando; esta janela vai atualizar o status até ficar pronto.');
+    } else {
+      hideAlert();
+      if (!busy) setMascot('ocioso');
+    }
+    return s;
   }).catch(function () {
-    clearTimeout(timer);
-    modelOffBtn.disabled = false; modelOffBtn.textContent = 'Desligar modelo';
     online = false;
+    splashState = { ligado: false, modelo_pronto: false, gerenciado: false };
+    modelOffBtn.disabled = false;
+    modelOffBtn.textContent = 'Ligar modelo';
     statusBox.className = 'status off';
-    statusTxt.textContent = 'Ollama fechado ou bloqueado';
-    bubble('sys', 'Não consegui falar com o Ollama, então ele provavelmente já está fechado e o modelo não está carregado. Nada ficou ocupando memória por aqui.');
-    setMascot('erro', 'Ollama fechado', 6000);
-    scroll();
+    statusTxt.textContent = 'Servidor local indisponível';
   });
 }
-modelOffBtn.onclick = unloadModel;
+
+// O botão é a única ação que liga/desliga explicitamente o Splash.
+var modelOffBtn = document.getElementById('modelOff');
+var splashState = { ligado: false, modelo_pronto: false, gerenciado: false };
+var splashPoll = null;
+function modelPower() {
+  if (busy) { bubble('sys', 'Espera a resposta terminar antes de desligar o modelo.'); scroll(); return; }
+  var ligando = !splashState.ligado;
+  modelOffBtn.disabled = true;
+  modelOffBtn.textContent = ligando ? 'Ligando…' : 'Desligando…';
+  var endpoint = ligando ? '/api/splash/start' : '/api/splash/stop';
+  fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+    .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.erro || 'Falha ao controlar Splash'); return d; }); })
+    .then(function (d) {
+      if (!d.ok) throw new Error(d.erro || 'Falha ao controlar Splash');
+      if (!ligando) {
+        if (splashPoll) clearInterval(splashPoll);
+        splashPoll = null;
+        online = false;
+        bubble('sys', d.mensagem || 'Splash desligado; memória liberada.');
+        return checkStatus();
+      }
+      bubble('sys', 'Splash iniciado. O modelo está carregando; esta janela acompanha até ficar pronto.');
+      checkStatus();
+      if (splashPoll) clearInterval(splashPoll);
+      var tentativas = 0;
+      splashPoll = setInterval(function () {
+        tentativas++;
+        checkStatus().then(function (s) {
+          if ((s && s.modelo_pronto) || !s || tentativas >= 180) {
+            clearInterval(splashPoll); splashPoll = null;
+          }
+          if (s && s.modelo_pronto) bubble('sys', 'Qwen4 pronto. Pode conversar; toque em “Desligar modelo” quando terminar.');
+        });
+      }, 3000);
+    }).catch(function (e) {
+      bubble('sys', e.message || 'Não consegui controlar o Splash.');
+      checkStatus();
+    }).finally(function () {
+      modelOffBtn.disabled = false;
+    });
+}
+modelOffBtn.onclick = modelPower;
 
 function fetchStudiesUrl(url) {
   if (!url) return Promise.resolve([]);
@@ -804,10 +975,11 @@ function fetchStudiesUrl(url) {
 }
 
 // Ferramenta no ajudante local (mesma origem, porta 8765).
-function callHelper(path, payload, timeoutMs) {
+function callHelper(path, payload, timeoutMs, opts) {
+  opts = opts || {};
   if (helperOutdated && path.indexOf('/api/midia/') === 0) {
     return Promise.resolve({ ok: false, outdated: true,
-      erro: 'O Ême precisa reiniciar para usar mídia. Rode o abrir.sh e recarregue a página.' });
+      erro: 'O Ême precisa reiniciar para usar mídia. Rode launchctl kickstart -k gui/$(id -u)/com.victor.eme-local e recarregue a página.' });
   }
   var ctrl = new AbortController();
   var timer = setTimeout(function () { ctrl.abort(); }, timeoutMs || 30000);
@@ -819,19 +991,21 @@ function callHelper(path, payload, timeoutMs) {
     return r.json().catch(function () { throw new Error('resposta ilegível do ajudante'); });
   }).then(function (j) {
     if (C.isUnknownEndpoint(j)) {
+      if (opts.opcional) return { ok: false, semEndpoint: true,
+        erro: 'O ajudante ainda não tem ' + path + '.' };
       markHelperOutdated();
       return { ok: false, outdated: true,
-        erro: 'O Ême precisa reiniciar para usar isso. Rode o abrir.sh e recarregue a página.' };
+        erro: 'O Ême precisa reiniciar para usar isso. Rode launchctl kickstart -k gui/$(id -u)/com.victor.eme-local e recarregue a página.' };
     }
     return j;
   }).catch(function (err) {
     clearTimeout(timer);
     return { ok: false, helperDown: true,
-      erro: 'O ajudante local de busca não respondeu. Rode o abrir.sh novo no Terminal (ele sobe o agente-local.py na porta 8765) e tente de novo. (' + err.message + ')' };
+      erro: 'O ajudante local de busca não respondeu. Rode launchctl kickstart -k gui/$(id -u)/com.victor.eme-local no Terminal (ele reinicia o agente-local.py na porta 8765) e tente de novo. (' + err.message + ')' };
   });
 }
 
-function pollJob(r, maxTries) {
+function pollJob(r, maxTries, onProgresso) {
   if (!r || !r.ok || !r.job) return Promise.resolve(r);
   var tries = 0;
   return new Promise(function (resolve) {
@@ -839,10 +1013,13 @@ function pollJob(r, maxTries) {
       tries++;
       fetch('/api/midia/job/' + r.job).then(function (x) { return x.json(); })
         .then(function (j) {
+          if (onProgresso && j && j.progresso) {
+            try { onProgresso(j); } catch (e) { /* cartão nunca trava o job */ }
+          }
           if (C.isUnknownEndpoint(j)) {
             clearInterval(timer); markHelperOutdated();
             resolve({ ok: false, outdated: true,
-              erro: 'O Ême precisa reiniciar para usar mídia. Rode o abrir.sh e recarregue a página.' });
+              erro: 'O Ême precisa reiniciar para usar mídia. Rode launchctl kickstart -k gui/$(id -u)/com.victor.eme-local e recarregue a página.' });
           }
           else if (j.status === 'pronto') { clearInterval(timer); resolve(j.resultado); }
           else if (j.status === 'erro' || tries > (maxTries || 120)) {
@@ -856,25 +1033,93 @@ function pollJob(r, maxTries) {
   });
 }
 
+// A mágica de um pedido só: spec entra, peça completa sai, com foto
+// distinta por tela. Progresso honesto: o job não reporta etapa, então
+// a mensagem diz quantas telas são e que leva um tempo por imagem.
+function fazerMagica(found, btn) {
+  var n = C.telasComFoto(found);
+  setMascot('atento', 'gerando foto distinta pra cada tela…');
+  bubble('sys', 'Gerando foto distinta pra cada tela… ' + n + (n === 1 ? ' tela' : ' telas') +
+    ', uma imagem por vez no seu Mac. A peça já volta pronta pra aprovar.');
+  return callHelper('/api/midia/magica', {
+    spec: found.spec, cena: C.cenaFromSpec(found),
+    formato: found.tipo === 'reels' || found.tipo === 'story' ? 'reels' : 'post'
+  }, 30000, { opcional: true }).then(function (r) {
+    if (r && r.semEndpoint) return r;
+    return pollJob(r, 400);
+  });
+}
+
 function runTool(tool) {
   if (tool.ferramenta === 'buscar_web') return callHelper('/api/buscar', { consulta: tool.consulta });
   if (tool.ferramenta === 'abrir_pagina') return callHelper('/api/abrir', { url: tool.url });
   if (tool.ferramenta === 'gerar_imagem_local') {
-    return callHelper('/api/midia/gerar-imagem', { cena: tool.consulta, formato: 'post' })
+    return callHelper('/api/midia/gerar-imagem', { cena: tool.consulta, formato: 'post', marca: marcaAtual })
       .then(function (r) { return pollJob(r); });
   }
   return callHelper('/api/fotos', { consulta: tool.consulta });
 }
 
-// Uma chamada ao modelo, com streaming. Devolve o texto completo.
+// Uma chamada ao modelo, com streaming. Sem Splash pronto, nenhuma IA é chamada.
 function askOnce(messages, body) {
   if (mascot.dataset.state !== 'erro') setMascot('atento', 'pensando…');
+  return askSplash(messages, body);
+}
+
+function askSplash(messages, body) {
   var payload = {
     model: C.MODEL, messages: messages, stream: true,
+    temperature: 0.35
+  };
+  var full = '';
+  return fetch(C.SPLASH_URL + '/v1/chat/completions', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  }).then(function (r) {
+    if (!r.ok) {
+      var e = new Error('Splash respondeu HTTP ' + r.status);
+      e.status = r.status;
+      throw e;
+    }
+    if (!r.body || !r.body.getReader) {
+      return r.json().then(function (j) {
+        full = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
+      });
+    }
+    var reader = r.body.getReader(), dec = new TextDecoder(), buf = '';
+    function pump() {
+      return reader.read().then(function (res) {
+        if (res.done) return;
+        buf += dec.decode(res.value, { stream: true });
+        var lines = buf.split('\n'); buf = lines.pop();
+        lines.forEach(function (line) {
+          line = line.trim();
+          if (!line || line.indexOf('data:') !== 0) return;
+          var data = line.slice(5).trim();
+          if (data === '[DONE]') return;
+          try {
+            var j = JSON.parse(data);
+            var delta = j.choices && j.choices[0] && j.choices[0].delta;
+            if (delta && delta.content) full += delta.content;
+          } catch (e) {}
+        });
+        var visible = C.stripToolBlock(C.stripSpecBlock(full));
+        body.classList.remove('typing');
+        setAiText(body, visible || 'Buscando e montando…');
+        return pump();
+      });
+    }
+    return pump();
+  }).then(function () { return full; });
+}
+
+function askOllama(messages, body) {
+  var payload = {
+    model: C.OLLAMA_MODEL, messages: messages, stream: true,
     options: { temperature: 0.35, num_ctx: 16384 }
   };
   var full = '';
-  return fetch(C.OLLAMA_URL + '/api/chat', {
+  return fetch('/api/ollama/chat', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   }).then(function (r) {
@@ -907,13 +1152,14 @@ function askOnce(messages, body) {
 
 // Turno completo: busca determinística antes do modelo + loop de
 // ferramentas (máx. 3, sem repetir a mesma consulta).
-function runTurn(text) {
+function runTurn(text, anexos) {
   var plan = C.searchPlan(text, marcaAtual);
   var extras = [];
   var studies = [];
 
   function preSearch() {
     if (!C.wantsSearch(text, marcaAtual)) return Promise.resolve();
+    if (anexos && anexos.length && !/\b(post|carrossel|reels|story|cart[aã]o|pauta|estudo|artigo|pubmed|busca|pesquis)/i.test(text)) return Promise.resolve();
     setMascot('atento', 'buscando estudos…');
     var note = bubble('sys', 'Buscando estudos sobre ' + plan.label + '…');
     return fetchStudiesUrl(plan.studiesUrl).then(function (found) {
@@ -925,8 +1171,8 @@ function runTurn(text) {
         return null;
       }
       setMascot('atento', 'buscando na web…');
-      bubble('sys', 'Europe PMC não trouxe estudo agora. Tentando a web…');
-      var q = plan.webQuery || (plan.topic + ' estudo notícia');
+      bubble('sys', 'Europe PMC não trouxe estudo agora. Tentando PubMed e a web pela busca científica…');
+      var q = plan.webQuery || plan.topic;
       return callHelper('/api/buscar', { consulta: q }).then(function (res) {
         if (res && res.ok && res.resultados && res.resultados.length) {
           bubble('sys', 'Achei ' + res.resultados.length + ' resultado(s) na web.');
@@ -935,8 +1181,8 @@ function runTurn(text) {
         } else {
           setMascot('atento', 'busca vazia, tentando outra…');
           bubble('sys', 'A busca voltou vazia desta vez. A IA vai tentar outra consulta pela ferramenta antes de desistir.');
-          extras.push('BUSCA PRÉVIA VAZIA: Europe PMC e web não trouxeram resultado para "' + plan.label +
-            '". Use a ferramenta buscar_web com outra consulta (sinônimos, inglês) antes de qualquer recusa. Não peça PDF/DOI/link como primeira resposta.');
+          extras.push('BUSCA PRÉVIA VAZIA: Europe PMC, PubMed e web não trouxeram resultado para "' + plan.label +
+            '". Use a ferramenta buscar_web com outra consulta fechada (sinônimos, inglês, GLP-1 entre aspas) antes de qualquer recusa. Nunca peça DOI, PDF ou abstract ao Victor; se vier pouco, monte com o que achou e declare a limitação.');
         }
       });
     }).then(function () {
@@ -961,9 +1207,12 @@ function runTurn(text) {
       }
     }).catch(function () {});
   }).then(function () {
+    return loadArt(marcaAtual).then(function (cfg) { if (cfg) extras.push(C.artDirectionContext(cfg)); });
+  }).then(function () {
     var lembra = text.match(/^\s*(?:lembra|anota|guarda)(?:\s+que)?\s+(.+)$/i);
     if (lembra) agentFetch('/api/agente/memoria', { preferencia: lembra[1] }).catch(function () {});
     var messages = C.buildMessages(history, studies, extras, marcaAtual);
+    if (anexos && anexos.length) aplicarAnexos(messages, anexos);
     var body = bubble('assistant', '');
     body.classList.add('typing'); body.textContent = 'Pensando no seu Mac…';
     var used = {}, toolCount = 0, lastFull = '', specCorrected = false;
@@ -1037,16 +1286,36 @@ function runTurn(text) {
         return null;
       }
       if (found && found.tipo !== 'texto' && marcaAtual !== 'rabisco' && !found.spec.foto) {
-        setMascot('atento', 'escolhendo a foto…');
-        bubble('sys', 'Escolhendo a foto no nosso gosto e injetando na peça…');
-        return callHelper('/api/midia/foto', { cena: C.cenaFromSpec(found) }).then(function (r) {
-          if (r && r.ok && r.escolhida) {
-            bubble('sys', 'Foto escolhida, nota ' + r.escolhida.nota + ' (' + (r.escolhida.banco || 'banco') + '). Alternativas no card para trocar com um toque.');
-            postCard(C.injectFoto(found, r.escolhida), r);
-          } else {
-            postCard(found, { retryText: text, aviso: (r && !r.outdated && r.erro) || 'Foto não entrou agora; a peça abre sem foto e você busca no card depois de reiniciar o Ême.' });
+        return fazerMagica(found).then(function (r) {
+          if (r && r.ok && r.spec) {
+            var geradas = (r.imagens || []).filter(function (im) { return im.url; }).length;
+            bubble('sys', 'Peça pronta: ' + geradas + ' foto(s) distinta(s), uma por tela, nenhuma repetida. Confere a grade e aprova no app.');
+            postCard(C.injectMagica(found, r), { imagens: r.imagens, aviso: r.aviso,
+              escolhida: r.imagens && r.imagens[0] && r.imagens[0].url
+                ? { url: r.imagens[0].url, url_local: r.imagens[0].url,
+                banco: r.imagens[0].origem === 'gerada_local' ? 'drawthings' : (r.imagens[0].banco || 'banco'),
+                licenca: r.imagens[0].origem === 'gerada_local' ? 'local' : (r.imagens[0].licenca || ''),
+                autor: r.imagens[0].autor || '',
+                nota: r.imagens[0].origem === 'gerada_local' ? 100 : r.imagens[0].nota }
+                : null });
+            scroll();
+            return null;
           }
-          scroll();
+          // Helper antigo sem a mágica: fluxo de uma foto, com aviso.
+          if (r && r.semEndpoint) {
+            bubble('sys', 'Seu Ême ainda não tem a mágica de fotos distintas (reinicie com launchctl kickstart -k gui/$(id -u)/com.victor.eme-local). Por enquanto escolho uma foto só, como antes.');
+          } else if (r && r.erro) {
+            bubble('sys', 'A mágica não saiu (' + r.erro + '). Escolhendo uma foto de banco pra peça não ficar vazia…');
+          }
+          return callHelper('/api/midia/foto', { cena: C.cenaFromSpec(found) }).then(function (r2) {
+            if (r2 && r2.ok && r2.escolhida) {
+              bubble('sys', 'Foto escolhida, nota ' + r2.escolhida.nota + ' (' + (r2.escolhida.banco || 'banco') + '). Alternativas no card para trocar com um toque.');
+              postCard(C.injectFoto(found, r2.escolhida), r2);
+            } else {
+              postCard(found, { retryText: text, aviso: (r2 && !r2.outdated && r2.erro) || 'Foto não entrou agora; a peça abre sem foto e você busca no card depois de reiniciar o Ême.' });
+            }
+            scroll();
+          });
         });
       }
       if (found) postCard(found, { retryText: text });
@@ -1061,25 +1330,134 @@ function runTurn(text) {
   });
 }
 
+// ---- anexos: imagem e PDF vão ao Splash (visão local); texto entra como contexto.
+// Nada sai do Mac. O histórico guarda só os nomes; o conteúdo vale para este turno.
+var pend = [], MAX_ANEXOS = 4, MAX_TXT = 30000, MAX_PDF = 12 * 1024 * 1024;
+var anexosBox = document.getElementById('anexos'), fileIn = document.getElementById('fileIn'),
+    attachBtn = document.getElementById('attach');
+var EXT_TXT = /\.(txt|md|csv|tsv|json|html?|xml|log|ya?ml)$/i;
+
+function lerComo(file, modo) {
+  return new Promise(function (ok, no) {
+    var fr = new FileReader(); fr.onload = function () { ok(fr.result); }; fr.onerror = function () { no(fr.error); };
+    modo === 'texto' ? fr.readAsText(file) : fr.readAsDataURL(file);
+  });
+}
+function reduzirImagem(file) {
+  return lerComo(file, 'url').then(function (url) {
+    return new Promise(function (ok) {
+      var im = new Image();
+      im.onload = function () {
+        var m = 1280, k = Math.min(1, m / Math.max(im.naturalWidth, im.naturalHeight));
+        var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+        var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+        ok(c.toDataURL('image/jpeg', 0.86));
+      };
+      im.onerror = function () { ok(null); };
+      im.src = url;
+    });
+  });
+}
+function addFiles(list) {
+  var files = Array.prototype.slice.call(list || []);
+  files.reduce(function (p, f) {
+    return p.then(function () {
+      if (pend.length >= MAX_ANEXOS) { bubble('sys', 'Máximo de ' + MAX_ANEXOS + ' anexos por mensagem. “' + f.name + '” ficou de fora.'); return; }
+      var nome = f.name || 'imagem-colada.png';
+      if (/^image\//.test(f.type)) {
+        return reduzirImagem(f).then(function (url) {
+          if (!url) { bubble('sys', 'Não consegui abrir a imagem “' + nome + '”.'); return; }
+          pend.push({ tipo: 'imagem', nome: nome, url: url });
+        });
+      }
+      if (f.type === 'application/pdf' || /\.pdf$/i.test(nome)) {
+        if (f.size > MAX_PDF) { bubble('sys', '“' + nome + '” passa de 12 MB. Mande só as páginas que importam.'); return; }
+        return lerComo(f, 'url').then(function (url) { pend.push({ tipo: 'pdf', nome: nome, url: url }); });
+      }
+      if (/^text\//.test(f.type) || EXT_TXT.test(nome) || f.type === 'application/json') {
+        return lerComo(f, 'texto').then(function (t) {
+          var cortado = t.length > MAX_TXT;
+          pend.push({ tipo: 'texto', nome: nome, texto: cortado ? t.slice(0, MAX_TXT) : t, cortado: cortado });
+        });
+      }
+      bubble('sys', 'Ainda não leio “' + nome + '”. Aceito imagem, PDF e texto (txt, md, csv, json). Word e Excel: exporte para PDF ou CSV.');
+    });
+  }, Promise.resolve()).then(renderBandeja);
+}
+function renderBandeja() {
+  anexosBox.innerHTML = '';
+  pend.forEach(function (a, i) {
+    var d = document.createElement('div'); d.className = 'anx';
+    if (a.tipo === 'imagem') { var im = document.createElement('img'); im.src = a.url; im.alt = ''; d.appendChild(im); }
+    else { var ic = document.createElement('span'); ic.className = 'ico'; ic.textContent = a.tipo === 'pdf' ? 'PDF' : 'TXT'; d.appendChild(ic); }
+    var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = a.nome + (a.cortado ? ' (cortado)' : ''); d.appendChild(nm);
+    var x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Remover ' + a.nome);
+    x.onclick = function () { pend.splice(i, 1); renderBandeja(); }; d.appendChild(x);
+    anexosBox.appendChild(d);
+  });
+}
+function mostrarAnexosNoBalao(corpo, anexos) {
+  var t = document.createElement('div'); t.className = 'thumbs';
+  anexos.forEach(function (a) {
+    if (a.tipo === 'imagem') { var im = document.createElement('img'); im.src = a.url; im.alt = a.nome; t.appendChild(im); }
+    else { var d = document.createElement('div'); d.className = 'anx'; d.innerHTML = '<span class="ico"></span><span class="nm"></span>'; d.firstChild.textContent = a.tipo === 'pdf' ? 'PDF' : 'TXT'; d.lastChild.textContent = a.nome; t.appendChild(d); }
+  });
+  corpo.parentNode.appendChild(t); scroll();
+}
+// Troca o último "user" por uma mensagem multimodal (formato OpenAI do Splash).
+function aplicarAnexos(messages, anexos) {
+  var i = messages.length - 1; while (i >= 0 && messages[i].role !== 'user') i--;
+  if (i < 0) return;
+  var texto = String(messages[i].content || '').replace(/\n\[anexos: [^\]]*\]$/, '');
+  var textos = anexos.filter(function (a) { return a.tipo === 'texto'; });
+  textos.forEach(function (a) { texto += '\n\n--- Arquivo anexado: ' + a.nome + (a.cortado ? ' (primeiros ' + MAX_TXT + ' caracteres)' : '') + ' ---\n' + a.texto; });
+  var partes = [{ type: 'text', text: texto }];
+  anexos.forEach(function (a) {
+    if (a.tipo === 'imagem') partes.push({ type: 'image_url', image_url: { url: a.url } });
+    else if (a.tipo === 'pdf') partes.push({ type: 'file', file: { filename: a.nome, file_data: a.url } });
+  });
+  messages[i] = { role: 'user', content: partes };
+}
+attachBtn.onclick = function () { fileIn.click(); };
+fileIn.onchange = function () { addFiles(fileIn.files); fileIn.value = ''; };
+input.addEventListener('paste', function (e) {
+  var fs = e.clipboardData && e.clipboardData.files;
+  if (fs && fs.length) { e.preventDefault(); addFiles(fs); }
+});
+['dragenter', 'dragover'].forEach(function (ev) { document.addEventListener(ev, function (e) {
+  if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) { e.preventDefault(); document.body.classList.add('arrastando'); } }); });
+['dragleave', 'drop'].forEach(function (ev) { document.addEventListener(ev, function (e) {
+  if (ev === 'drop') { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files); }
+  if (ev === 'drop' || e.target === document.documentElement || !e.relatedTarget) document.body.classList.remove('arrastando'); }); });
+
 function sendText(text) {
   text = String(text || '').trim();
+  var anexos = pend.slice();
+  if (!text && anexos.length) text = 'Analise o que enviei em anexo e me diga o que dá para fazer com isso.';
   if (!text || busy) return;
   var marcaPedida = C.detectBrand(text);
   if (marcaPedida && marcaPedida !== marcaAtual) setMarca(marcaPedida, true);
+  if (!online) {
+    bubble('sys', 'O modelo está desligado para economizar memória e energia. Toque em “Ligar modelo” antes de conversar.');
+    scroll();
+    return;
+  }
   busy = true; send.disabled = true;
   if (modelOffBtn.disabled) {
     modelOffBtn.disabled = false; modelOffBtn.textContent = 'Desligar modelo';
     statusBox.className = 'status on';
-    statusTxt.textContent = 'Ollama ligado · carregando o Qwen4…';
+    statusTxt.textContent = 'Splash ligado · carregando o Qwen4…';
   }
   setMascot('atento', 'pensando…');
-  bubble('user', text);
-  history.push({ role: 'user', content: text }); save();
+  var corpoUser = bubble('user', text);
+  if (anexos.length) mostrarAnexosNoBalao(corpoUser, anexos);
+  history.push({ role: 'user', content: text + (anexos.length ? '\n[anexos: ' + anexos.map(function (a) { return a.nome; }).join(', ') + ']' : '') }); save();
+  pend = []; renderBandeja();
   input.value = '';
   var done = function () { busy = false; send.disabled = false; input.focus();
     if (statusTxt.textContent.indexOf('carregando') >= 0)
-      statusTxt.textContent = 'Ollama ligado · Qwen4 pronto'; };
-  runTurn(text).then(done, done);
+      statusTxt.textContent = 'Splash ligado · Qwen4 pronto'; };
+  runTurn(text, anexos).then(done, done);
 }
 
 form.addEventListener('submit', function (e) { e.preventDefault(); sendText(input.value); });
@@ -1200,7 +1578,7 @@ function loadAgent() {
   }).catch(function () {
     if (!agentDown) setMascot('erro', 'Ême fora do ar', 6000);
     agentDown = true;
-    state.textContent = 'Ême fora do ar. Rode o abrir.sh novo no Terminal para ligar busca, mídia e rotina.';
+    state.textContent = 'Ême fora do ar. Rode launchctl kickstart -k gui/$(id -u)/com.victor.eme-local no Terminal para ligar busca, mídia e rotina.';
     renderQueue([]);
     return null;
   });
@@ -1221,21 +1599,139 @@ document.getElementById('agentRun').onclick = function () {
     loadAgent();
   }).catch(function () {
     setMascot('erro', 'Ême fora do ar', 6000);
-    bubble('sys', 'Não consegui acordar o Ême. Rode o abrir.sh novo no Terminal.');
+    bubble('sys', 'Não consegui acordar o Ême. Rode launchctl kickstart -k gui/$(id -u)/com.victor.eme-local no Terminal.');
   });
 };
 
-// Mascote sem arquivo (site público sem o .mp4 decodificado): some sem quebrar o chat.
-if (mascotVideo) mascotVideo.addEventListener('error', function () {
-  mascot.hidden = true; mascotShow.hidden = true;
-  document.body.classList.add('mascote-off');
-}, true);
+// Atualização automática: o selo mostra a versão do app neste Mac e a
+// tela recarrega sozinha quando o código muda — só ociosa, nunca no meio
+// de digitação ou geração. Conversa fica em localStorage; o rascunho da
+// caixa de texto atravessa o reload pela sessionStorage.
+var versaoConhecida = null, versaoPendente = null, ultimaDigitacao = 0;
+input.addEventListener('input', function () { ultimaDigitacao = Date.now(); });
+function mostrarSeloVersao(rotulo, versao) {
+  var selo = document.getElementById('versaoSelo');
+  if (!selo || !rotulo) return;
+  // código curto junto: comparar app instalado x navegador num olhar
+  selo.textContent = rotulo + (versao ? ' · ' + String(versao).slice(0, 6) : '');
+  selo.hidden = false;
+}
+// Sem service worker segurando versão velha: se algum registro antigo
+// existir neste aparelho, desregistra, limpa os caches e recarrega uma vez.
+function limparServiceWorkerVelho() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.getRegistrations().then(function (regs) {
+    if (!regs.length) return;
+    var tinhaControle = !!navigator.serviceWorker.controller;
+    return Promise.all(regs.map(function (r) { return r.unregister(); }))
+      .then(function () {
+        if (!window.caches) return;
+        return caches.keys().then(function (ks) {
+          return Promise.all(ks.map(function (k) { return caches.delete(k); }));
+        });
+      }).then(function () {
+        if (!tinhaControle) return;
+        try {
+          if (sessionStorage.getItem('chatLocal.swLimpo')) return;
+          sessionStorage.setItem('chatLocal.swLimpo', '1');
+        } catch (e) {}
+        location.reload();
+      });
+  }).catch(function () {});
+}
+function tentarRecarregarApp() {
+  if (!versaoPendente) return;
+  var digitando = document.activeElement === input && !!input.value.trim();
+  if (!C.podeRecarregarApp({ versaoAtual: versaoConhecida, versaoNova: versaoPendente,
+      ocupado: busy, digitando: digitando,
+      ultimaDigitacaoMs: ultimaDigitacao, agoraMs: Date.now() })) return;
+  try {
+    save();
+    sessionStorage.setItem('chatLocal.rascunho', input.value || '');
+    sessionStorage.setItem('chatLocal.atualizado', versaoPendente);
+  } catch (e) {}
+  location.reload();
+}
+function conferirVersaoApp() {
+  if (!/^(127\.0\.0\.1|localhost)$/.test(location.hostname)) return;
+  fetch('/api/versao', { cache: 'no-store' }).then(function (r) {
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }).then(function (v) {
+    if (!v || !v.ok || !v.versao) return;
+    if (!versaoConhecida) { versaoConhecida = v.versao; mostrarSeloVersao(v.rotulo, v.versao); return; }
+    if (v.versao !== versaoConhecida) {
+      versaoPendente = v.versao;
+      mostrarSeloVersao('atualização pronta · recarrego quando você parar');
+      tentarRecarregarApp();
+    }
+  }).catch(function () { /* helper reiniciando ou antigo: tenta no próximo ciclo */ });
+}
+function restaurarAposAtualizacao() {
+  var atualizado = null, rascunho = null;
+  try {
+    atualizado = sessionStorage.getItem('chatLocal.atualizado');
+    rascunho = sessionStorage.getItem('chatLocal.rascunho');
+    sessionStorage.removeItem('chatLocal.atualizado');
+    sessionStorage.removeItem('chatLocal.rascunho');
+  } catch (e) {}
+  if (rascunho) input.value = rascunho;
+  if (atualizado) { bubble('sys', 'App atualizado ✓'); scroll(); }
+}
+
 setMarca(marcaAtual, false);
+// Workflows dedicados por marca: um toque, produção local com progresso.
+(function () {
+  var status = document.getElementById('wfStatus');
+  var resultado = document.getElementById('wfResultado');
+  function pedir(marca) {
+    var payload = {};
+    if (marca === 'rabisco') {
+      var frase = prompt('Sua frase, exata, palavra por palavra:');
+      if (!frase) return;
+      payload.frase = frase;
+    } else {
+      var manchete = prompt('Manchete direta, fato primeiro:');
+      if (!manchete) return;
+      var cena = prompt('Objeto do tema pra foto editorial (em inglês funciona melhor):');
+      if (!cena) return;
+      payload.manchete = manchete; payload.cena = cena;
+      payload.apoio = prompt('Apoio com fonte e número (opcional):') || '';
+    }
+    status.textContent = 'Produzindo no seu Mac…';
+    resultado.innerHTML = '';
+    callHelper('/api/workflow/' + marca, payload).then(function (r) {
+      return pollJob(r, 400, function (j) {
+        if (j.mensagem) status.textContent = j.mensagem;
+      });
+    }).then(function (r) {
+      if (!r || !r.ok) {
+        status.textContent = (r && r.erro) || 'Não saiu desta vez. Tenta de novo.';
+        return;
+      }
+      status.textContent = 'Pronta pra você julgar. Nada foi publicado.';
+      var img = document.createElement('img');
+      img.src = r.url_local + '?v=' + Date.now();
+      img.alt = 'Peça ' + marca + ' produzida localmente';
+      img.style.maxWidth = '320px'; img.style.borderRadius = '12px';
+      resultado.appendChild(img);
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.wfBtn'), function (b) {
+    b.addEventListener('click', function () { pedir(b.getAttribute('data-marca')); });
+  });
+})();
+
 renderHistory();
+restaurarAposAtualizacao();
 checkStatus();
 checkHelper();
 loadAgent();
+limparServiceWorkerVelho();
+conferirVersaoApp();
 setInterval(loadAgent, 60000);
+setInterval(conferirVersaoApp, 8000);
+setInterval(tentarRecarregarApp, 3000);
 input.focus();
 })();
 </script>

@@ -4,6 +4,17 @@
 'use strict';
 const $ = (s) => document.querySelector(s), $$ = (s) => Array.prototype.slice.call(document.querySelectorAll(s));
 const toast = (m, ms, err) => { if (window.TNT && window.TNT.toast) window.TNT.toast(m, ms, err); };
+// Recarregar sozinho quando o app muda no disco: só com versão nova de
+// verdade e tela ociosa. Digitando, publicando ou exportando, espera.
+// O rascunho já vive em localStorage (saveStore a cada mudança).
+function podeRecarregarApp(o) {
+  o = o || {};
+  if (!o.versaoAtual || !o.versaoNova || o.versaoAtual === o.versaoNova) return false;
+  if (o.ocupado || o.digitando) return false;
+  const agora = Number(o.agoraMs) || 0, ultima = Number(o.ultimaDigitacaoMs) || 0;
+  if (ultima && agora - ultima < 4000) return false;
+  return true;
+}
 const TYPES = ['texto', 'cartao', 'carrossel'];
 const TITLES = { texto: 'Texto no Traço', cartao: 'Post com cartão', carrossel: 'Carrossel científico' };
 const GKEY = 'tnt.gen.v1', LAST = 'tnt.lastType', VERSION = (window.TNT && window.TNT.VERSION) || (window.WD && window.WD.VERSION) || 'v1.7';
@@ -111,14 +122,16 @@ const Gen = (function () {
     SEGS.forEach(([id, key]) => $$('#' + id + ' button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === String(spec[key] == null ? '' : spec[key])))));
     const car = type === 'carrossel';
     $('#gTabSlides').hidden = !car; $('#gMioloCard').hidden = !car; $('#gnav').hidden = !car; $('#gTabTexto').textContent = car ? 'Capa' : 'Texto'; $('#gTxtTitle').textContent = car ? 'Capa do carrossel' : 'Texto do post';
-    $('#gNoImg').hidden = !photo;
+    $('#gNoImg').hidden = !photo; buildCapaProf();
     $('#gExport').textContent = car ? 'Exportar PNGs' : 'Exportar PNG';
     $('#gNovo').textContent = 'Recomeçar';
     if (window.TNT && window.TNT.applyBrowserTheme) { try { window.TNT.applyBrowserTheme(); } catch (e) {} } // a barra do navegador acompanha o tema/swatch do gerador
-    syncPublish(); // o botão Publicar só aparece com o Instagram conectado
+    syncPublish(); // Publicar SEMPRE visível: o estado diz o que falta, nunca some
   }
   function readText() {
+    const pfCapa = spec.capa && spec.capa.profundidade;
     spec.capa = { tag: $('#gTag').value, headline: $('#gHead').value, sub: $('#gSub').value, rodape: $('#gRod').value };
+    if (pfCapa) spec.capa.profundidade = pfCapa;
     spec.credito = $('#gCred').value; spec.creditoNaArte = $('#gCredArte').checked; spec.handle = $('#gHandle').value || ((XT() && XT().meta && XT().meta.handle) || '@webdiet.com.br');
     spec.ajusteY = +$('#gAj').value; $('#gAjV').textContent = spec.ajusteY + '%';
   }
@@ -145,6 +158,71 @@ const Gen = (function () {
     else s[k] = raw;
   }
   const summary = (s) => String(s.titulo || s.numero || s.citacao || s.tag || '').replace(/\*/g, '').slice(0, 60);
+  // ---- profundidade (v1.11): texto atrás/contornado ou dashboard, com foto + recorte gerados no Mac
+  const PROF_OPTS = [['', 'Normal (foto sem efeito)'], ['fundo', 'Texto atrás da pessoa'], ['contorno', 'Texto vazado atrás da pessoa'], ['hud', 'Dashboard de tecnologia']];
+  const PROF_PRESETS = [['retrato', 'Pessoas / consultório'], ['objeto', 'Objeto em close'], ['flatlay', 'Mesa vista de cima'], ['ambiente', 'Ambiente']];
+  let capaCena = '';
+  async function gerarEditorial(cena, preset, onMsg) {
+    const r = await fetch('/api/midia/editorial', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cena, preset, formato: spec.formato === 'story' ? 'story' : 'post' }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.job) throw new Error(j.erro || 'O ajudante local não aceitou o pedido (precisa estar reiniciado com a versão nova).');
+    for (let n = 0; n < 240; n++) {
+      await new Promise((ok) => setTimeout(ok, 2500));
+      const jr = await fetch('/api/midia/job/' + j.job, { cache: 'no-store' }); const job = await jr.json().catch(() => ({}));
+      if (job.mensagem) onMsg(job.mensagem);
+      if (job.status === 'erro') throw new Error(job.erro || 'A geração falhou.');
+      if (job.status === 'pronto') { const res = job.resultado || {}; if (!res.foto || !res.foto.url) throw new Error('A foto não veio.'); return res; }
+    }
+    throw new Error('Demorou demais. Confira se o Draw Things está aberto.');
+  }
+  // holder: objeto que guarda `profundidade` (spec.capa ou um slide de texto). aplicar(foto_url): coloca a foto na tela.
+  function profCtl(holder, getCena, setCena, aplicar) {
+    const w = document.createElement('div'); w.className = 'gprof';
+    const pf = holder.profundidade || {};
+    const mk = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
+    const lab = (t, el) => { const l = mk('label', 'f'); l.appendChild(document.createTextNode(t)); l.appendChild(el); return l; };
+    const sel = mk('select'); PROF_OPTS.forEach(([v, t]) => { const o = mk('option'); o.value = v; o.textContent = t; sel.appendChild(o); }); sel.value = pf.estilo || '';
+    const pal = mk('input'); pal.type = 'text'; pal.maxLength = 12; pal.placeholder = 'ex.: NUTRIÇÃO (até 12 letras)'; pal.value = pf.palavra || ''; pal.setAttribute('autocomplete', 'off');
+    const cena = mk('textarea'); cena.style.minHeight = '56px'; cena.placeholder = 'Cena em inglês. Ex.: female nutritionist showing a tablet to a smiling patient, bright clinic'; cena.value = getCena() || '';
+    const pre = mk('select'); PROF_PRESETS.forEach(([v, t]) => { const o = mk('option'); o.value = v; o.textContent = t; pre.appendChild(o); });
+    const btn = mk('button', 'btn'); btn.type = 'button'; btn.textContent = 'Gerar foto + recorte no Mac';
+    const st = mk('div', 'note'); st.setAttribute('role', 'status');
+    const wp = lab('Palavra grande (atrás da pessoa)', pal), wc = lab('Cena da foto', cena), wr = lab('Tipo de foto', pre);
+    const info = () => {
+      const e = sel.value; wp.hidden = !e || e === 'hud';
+      st.textContent = !e ? '' : (pf.recorte_url || (holder.profundidade && holder.profundidade.recorte_url)) ? 'Foto com recorte pronta. Pode trocar a palavra ou gerar outra.' : 'Falta gerar a foto com recorte: sem ela a tela fica normal.';
+    };
+    const salvar = () => {
+      const e = sel.value;
+      if (!e) { delete holder.profundidade; }
+      else { holder.profundidade = Object.assign({}, holder.profundidade || {}, { estilo: e, palavra: pal.value.trim().toUpperCase().slice(0, 12) }); if (e === 'hud') delete holder.profundidade.palavra; }
+      info(); schedule();
+    };
+    sel.onchange = () => { salvar(); wc.hidden = wr.hidden = btn.hidden = !sel.value; };
+    pal.oninput = salvar;
+    cena.oninput = () => setCena(cena.value);
+    btn.onclick = async () => {
+      const c = cena.value.trim(); if (!c) { st.textContent = 'Escreva a cena em inglês primeiro.'; return; }
+      if (!sel.value) { st.textContent = 'Escolha o efeito antes.'; return; }
+      btn.disabled = true; st.textContent = 'Gerando no Draw Things (1 a 2 min)…';
+      try {
+        const res = await gerarEditorial(c, pre.value, (m) => { st.textContent = m; });
+        await aplicar(res.foto.url);
+        holder.profundidade = Object.assign({}, holder.profundidade || { estilo: sel.value }, { recorte_url: res.recorte && res.recorte.url ? res.recorte.url : undefined });
+        if (!holder.profundidade.recorte_url) { delete holder.profundidade; st.textContent = 'A foto veio, mas não achei uma pessoa/objeto para recortar. Tela ficou normal.'; }
+        else { salvar(); info(); }
+        schedule();
+      } catch (e) { st.textContent = e.message || 'Não deu certo.'; toast(st.textContent, 4200, true); }
+      finally { btn.disabled = false; }
+    };
+    [lab('Efeito de profundidade', sel), wp, wc, wr].forEach((x) => w.appendChild(x)); w.appendChild(btn); w.appendChild(st);
+    wc.hidden = wr.hidden = btn.hidden = !sel.value; info();
+    return w;
+  }
+  function buildCapaProf() {
+    const box = $('#gProfCapa'); if (!box) return; box.innerHTML = '';
+    box.appendChild(profCtl(spec.capa, () => capaCena, (v) => { capaCena = v; }, async (url) => { await setPhoto(url); }));
+  }
   function buildSlides() {
     const box = $('#gSlides'); box.innerHTML = '';
     spec.slides.forEach((sl, i) => {
@@ -164,6 +242,7 @@ const Gen = (function () {
         }
         bd.appendChild(l);
       });
+      if (sl.tipo === 'texto') bd.appendChild(profCtl(sl, () => sl.cena, (v) => { sl.cena = v; }, async (url) => { sl.foto_url = url; sl.foto = true; }));
       card.querySelector('.t').onclick = () => { openIdx = openIdx === i ? -1 : i; cur = i + 1; buildSlides(); draw(); const c2 = $$('#gSlides .gsl')[i]; if (c2 && openIdx === i) c2.scrollIntoView({ block: 'nearest' }); };
       card.querySelector('[data-a=up]').onclick = () => { if (i > 0) { const a = spec.slides; [a[i - 1], a[i]] = [a[i], a[i - 1]]; openIdx = i - 1; cur = i; buildSlides(); schedule(); } };
       card.querySelector('[data-a=dn]').onclick = () => { const a = spec.slides; if (i < a.length - 1) { [a[i + 1], a[i]] = [a[i], a[i + 1]]; openIdx = i + 1; cur = i + 2; buildSlides(); schedule(); } };
@@ -226,7 +305,7 @@ const Gen = (function () {
       f.querySelector('img').onerror = () => f.remove();
       f.onclick = async () => {
         $$('#gRes figure.on').forEach((x) => x.classList.remove('on')); f.classList.add('on'); $('#gBuscaSt').textContent = 'Carregando a foto…';
-        const ok = await setPhoto(r.url); $('#gBuscaSt').textContent = ok ? 'Foto aplicada. Pode escolher outra ou tocar em “Próximo”.' : 'Não consegui carregar essa. Tente outra.';
+        if (spec.capa.profundidade) { delete spec.capa.profundidade; buildCapaProf(); } const ok = await setPhoto(r.url); $('#gBuscaSt').textContent = ok ? 'Foto aplicada. Pode escolher outra ou tocar em “Próximo”.' : 'Não consegui carregar essa. Tente outra.';
         if (ok) { spec.credito = r.need ? 'Foto: ' + (r.autor || 'autor desconhecido') + ' / ' + r.fonte + ', ' + r.lic : ''; $('#gCred').value = spec.credito; saveStore(); schedule(); }
       };
       $('#gRes').appendChild(f);
@@ -349,19 +428,70 @@ const Gen = (function () {
     const c = (sp && sp.capa) || {};
     return [plain(c.headline), plain(c.sub), String((sp && sp.handle) || '').trim()].filter(Boolean).join('\n');
   }
+  // Publicar NUNCA some (regra do Victor: publicar em um toque depois de
+  // aprovar). Sem conexão/convite/permissão, o estado comunica o que falta
+  // e o toque leva ao fluxo de conectar — silêncio nunca.
   function publishButtonState(o) {
-    if (!o.connected) return 'hidden';
+    o = o || {};
     if (o.publishing) return 'publishing';
-    return o.published ? 'again' : 'ready';
+    if (o.hasKey === false) return 'nokey';
+    if (o.connected && o.canPublish === false) return 'nopub';
+    if (o.connected) return o.published ? 'again' : 'ready';
+    if (o.checking) return 'checking';
+    return 'connect';
   }
-  let publishing = false, pubError = null;
-  function syncPublish() {
-    const b = $('#gPublish'); if (!b) return;
+  function publishButtonLabel(st, stage) {
+    return st === 'publishing' ? (stage || 'Publicando…')
+      : st === 'again' ? 'Publicar de novo'
+      : st === 'nopub' ? 'Publicar · sem permissão'
+      : st === 'nokey' ? 'Publicar · falta o convite'
+      : st === 'checking' ? 'Publicar no Instagram'
+      : st === 'connect' ? 'Publicar · conectar Instagram'
+      : 'Publicar no Instagram';
+  }
+  function publishStateNow() {
     const Ig = window.TNTIg;
-    const st = publishButtonState({ connected: !!(Ig && Ig.isConnected()), published: !!(spec && spec.publicado), publishing });
-    b.hidden = st === 'hidden';
+    if (Ig && Ig.publishState) return Ig.publishState();
+    return { connected: !!(Ig && Ig.isConnected()), hasKey: Ig && Ig.hasKey ? Ig.hasKey() : false,
+      canPublish: null, checking: false };
+  }
+  // O botão mora no index.html ao lado de Exportar; se o HTML vier sem ele
+  // (ou com hidden), o JS garante: cria antes do Exportar, destaque lima
+  // (primary = fundo tinta, texto lima) e nunca hidden.
+  function ensurePublishButton() {
+    let b = $('#gPublish');
+    if (!b) {
+      b = document.createElement('button');
+      b.id = 'gPublish'; b.type = 'button';
+      const ex = $('#gExport');
+      if (ex && ex.parentNode) ex.parentNode.insertBefore(b, ex);
+      else document.body.appendChild(b);
+      b.onclick = publish;
+    }
+    b.hidden = false;
+    if (!/(^|\s)btn(\s|$)/.test(b.className)) b.className = 'btn primary';
+    else if (!/(^|\s)primary(\s|$)/.test(b.className)) b.className += ' primary';
+    return b;
+  }
+  function goConnectInstagram(msg) {
+    toast(msg, 6000, true);
+    if (window.TNTShell && window.TNTShell.go) window.TNTShell.go('instagram');
+    else location.hash = '#instagram';
+  }
+  let publishing = false, pubError = null, publishStage = '';
+  function syncPublish() {
+    const b = ensurePublishButton();
+    const ps = publishStateNow();
+    const st = publishButtonState(Object.assign({}, ps, { published: !!(spec && spec.publicado), publishing }));
+    b.hidden = false; // sempre visível, em qualquer estado
     b.disabled = st === 'publishing';
-    b.textContent = st === 'again' ? 'Publicar de novo' : st === 'publishing' ? 'Publicando…' : 'Publicar no Instagram';
+    b.textContent = publishButtonLabel(st, publishStage);
+    b.title = st === 'nokey' ? 'Falta o convite neste aparelho. Toque para abrir a tela de conectar.'
+      : st === 'connect' ? 'Instagram não conectado. Toque para conectar e publicar.'
+      : st === 'nopub' ? 'Conectado, mas sem permissão de publicar. Toque para ver como liberar.'
+      : (spec && !(typeof spec.legenda === 'string' && spec.legenda.trim()))
+        ? 'Sem legenda completa na peça: ao publicar, confirmo antes.'
+        : 'Publicar esta peça no Instagram, com a legenda que veio nela.';
     const r = $('#gPubResult');
     if (!r) return;
     if (spec && spec.publicado) {
@@ -372,41 +502,65 @@ const Gen = (function () {
   }
   async function publish() {
     if (publishing || !spec) return;
+    const ps = publishStateNow();
+    const st = publishButtonState(Object.assign({}, ps, { published: !!spec.publicado, publishing }));
+    if (st === 'nokey') { goConnectInstagram('Falta o convite neste aparelho. Abra o link de convite do WebDiet (o mesmo do MCP) e volte aqui: o botão Publicar fica esperando.'); return; }
+    if (st === 'nopub') { goConnectInstagram('Conectado, mas sem permissão de publicar (instagram_content_publish). Na tela do Instagram está o caminho para liberar e reconectar.'); return; }
+    if (st === 'connect' || st === 'checking') { goConnectInstagram('Instagram não conectado ainda. Conecte nesta tela e volte: sua peça e a legenda ficam guardadas no editor.'); return; }
     if (spec.publicado && !confirm('Este post já foi publicado. Publicar de novo, como um post novo?')) return;
-    if (!window.TNTIg || !window.TNTIg.isConnected()) { toast('Conecte o Instagram primeiro, na tela inicial.', 3600, true); return; }
-    if (window.TNTIg.hasKey && !window.TNTIg.hasKey()) { toast('Falta o convite neste aparelho. Abra o link de convite do WebDiet (o mesmo do MCP) e tente de novo.', 6000, true); return; }
+    if (!(typeof spec.legenda === 'string' && spec.legenda.trim()) &&
+        !confirm('Esta peça está sem legenda completa.\n\nPublicar só com a manchete e o subtítulo?')) return;
     if (!preflight()) return;
-    publishing = true; pubError = null; syncPublish();
+    publishing = true; pubError = null; publishStage = 'Preparando as telas…'; syncPublish();
     const snap = { type, spec: clone(spec), photo }; // foto do clique: trocar de tela no meio não mistura projetos
+    const startedAt = Date.now();
+    const caption = publishCaption(snap.spec);
+    const markPublished = (postUrl, mediaId) => {
+      if (store[snap.type] && store[snap.type].spec) store[snap.type].spec.publicado = { post_url: postUrl, media_id: mediaId, at: Date.now() };
+      if (type === snap.type && spec) spec.publicado = { post_url: postUrl, media_id: mediaId, at: Date.now() };
+      saveStore();
+      toast('Publicado no Instagram ✓', 3600);
+    };
     try {
       await WD.loadFonts();
       const outs = await WD.renderAll(Object.assign(clone(snap.spec), { estilo: 'ofit' }), snap.photo);
       const fd = new FormData();
-      for (let i = 0; i < outs.length; i++) {
-        const blob = await toJpeg(outs[i].canvas);
-        fd.append('images', blob, 'slide-' + String(i + 1).padStart(2, '0') + '.jpg');
-      }
-      fd.append('caption', publishCaption(snap.spec));
+      const blobs = await Promise.all(outs.map((o) => toJpeg(o.canvas)));
+      blobs.forEach((blob, i) => fd.append('images', blob, 'slide-' + String(i + 1).padStart(2, '0') + '.jpg'));
+      fd.append('caption', caption);
       fd.append('type', snap.type);
-      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 60000);
+      publishStage = 'Publicando no Instagram…'; syncPublish();
+      // Carrossel de 7 telas no Graph leva mais que os 60 s antigos: o post
+      // saía e a resposta não voltava, botão preso em "Publicando…".
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 180000);
       let r = null, j = null;
       try {
-        r = await fetch(window.TNTIg.workerOrigin() + '/instagram/publish', { method: 'POST', signal: ctl.signal, credentials: 'omit', body: fd, headers: window.TNTIg.authHeaders ? window.TNTIg.authHeaders() : {} });
+        r = await fetch(window.TNTIg.apiUrl('publish'), { method: 'POST', signal: ctl.signal, credentials: 'omit', body: fd, headers: window.TNTIg.authHeaders ? window.TNTIg.authHeaders() : {} });
         try { j = await r.json(); } catch (e) {}
       } catch (e) { r = null; }
       finally { clearTimeout(to); }
-      if (!r || !r.ok || !j || !j.post_url) {
-        pubError = (r && r.status === 401) ? 'O convite deste aparelho não vale para publicar. Abra o link de convite novo do WebDiet e tente de novo.' : (j && j.error) || (r ? 'Não consegui publicar no Instagram. Confira a conexão e tente de novo.'
-          : 'A resposta demorou e não sei se publicou. Confira o feed na aba Instagram antes de tentar de novo, para não duplicar.');
+      if (r && r.ok && j && j.post_url) {
+        markPublished(j.post_url, j.media_id);
+      } else if (r && r.status === 401) {
+        pubError = 'O convite deste aparelho não vale para publicar. Abra o link de convite novo do WebDiet e tente de novo.';
         toast(pubError, 5000, true);
       } else {
-        if (store[snap.type] && store[snap.type].spec) store[snap.type].spec.publicado = { post_url: j.post_url, media_id: j.media_id, at: Date.now() };
-        if (type === snap.type && spec) spec.publicado = { post_url: j.post_url, media_id: j.media_id, at: Date.now() };
-        saveStore();
-        toast('Publicado no Instagram ✓', 3600);
+        // Resposta perdida não é post perdido: confere o feed antes de
+        // dizer que falhou (era o caso do carrossel GLP-1 de 2026-12-09).
+        publishStage = 'Conferindo o feed…'; syncPublish();
+        let achado = null;
+        for (let i = 0; i < 6 && !achado; i++) {
+          if (i) await new Promise((res) => setTimeout(res, 5000));
+          try { achado = window.TNTIg.findPublished ? await window.TNTIg.findPublished(caption, startedAt) : null; } catch (e) {}
+        }
+        if (achado) markPublished(achado.permalink, achado.id);
+        else {
+          pubError = (j && j.error) || 'A resposta demorou e não sei se publicou. Confira o feed na aba Instagram antes de tentar de novo, para não duplicar.';
+          toast(pubError, 5000, true);
+        }
       }
     } catch (e) { pubError = 'Não consegui publicar no Instagram. Confira a conexão e tente de novo.'; toast(pubError, 5000, true); }
-    publishing = false; syncPublish();
+    publishing = false; publishStage = ''; syncPublish();
   }
 
   // ---- abas / eventos
@@ -484,7 +638,7 @@ const Gen = (function () {
     ['gTag', 'gHead', 'gSub', 'gRod', 'gCred', 'gHandle', 'gAj'].forEach((id) => $('#' + id).addEventListener('input', () => { readText(); change(id !== 'gCred' && id !== 'gHandle' && id !== 'gAj' ? true : false); }));
     $('#gCredArte').addEventListener('change', () => { readText(); change(false); });
     SEGS.forEach(([id, key]) => $$('#' + id + ' button').forEach((b) => { b.onclick = () => { spec[key] = key === 'posicao' && b.dataset.v === '' ? undefined : b.dataset.v; if (key === 'ajusteY') spec[key] = +spec[key]; syncUI(); change(key !== 'miolo' || true); if (key === 'miolo' && spec.slides.length && cur === 0) { cur = 1; schedule(); } }; }));
-    $('#gFile').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return; const r = new FileReader(); r.onload = () => setPhoto(r.result); r.readAsDataURL(f); });
+    $('#gFile').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return; if (spec.capa.profundidade) { delete spec.capa.profundidade; buildCapaProf(); } const r = new FileReader(); r.onload = () => setPhoto(r.result); r.readAsDataURL(f); });
     $('#gNoImg').onclick = () => { photo = null; photoSrc = ''; $$('#gRes figure.on').forEach((x) => x.classList.remove('on')); $('#gNoImg').hidden = true; savePhoto(); schedule(); };
     $('#gBuscar').onclick = buscar; $('#gQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.target.blur(); buscar(); } });
     $$('[data-gadd]').forEach((b) => { b.onclick = () => { spec.slides.push(clone(TPL[b.dataset.gadd])); openIdx = spec.slides.length - 1; cur = spec.slides.length; buildSlides(); jsonOut(); schedule(); const c2 = $$('#gSlides .gsl')[openIdx]; if (c2) c2.scrollIntoView({ block: 'nearest' }); }; });
@@ -530,12 +684,13 @@ const Gen = (function () {
     $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1;
     if (spec.capa) { if (spec.capa.headline === SAMPLE_H) spec.capa.headline = ''; if (spec.capa.sub === SAMPLE_S) spec.capa.sub = ''; }
     skipSave = false; syncUI(); showTab(t === 'carrossel' && tab === 'slides' ? 'slides' : (tab === 'slides' ? 'foto' : tab)); schedule(); hint();
-    if (window.TNTIg) window.TNTIg.check(false); // atualiza o status do Instagram (o botão Publicar aparece se conectado)
+    if (window.TNTIg) window.TNTIg.check(false); // atualiza o estado do botão Publicar (sempre visível)
   }
   function close() { if (ready && !skipSave) saveStore(); }
   return { open, close, draw, exportAll, setPhoto, importSpec, restore, hasBackup, placeholders, defaults, state: () => ({ type, spec, hasPhoto: !!photo, cur }), exportSpec: () => exportSpec(), setTema, linkNote: () => linkNote,
     // v1.8 · motor local: MESMO caminho do botão Exportar (exportSpec + foto do projeto), depois que a foto terminou de abrir
-    renderExport: async () => { if (photoP) await photoP; await WD.loadFonts(); return WD.renderAll(exportSpec(), photo); }, revertLocked, applyUnlockedToNew, publish, syncPublish, publishCaption, publishButtonState };
+    renderExport: async () => { if (photoP) await photoP; await WD.loadFonts(); return WD.renderAll(exportSpec(), photo); }, revertLocked, applyUnlockedToNew, publish, syncPublish, publishCaption, publishButtonState, publishButtonLabel, ensurePublishButton,
+    ocupadoParaAtualizar: () => publishing || asking };
 })();
 
 // ------------------------------------------------------------ v1.6 · conectar com a IA (#conectar) e convite (#convite=<chave>)
@@ -728,6 +883,24 @@ const Ig = (function () {
     return PUBLIC_ORIGIN;
   };
   const isConnected = () => !!(last && last.connected);
+  // App local (127.0.0.1): o navegador não chama o Worker direto (CORS só
+  // libera a origem pública — era o "Failed to fetch"). As chamadas vão
+  // pelo proxy do helper, /api/instagram/*. Fora do local, direto no Worker.
+  // O link Conectar continua navegação pro Worker, sem proxy.
+  function igApiUrl(hostname, rota, worker) {
+    return /^(127\.0\.0\.1|localhost|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})$/.test(hostname || '')
+      ? '/api/instagram/' + rota
+      : worker + '/instagram/' + rota;
+  }
+  const apiUrl = (rota) => igApiUrl(location.hostname, rota, workerOrigin());
+  // Erro de rede nunca aparece cru ("Failed to fetch"): vira português claro.
+  function mensagemErroRede(e, fallback) {
+    if (e && e.name === 'AbortError') return 'O servidor demorou para responder. Tente de novo.';
+    const m = String((e && e.message) || '');
+    if ((e && e.name === 'TypeError') || /Failed to fetch|NetworkError|Load failed/i.test(m))
+      return 'Não consegui falar com o servidor do Instagram. Confira a rede e toque em Verificar de novo.';
+    return m || fallback || 'Não consegui falar com o servidor do Instagram. Tente de novo.';
+  }
   // v1.8 (segurança): toda rota do Instagram no servidor exige a chave do convite (a mesma do MCP).
   // Ela já mora neste aparelho (wd.mcp.convite, guardada pelo link #convite=…); vai só no cabeçalho, nunca na URL.
   const KEY_OK = /^[A-Za-z0-9_-]{16,128}$/;
@@ -742,7 +915,7 @@ const Ig = (function () {
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), CHECK_TIMEOUT);
     try {
       if (!hasKey()) return { failed: true, nokey: true };
-      const r = await fetch(workerOrigin() + '/instagram/feed', { method: 'GET', signal: ctl.signal, credentials: 'omit', headers: authHeaders() });
+      const r = await fetch(apiUrl('feed'), { method: 'GET', signal: ctl.signal, credentials: 'omit', headers: authHeaders() });
       if (r.status === 401) return { failed: true, nokey: true };
       if (!r.ok) return { failed: true };
       const j = await r.json();
@@ -750,6 +923,19 @@ const Ig = (function () {
       return { connected: true, profile: j.profile || {}, media: j.media || [] };
     } catch (e) { return { failed: true }; }
     finally { clearTimeout(to); }
+  }
+  // Resposta do publish perdida: o post pode ter saído mesmo assim.
+  // Procura no feed um post recente com a mesma legenda (primeira linha).
+  async function findPublished(caption, sinceMs) {
+    const feed = await fetchFeed();
+    if (!feed || !feed.connected || !Array.isArray(feed.media)) return null;
+    const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const key = norm(String(caption || '').split('\n')[0]).slice(0, 60);
+    if (!key) return null;
+    return feed.media.find((m) => {
+      const t = Date.parse(m.timestamp || '');
+      return norm(m.caption).startsWith(key) && (!sinceMs || !t || t >= sinceMs - 120000);
+    }) || null;
   }
   function drawFeed() {
     const prof = $('#igProfile'), note = $('#igFeedNote'), grid = $('#igGrid');
@@ -798,7 +984,7 @@ const Ig = (function () {
     if (!hasKey()) { toast(NOKEY_MSG, 6000, true); return; }
     deleting = true; if (btn) { btn.disabled = true; btn.textContent = 'Apagando…'; }
     try {
-      const r = await fetch(workerOrigin() + '/instagram/delete', {
+      const r = await fetch(apiUrl('delete'), {
         method: 'POST', credentials: 'omit', headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ media_id: String(m.id) }),
       });
@@ -808,7 +994,7 @@ const Ig = (function () {
       toast('Post apagado ✓', 3600);
       await loadFeed(true);
     } catch (e) {
-      toast(e.message || 'Não consegui apagar o post.', 6000, true);
+      toast(mensagemErroRede(e, 'Não consegui apagar o post.'), 6000, true);
       if (btn) { btn.disabled = false; btn.textContent = 'Apagar'; }
     }
     deleting = false;
@@ -845,21 +1031,22 @@ const Ig = (function () {
     const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), CHECK_TIMEOUT);
     try {
       if (!hasKey()) return { connected: false, failed: true, nokey: true };
-      const r = await fetch(workerOrigin() + '/instagram/status', { method: 'GET', signal: ctl.signal, credentials: 'omit', headers: authHeaders() });
+      const r = await fetch(apiUrl('status'), { method: 'GET', signal: ctl.signal, credentials: 'omit', headers: authHeaders() });
       if (r.status === 401) return { connected: false, failed: true, nokey: true, badkey: true };
-      if (!r.ok) return { connected: false, failed: true };
-      const j = await r.json();
+      const j = await r.json().catch(() => null);
+      if (!r.ok) return { connected: false, failed: true, erro: (j && (j.erro || j.error)) || null };
       return { connected: !!j.connected, username: j.username || '', failed: false,
         canPublish: j.can_publish === false ? false : j.can_publish === true ? true : null,
         tokenWarning: typeof j.token_warning === 'string' && j.token_warning ? j.token_warning : null }; // v1.8: acesso perto de vencer
-    } catch (e) { return { connected: false, failed: true }; }
+    } catch (e) { return { connected: false, failed: true, erro: mensagemErroRede(e) }; }
     finally { clearTimeout(to); }
   }
   function renderStatus() {
     const st = statusOf({ connected: isConnected(), canPublish: last && last.canPublish, checking, failed: !!(last && last.failed), nokey: !!(last && last.nokey) || !hasKey(), now: Date.now() });
     const box = $('#igStatus'); if (box) box.className = 'cstatus ' + st;
     const ti = $('#igStatusTitle'); if (ti) ti.textContent = statusText(st, last && last.username);
-    const su = $('#igStatusSub'); if (su) su.textContent = ((st === 'on' || st === 'nopub') && last && last.tokenWarning) ? '⚠ ' + last.tokenWarning : STATUS_SUB[st];
+    const su = $('#igStatusSub'); if (su) su.textContent = ((st === 'on' || st === 'nopub') && last && last.tokenWarning) ? '⚠ ' + last.tokenWarning
+      : (st === 'fail' && last && last.erro) ? last.erro : STATUS_SUB[st];
     const b = $('#igCheck'); if (b) b.disabled = checking;
     const a = $('#igConnect'); if (a) { a.href = workerOrigin() + '/instagram/connect'; a.onclick = startConnect; a.textContent = (st === 'on' || st === 'nopub') ? 'Reconectar Instagram' : 'Conectar Instagram'; }
   }
@@ -874,14 +1061,14 @@ const Ig = (function () {
     let w = null; try { w = window.open('', '_blank'); } catch (e) { w = null; } // abre já no toque (o iPhone bloqueia janela aberta depois de um await)
     try {
       const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), CHECK_TIMEOUT);
-      let r; try { r = await fetch(workerOrigin() + '/instagram/connect', { method: 'POST', signal: ctl.signal, credentials: 'omit', headers: authHeaders() }); } finally { clearTimeout(to); }
+      let r; try { r = await fetch(apiUrl('connect'), { method: 'POST', signal: ctl.signal, credentials: 'omit', headers: authHeaders() }); } finally { clearTimeout(to); }
       let j = null; try { j = await r.json(); } catch (e) {}
       if (r.status === 401) throw new Error(BADKEY_MSG);
       if (!r.ok || !j || !/^https:\/\/www\.facebook\.com\//.test(j.url || '')) throw new Error((j && j.error) || 'Não consegui começar a conexão. Tente de novo.');
       if (w && !w.closed) w.location.href = j.url; else location.href = j.url;
     } catch (e) {
       try { if (w && !w.closed) w.close(); } catch (_) {}
-      toast((e && e.name === 'AbortError') ? 'O servidor demorou para responder. Tente de novo.' : (e.message || 'Não consegui começar a conexão.'), 6000, true);
+      toast(mensagemErroRede(e, 'Não consegui começar a conexão.'), 6000, true);
     } finally { connecting = false; }
     return false;
   }
@@ -896,7 +1083,7 @@ const Ig = (function () {
     checking = true; renderStatus();
     try { last = await fetchStatus(); } catch (e) { last = { connected: false, failed: true }; }
     checking = false; lastCheck = Date.now(); renderStatus(); syncCard();
-    if (window.TNTGen && window.TNTGen.syncPublish) window.TNTGen.syncPublish(); // o botão Publicar só aparece conectado
+    if (window.TNTGen && window.TNTGen.syncPublish) window.TNTGen.syncPublish(); // atualiza o estado do Publicar (sempre visível)
     if (last && last.connected) loadFeed(manual); // manual ("Verificar de novo") força recarregar o feed; automático usa o cache de 60 s
     return last;
   }
@@ -910,7 +1097,11 @@ const Ig = (function () {
     if (!checking && Date.now() - lastCheck > AUTO_MIN) check(false);
     else if (isConnected()) loadFeed(false);
   }
-  return { render, syncCard, check, statusOf, statusText, workerOrigin, isConnected, loadFeed, feedState: () => lastFeed, drawFeed, deletePost, startConnect, hasKey, authHeaders };
+  return { render, syncCard, check, statusOf, statusText, workerOrigin, apiUrl, igApiUrl, mensagemErroRede, isConnected, loadFeed, feedState: () => lastFeed, drawFeed, deletePost, startConnect, hasKey, authHeaders, findPublished,
+    // estado cru pro botão Publicar do editor comunicar o que falta
+    publishState: () => ({ connected: isConnected(), hasKey: hasKey(), checking,
+      canPublish: last && last.canPublish != null ? last.canPublish : null,
+      username: (last && last.username) || '', failed: !!(last && last.failed) }) };
 })();
 
 // ------------------------------------------------------------ seletor de tipo (primeira tela) + links diretos
@@ -937,7 +1128,8 @@ const Shell = (function () {
   function show(t) {
     if (cur === 'cartao' || cur === 'carrossel') Gen.close();
     cur = t;
-    $('#picker').hidden = !!t; $('#view-conectar').hidden = t !== 'conectar'; $('#view-instagram').hidden = t !== 'instagram'; $('#view-texto').hidden = t !== 'texto'; $('#view-gen').hidden = !(t === 'cartao' || t === 'carrossel');
+    $('#picker').hidden = !!t; const vv = document.getElementById('view-video'); if (vv) vv.hidden = true;
+    $('#view-conectar').hidden = t !== 'conectar'; $('#view-instagram').hidden = t !== 'instagram'; $('#view-texto').hidden = t !== 'texto'; $('#view-gen').hidden = !(t === 'cartao' || t === 'carrossel');
     $('#typeBar').hidden = !t; $('#homeBtn').hidden = !t;
     $$('#typeBar button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.type === t)));
     $('#typeBar').hidden = !t || t === 'conectar' || t === 'instagram';
@@ -968,6 +1160,7 @@ const Shell = (function () {
   const cleanUrl = (t) => { try { history.replaceState(null, '', location.pathname + (t ? '#' + t : '')); } catch (e) {} };
   // abre #tipo?spec=… / ?specUrl=… / (texto) ?text=…; nunca apaga o projeto atual sem guardar uma cópia
   async function route() {
+    if (/^#\/?video\b/.test(location.hash || '')) { if (window.TNTVideo) window.TNTVideo.route(); return; }
     if (/^#\/?instagram\b/.test(location.hash || '')) { show('instagram'); return; }
     if (Conn.takeInvite(location.hash) || /^#\/?conectar\b/.test(location.hash || '')) { show('conectar'); return; }
     const rt = WDSpec.parseRoute(location.hash, location.search);
@@ -1026,6 +1219,475 @@ const Shell = (function () {
 
 window.TNTShell = Shell; window.TNTGen = Gen; window.TNTConn = Conn; window.TNTIg = Ig;
 
+// ------------------------------------------------------------ menu Vídeo
+// Um menu só pra produzir vídeo, tudo dentro da interface: roteiro,
+// configurações salvas no aparelho e um botão. O helper orquestra
+// roteiro -> imagens -> clipes -> montagem e a tela mostra cada etapa.
+// Sem Terminal, sem colar prompt, sem salvar arquivo na mão.
+const VIDEO_KEY = 'tnt.video.v1';
+const ROTEIRO_VIDEO_EXEMPLO = [
+  'Imagina uma IA que entende 100% do contexto médico.',
+  'Que sabe a ciência por trás de cada decisão. Que lê o paciente inteiro, não só a pergunta que você fez.',
+  'Que sugere o caminho certo, e sabe dizer por que. E quando não sabe, ela fala que não sabe.',
+  'Isso muda a consulta. Você volta a olhar pro paciente, e a máquina cuida do resto.',
+  'Eu acho que a medicina vai pra aí. E quem entender isso primeiro, sai na frente.',
+].join('\n');
+function videoConfigPadrao() {
+  return { roteiro: ROTEIRO_VIDEO_EXEMPLO, cenas: 5, modelo_imagem: 'drawthings',
+    modo_video: 'animada', motor_video: 'ltx', usar_imagens_salvas: true, qualidade: 'boa', tamanho: '1080x1920',
+    tempo_cena: 6.5, texto: true, assinatura: true };
+}
+function normalizarVideoConfig(p) {
+  const d = videoConfigPadrao(); p = p || {};
+  const num = (v, padrao, min, max) => {
+    const n = Number(v); return isFinite(n) && n > 0 ? Math.max(min, Math.min(max, n)) : padrao;
+  };
+  return {
+    roteiro: typeof p.roteiro === 'string' && p.roteiro.trim() ? p.roteiro : d.roteiro,
+    cenas: Math.round(num(p.cenas, d.cenas, 1, 8)),
+    modelo_imagem: 'drawthings',
+    modo_video: (p.modo_video || p.modelo_video) === 'camera' ? 'camera' : 'animada',
+    motor_video: p.motor_video === 'wan' ? 'wan' : 'ltx',
+    usar_imagens_salvas: p.usar_imagens_salvas !== false,
+    qualidade: ['rascunho', 'boa', 'maxima'].indexOf(p.qualidade) >= 0 ? p.qualidade : d.qualidade,
+    tamanho: ['1080x1920', '1080x1350', '1080x1080'].indexOf(p.tamanho) >= 0 ? p.tamanho : d.tamanho,
+    tempo_cena: num(p.tempo_cena, d.tempo_cena, 3, 10),
+    texto: p.texto !== false,
+    assinatura: p.assinatura !== false,
+  };
+}
+function rotuloEtapaVideo(etapa) {
+  return { roteiro: 'Roteiro', imagens: 'Imagens no Draw Things',
+    clipes: 'Cena animada', montagem: 'Montagem', pronto: 'Pronto' }[etapa] || 'Produzindo';
+}
+function mensagemErroVideo(e, etapa) {
+  const bruto = String((e && e.message) || e || '');
+  const onde = etapa ? ' na etapa ' + rotuloEtapaVideo(etapa).toLowerCase() : '';
+  if (/Failed to fetch|NetworkError|Load failed|TypeError/i.test(bruto))
+    return 'Não consegui falar com o helper local' + onde + '. Confira se o app local está aberto e toque em Tentar de novo.';
+  if (/abort|timeout|demorou/i.test(bruto))
+    return 'Demorou demais' + onde + '. Toque em Tentar de novo.';
+  return bruto || ('A produção falhou' + onde + '. Toque em Tentar de novo.');
+}
+function estimativaVideo(cfg) {
+  const cenas = Math.max(1, cfg.cenas || 5);
+  const fator = Math.max(0.6, (cfg.tempo_cena || 6.5) / 6.5);
+  let min = 0.1, max = 0.4, resolucao = cfg.tamanho.replace('x', '×');
+  if (cfg.modo_video === 'animada' && cfg.qualidade === 'maxima') {
+    min = 8 * fator; max = 15 * fator;
+  } else if (cfg.modo_video === 'animada' && cfg.qualidade === 'rascunho') {
+    min = 1 * fator; max = 2.5 * fator;
+    resolucao = '512×896, monta em ' + resolucao;
+  } else if (cfg.modo_video === 'animada') {
+    min = 2.5 * fator; max = 5 * fator;
+    resolucao = '720×1280, monta em ' + resolucao;
+  }
+  const fmt = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+  return { minPorCena: min, maxPorCena: max,
+    texto: 'estimativa: ' + fmt(min) + '–' + fmt(max) + ' min por cena · ' +
+      fmt(min * cenas) + '–' + fmt(max * cenas) + ' min no total · gera em ' + resolucao +
+      (cfg.modo_video === 'animada' && cfg.qualidade === 'maxima'
+        ? ' · Máxima demora muito' : '') };
+}
+function formatarDecorrido(segundos) {
+  const s = Math.max(0, Math.floor(segundos || 0));
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+const Video = (function () {
+  let cfg = videoConfigPadrao(), produzindo = false, instalando = false, jobAtual = null, inicioJob = 0, view = null, els = {};
+  try { cfg = normalizarVideoConfig(JSON.parse(localStorage.getItem(VIDEO_KEY) || 'null')); } catch (e) {}
+  const salvar = () => { try { localStorage.setItem(VIDEO_KEY, JSON.stringify(cfg)); } catch (e) {} };
+  const local = () => /^(127\.0\.0\.1|localhost|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})$/.test(location.hostname);
+  function campo(rotulo, controle) {
+    const wrap = document.createElement('label');
+    wrap.style.cssText = 'display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600;color:#121418';
+    wrap.appendChild(document.createTextNode(rotulo)); wrap.appendChild(controle);
+    return wrap;
+  }
+  function select(opcoes, valor) {
+    const s = document.createElement('select');
+    s.style.cssText = 'padding:12px;border-radius:12px;border:1px solid rgba(0,0,0,.18);font-size:15px;background:#fff;color:#121418;-webkit-text-fill-color:#121418;caret-color:#121418';
+    opcoes.forEach(([v, rotulo]) => {
+      const o = document.createElement('option'); o.value = v; o.textContent = rotulo;
+      if (v === valor) o.selected = true; s.appendChild(o);
+    });
+    return s;
+  }
+  function ensureView() {
+    if (view) return view;
+    view = document.createElement('section');
+    view.id = 'view-video'; view.hidden = true;
+    view.style.cssText = 'max-width:880px;margin:0 auto;padding:28px 20px 60px;color:#121418';
+    const titulo = document.createElement('h2');
+    titulo.textContent = 'Vídeo';
+    titulo.style.cssText = 'font-size:34px;margin:0 0 6px;color:#121418';
+    const sub = document.createElement('p');
+    sub.textContent = 'Escreva o roteiro, ajuste se quiser e toque em Produzir vídeo. O resto acontece sozinho neste Mac: imagens, clipes e montagem.';
+    sub.style.cssText = 'color:#3d4149;margin:0 0 20px;line-height:1.45';
+    els.roteiro = document.createElement('textarea');
+    els.roteiro.rows = 7; els.roteiro.value = cfg.roteiro;
+    els.roteiro.style.cssText = 'width:100%;box-sizing:border-box;padding:14px;border-radius:14px;border:1px solid rgba(0,0,0,.18);font-size:16px;line-height:1.5;background:#fff;color:#121418;-webkit-text-fill-color:#121418;caret-color:#121418';
+    els.cenas = select([[3, '3 cenas'], [4, '4 cenas'], [5, '5 cenas'], [6, '6 cenas'], [8, '8 cenas']], cfg.cenas);
+    els.modeloImagem = select([['drawthings', 'Draw Things local (FLUX.2 klein)']], cfg.modelo_imagem);
+    // Victor decide a cada vídeo: cena animada de verdade (ComfyUI local
+    // gera o clipe de cada cena) ou movimento de câmera. Escolha visível,
+    // salva na config, e o modo escolhido é o que roda.
+    els.modoVideo = document.createElement('div');
+    els.modoVideo.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 18px';
+    els.modoBotoes = {};
+    [['animada', 'Cena animada', 'Motor: LTX local. O Mac anima cada cena de verdade. Demora mais.'],
+     ['camera', 'Movimento de câmera', 'Câmera suave sobre as imagens. Rápido.']].forEach(([valor, rotulo, ajuda]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.dataset.modo = valor;
+      b.innerHTML = '<strong style="display:block;font-size:17px"></strong>' +
+        '<span style="display:block;margin-top:4px;font-size:13px;line-height:1.4;opacity:.8"></span>';
+      b.querySelector('strong').textContent = rotulo;
+      b.querySelector('span').textContent = ajuda;
+      b.onclick = () => { cfg.modo_video = valor; pintarModo(); ler(); checarModelo(); };
+      els.modoBotoes[valor] = b; els.modoVideo.appendChild(b);
+    });
+    function pintarModo() {
+      Object.entries(els.modoBotoes).forEach(([valor, b]) => {
+        const ativo = cfg.modo_video === valor;
+        b.style.cssText = 'text-align:left;padding:16px;border-radius:16px;cursor:pointer;' +
+          (ativo ? 'border:2px solid #121418;background:#121418;color:#F4F3EF'
+                 : 'border:1px solid rgba(0,0,0,.2);background:#fff;color:#121418');
+        b.querySelector('strong').style.color = ativo ? '#C6F432' : '#121418';
+      });
+    }
+    pintarModo();
+    els.modeloStatus = document.createElement('div');
+    els.modeloStatus.style.cssText = 'display:none;margin:0 0 18px;padding:16px;border-radius:16px;background:#FFF4E5;color:#121418;line-height:1.5';
+    els.modeloTexto = document.createElement('p');
+    els.modeloTexto.style.cssText = 'margin:0 0 12px';
+    els.instalarModelo = document.createElement('button');
+    els.instalarModelo.type = 'button';
+    els.instalarModelo.style.cssText = 'padding:14px 20px;border:0;border-radius:999px;background:#121418;color:#C6F432;font-weight:800;cursor:pointer';
+    els.instalarModelo.onclick = () => instalarModelo();
+    els.modeloStatus.append(els.modeloTexto, els.instalarModelo);
+    els.motorVideo = select([['ltx', 'Motor: LTX local (padrão)'], ['wan', 'Motor: Wan local (alternativa)']], cfg.motor_video);
+    els.usarSalvas = select([['sim', 'Usar imagens já salvas (Cena1–5): sim'], ['nao', 'Gerar imagens novas no Draw Things']], cfg.usar_imagens_salvas ? 'sim' : 'nao');
+    els.qualidade = select([['rascunho', 'Rascunho (rápido, 512p)'], ['boa', 'Boa (720p, monta em 1080p)'], ['maxima', 'Máxima (1080p, demora muito)']], cfg.qualidade);
+    els.tamanho = select([['1080x1920', '1080×1920 · Reels/Story'], ['1080x1350', '1080×1350 · Post'], ['1080x1080', '1080×1080 · Quadrado']], cfg.tamanho);
+    els.tempo = select([[4, '4s por cena'], [5, '5s por cena'], [6.5, '6,5s por cena'], [7.5, '7,5s por cena'], [9, '9s por cena']], cfg.tempo_cena);
+    els.texto = select([['sim', 'Texto na tela: sim'], ['nao', 'Texto na tela: não']], cfg.texto ? 'sim' : 'nao');
+    els.assinatura = select([['sim', 'Assinatura vivio med: sim'], ['nao', 'Assinatura: não']], cfg.assinatura ? 'sim' : 'nao');
+    const grade = document.createElement('div');
+    grade.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:18px 0';
+    grade.append(campo('Cenas', els.cenas), campo('Modelo de imagem', els.modeloImagem),
+      campo('Motor da cena animada', els.motorVideo), campo('Imagens das cenas', els.usarSalvas), campo('Qualidade', els.qualidade),
+      campo('Tamanho', els.tamanho), campo('Tempo', els.tempo),
+      campo('Texto', els.texto), campo('Assinatura', els.assinatura));
+    els.resumo = document.createElement('p');
+    els.resumo.style.cssText = 'color:#3d4149;margin:0 0 16px';
+    els.botao = document.createElement('button');
+    els.botao.type = 'button'; els.botao.textContent = 'Produzir vídeo';
+    els.botao.style.cssText = 'width:100%;padding:18px;border:0;border-radius:16px;background:#121418;color:#C6F432;font-size:18px;font-weight:800;cursor:pointer';
+    els.botao.onclick = produzir;
+    els.cancelar = document.createElement('button');
+    els.cancelar.type = 'button'; els.cancelar.id = 'cancelarVideo';
+    els.cancelar.textContent = 'Cancelar';
+    els.cancelar.hidden = true;
+    els.cancelar.style.cssText = 'width:100%;padding:16px;margin-top:10px;border:2px solid #B3261E;border-radius:16px;background:#fff;color:#B3261E;font-size:17px;font-weight:800;cursor:pointer';
+    els.cancelar.onclick = cancelar;
+    els.etapas = document.createElement('ol');
+    els.etapas.style.cssText = 'margin:20px 0;padding-left:22px;line-height:1.9;color:#121418';
+    els.status = document.createElement('p');
+    els.status.style.cssText = 'line-height:1.5;white-space:pre-wrap;color:#121418';
+    els.player = document.createElement('video');
+    els.player.controls = true; els.player.playsInline = true; els.player.hidden = true;
+    els.player.style.cssText = 'width:min(420px,100%);border-radius:18px;background:#121418;display:block;margin:18px auto';
+    els.acoes = document.createElement('div');
+    els.acoes.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;justify-content:center';
+    const voltar = document.createElement('button');
+    voltar.type = 'button'; voltar.textContent = '← Voltar';
+    voltar.style.cssText = 'padding:10px 16px;border-radius:999px;border:1px solid rgba(0,0,0,.2);background:transparent;color:#121418;cursor:pointer;margin-bottom:18px';
+    voltar.onclick = () => { location.hash = ''; };
+    view.append(voltar, titulo, sub, campo('Tema / roteiro (uma cena por linha)', els.roteiro),
+      campo('Como o vídeo se move', els.modoVideo), els.modeloStatus,
+      grade, els.resumo, els.botao, els.cancelar, els.etapas, els.status, els.player, els.acoes);
+    document.body.appendChild(view);
+    Object.values(els).forEach((el) => {
+      if (el && el.addEventListener) el.addEventListener('change', () => { ler(); checarModelo(); });
+    });
+    els.roteiro.addEventListener('input', ler);
+    ler();
+    return view;
+  }
+  function ler() {
+    if (!els.roteiro) return cfg;
+    cfg = normalizarVideoConfig({
+      roteiro: els.roteiro.value, cenas: els.cenas.value,
+      modelo_imagem: els.modeloImagem.value, modo_video: cfg.modo_video, motor_video: els.motorVideo.value, usar_imagens_salvas: els.usarSalvas.value === 'sim',
+      qualidade: els.qualidade.value, tamanho: els.tamanho.value,
+      tempo_cena: els.tempo.value, texto: els.texto.value === 'sim',
+      assinatura: els.assinatura.value === 'sim',
+    });
+    salvar();
+    const total = Math.round(cfg.cenas * cfg.tempo_cena * 10) / 10;
+    els.resumo.textContent = (cfg.modo_video === 'animada' ? 'Cena animada · Motor: ' + (cfg.motor_video === 'wan' ? 'Wan' : 'LTX') + ' local · ' : 'Movimento de câmera · ') + (cfg.usar_imagens_salvas ? 'imagens salvas Cena1–' + cfg.cenas + ' · ' : '') +
+      cfg.cenas + ' cenas · ' + String(cfg.tempo_cena).replace('.', ',') +
+      's por cena · cerca de ' + String(total).replace('.', ',') + 's no total · ' + cfg.tamanho.replace('x', '×') +
+      ' · ' + estimativaVideo(cfg).texto;
+    return cfg;
+  }
+  function mostrarEtapas(progresso, erroEtapa) {
+    const ordem = ['roteiro', 'imagens', 'clipes', 'montagem', 'pronto'];
+    const feitas = {};
+    (progresso || []).forEach((p) => { feitas[p.etapa] = p.mensagem; });
+    els.etapas.textContent = '';
+    ordem.forEach((etapa) => {
+      const li = document.createElement('li');
+      const marca = erroEtapa === etapa ? '✕ ' : feitas[etapa] ? '✓ ' : '· ';
+      li.textContent = marca + rotuloEtapaVideo(etapa) +
+        (feitas[etapa] ? ' — ' + feitas[etapa] : '');
+      li.style.opacity = feitas[etapa] || erroEtapa === etapa ? '1' : '.45';
+      if (erroEtapa === etapa) li.style.color = '#B3261E';
+      els.etapas.appendChild(li);
+    });
+  }
+  function acao(rotulo, fn) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = rotulo;
+    b.style.cssText = 'padding:12px 18px;border-radius:999px;border:0;background:#121418;color:#C6F432;font-weight:700;cursor:pointer';
+    b.onclick = fn; return b;
+  }
+  function mostrarCancelar(mostrar) {
+    if (els.cancelar) els.cancelar.hidden = !mostrar;
+  }
+  function voltarAoInicio(aviso) {
+    produzindo = false; instalando = false; jobAtual = null;
+    els.botao.disabled = false; els.botao.textContent = 'Produzir vídeo';
+    els.instalarModelo.disabled = false;
+    mostrarCancelar(false);
+    els.player.hidden = true; els.acoes.textContent = '';
+    mostrarEtapas([]);
+    els.status.textContent = aviso ||
+      'Cancelado por você. Parei tudo e limpei a fila; nada continua rodando.';
+  }
+  async function cancelar() {
+    if (!jobAtual) { voltarAoInicio(); return; }
+    els.cancelar.disabled = true;
+    els.cancelar.textContent = 'Cancelando…';
+    els.status.textContent = 'Cancelando… interrompendo o ComfyUI e limpando a fila.';
+    try {
+      await fetch('/api/midia/job/' + jobAtual + '/cancelar', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      });
+    } catch (e) { /* o job também para pelo sinal local abaixo */ }
+    voltarAoInicio();
+    els.cancelar.disabled = false;
+    els.cancelar.textContent = 'Cancelar';
+  }
+  async function checarModelo() {
+    if (!els.modeloStatus) return false;
+    if (cfg.modo_video !== 'animada' || !local()) {
+      els.modeloStatus.style.display = 'none'; return false;
+    }
+    try {
+      const r = await fetch('/api/midia/video/status?motor=' + cfg.motor_video, { cache: 'no-store' });
+      const st = await r.json().catch(() => ({}));
+      if (st.pronto) { els.modeloStatus.style.display = 'none'; return false; }
+      const faltam = (st.faltando || []).map((f) => f.rotulo).join(', ');
+      els.modeloTexto.textContent = 'Pra cena animada falta neste Mac: ' + faltam + '.' +
+        (st.instalavel
+          ? ' Instala em um toque, sem Terminal. Depois é só produzir.'
+          : ' Sem o ComfyUI não há cena animada local; movimento de câmera segue funcionando.');
+      els.instalarModelo.hidden = !st.instalavel;
+      els.instalarModelo.textContent = 'Instalar ' + (cfg.motor_video === 'wan' ? 'Wan' : 'LTX') + ' essencial (' +
+        String(st.instalar_gb || '').replace('.', ',') + ' GB)';
+      els.modeloStatus.style.display = 'block';
+      return !!st.instalavel;
+    } catch (e) { els.modeloStatus.style.display = 'none'; return null; }
+  }
+  async function instalarModelo(botaoErro) {
+    // botaoErro: o botão junto do erro, embaixo. O progresso aparece
+    // ali no status visível, não só na caixa do topo.
+    const mostrar = (texto) => {
+      els.modeloTexto.textContent = texto;
+      if (botaoErro) els.status.textContent = texto;
+    };
+    instalando = true;
+    els.instalarModelo.disabled = true;
+    if (botaoErro) botaoErro.disabled = true;
+    mostrarCancelar(true);
+    inicioJob = Date.now();
+    mostrar('Instalando o modelo de cena animada…');
+    try {
+      const r = await fetch('/api/midia/video/instalar-modelo', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ motor_video: cfg.motor_video }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.job) throw new Error(j.erro || 'O helper local não aceitou a instalação.');
+      jobAtual = j.job;
+      for (;;) {
+        if (!instalando) return;
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+        const jr = await fetch('/api/midia/job/' + j.job, { cache: 'no-store' });
+        const job = await jr.json().catch(() => ({}));
+        if (job.mensagem) mostrar(job.mensagem + ' · decorrido ' +
+          formatarDecorrido(job.decorrido_s != null ? job.decorrido_s : (Date.now() - inicioJob) / 1000));
+        if (job.status === 'cancelado') { voltarAoInicio(); return; }
+        if (job.status === 'erro') throw new Error(job.erro || 'A instalação falhou.');
+        if (job.status === 'pronto') break;
+      }
+      mostrar('Modelo instalado. Já pode produzir com cena animada.');
+      els.instalarModelo.hidden = true;
+      if (botaoErro) botaoErro.hidden = true;
+      setTimeout(checarModelo, 2500);
+    } catch (e) {
+      mostrar(mensagemErroVideo(e, 'clipes'));
+    } finally {
+      instalando = false; jobAtual = null;
+      els.instalarModelo.disabled = false;
+      if (botaoErro) botaoErro.disabled = false;
+      if (!produzindo) mostrarCancelar(false);
+    }
+  }
+  async function produzir() {
+    if (produzindo) return;
+    ler();
+    if (!local()) {
+      els.status.textContent = 'A produção de vídeo roda no app local deste Mac (127.0.0.1:8765). Abra o app da sua mesa e toque em Vídeo.';
+      return;
+    }
+    produzindo = true;
+    els.botao.disabled = true; els.botao.textContent = 'Produzindo…';
+    mostrarCancelar(true); inicioJob = Date.now();
+    els.player.hidden = true; els.acoes.textContent = ''; els.status.textContent = '';
+    mostrarEtapas([]);
+    let etapaAtual = 'roteiro';
+    try {
+      const r = await fetch('/api/midia/video', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cfg),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.job) throw new Error(j.erro || 'O helper local não aceitou a produção.');
+      jobAtual = j.job;
+      for (;;) {
+        if (!produzindo) return;
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        const jr = await fetch('/api/midia/job/' + j.job, { cache: 'no-store' });
+        const job = await jr.json().catch(() => ({}));
+        if (!jr.ok) throw new Error(job.erro || 'Perdi o andamento da produção. Confira a pasta de saídas.');
+        etapaAtual = job.etapa || etapaAtual;
+        mostrarEtapas(job.progresso || [], job.status === 'erro' ? job.etapa : null);
+        if (job.mensagem) els.status.textContent = job.mensagem + ' · decorrido ' +
+          formatarDecorrido(job.decorrido_s != null ? job.decorrido_s : (Date.now() - inicioJob) / 1000);
+        if (job.status === 'cancelado') { voltarAoInicio(); return; }
+        if (job.status === 'erro') {
+          const erro = new Error(job.erro || 'A produção falhou.');
+          erro.etapa = job.etapa || etapaAtual;
+          erro.instalavel = !!job.instalavel;
+          throw erro;
+        }
+        if (job.status === 'pronto') {
+          const resultado = job.resultado || {};
+          els.status.textContent = (resultado.animado
+            ? 'Pronto, com cena animada de verdade.'
+            : 'Pronto, com movimento de câmera sobre as imagens.') +
+            (resultado.aviso ? '\n' + resultado.aviso : '');
+          if (resultado.url) {
+            els.player.src = resultado.url; els.player.hidden = false;
+            els.acoes.append(
+              acao('Baixar vídeo', () => {
+                const a = document.createElement('a');
+                a.href = resultado.url; a.download = (resultado.video || {}).nome || 'viviomed-video.mp4';
+                document.body.appendChild(a); a.click(); a.remove();
+              }),
+              acao('Abrir pasta', async () => {
+                try { await fetch('/api/midia/abrir-pasta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); }
+                catch (e) { toast(mensagemErroVideo(e), 5000, true); }
+              }));
+          }
+          break;
+        }
+      }
+    } catch (e) {
+      const etapa = (e && e.etapa) || etapaAtual;
+      mostrarEtapas([], etapa);
+      els.status.textContent = mensagemErroVideo(e, etapa);
+      if (e && e.instalavel) {
+        // O botão de instalar vai JUNTO do erro, ao lado de Tentar de
+        // novo: a caixa do topo fica fora da vista quando a tela rolou
+        // até aqui, e o erro sozinho não diz onde tocar.
+        const aindaInstalavel = await checarModelo();
+        if (aindaInstalavel !== false) {
+          const gb = (els.status.textContent.match(/([\d]+[.,][\d]+)\s*GB/) || [])[1];
+          const rotulo = els.instalarModelo.textContent ||
+            'Instalar ' + (cfg.motor_video === 'wan' ? 'Wan' : 'LTX') + ' essencial' +
+            (gb ? ' (' + gb.replace('.', ',') + ' GB)' : '');
+          const instalar = acao(rotulo, () => instalarModelo(instalar));
+          instalar.id = 'instalarModeloErro';
+          els.acoes.appendChild(instalar);
+        }
+      }
+      els.acoes.appendChild(acao('Tentar de novo', produzir));
+      if (e && e.instalavel)
+        els.acoes.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } finally {
+      if (produzindo) {
+        produzindo = false; jobAtual = null;
+        els.botao.disabled = false; els.botao.textContent = 'Produzir vídeo';
+        mostrarCancelar(false);
+      }
+    }
+  }
+  function ensureCard() {
+    const picker = document.getElementById('picker');
+    if (!picker || document.getElementById('videoCard')) return;
+    const card = document.createElement('button');
+    card.id = 'videoCard'; card.type = 'button';
+    card.style.cssText = 'display:block;width:100%;text-align:left;margin:18px 0;padding:22px;border:0;border-radius:20px;background:#121418;color:#F4F3EF;cursor:pointer';
+    card.innerHTML = '<strong style="font-size:22px;color:#C6F432">Vídeo</strong>' +
+      '<span style="display:block;margin-top:6px;line-height:1.45;opacity:.85">Roteiro, imagens, clipes e montagem automáticos neste Mac. Um botão só.</span>';
+    card.onclick = () => { location.hash = '#video'; };
+    const ancora = document.getElementById('igCard') || document.getElementById('connCard');
+    if (ancora && ancora.parentNode) ancora.parentNode.insertBefore(card, ancora);
+    else picker.appendChild(card);
+    // Acesso pelo celular: só na mesa do Victor (127.0.0.1) aparece o
+    // caminho pra definir a senha do aparelho. No celular, já logado,
+    // o card não faz sentido.
+    if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) &&
+        !document.getElementById('remotoCard')) {
+      const remoto = document.createElement('button');
+      remoto.id = 'remotoCard'; remoto.type = 'button';
+      remoto.style.cssText = card.style.cssText;
+      remoto.innerHTML = '<strong style="font-size:22px;color:#C6F432">Acesso pelo celular</strong>' +
+        '<span style="display:block;margin-top:6px;line-height:1.45;opacity:.85">Defina a senha do aparelho e coordene este Mac de qualquer lugar, pelo Tailscale.</span>';
+      remoto.onclick = () => { location.href = '/remoto-senha.html'; };
+      card.parentNode.insertBefore(remoto, card.nextSibling);
+    }
+  }
+  function route() {
+    ensureCard();
+    const ativo = /^#\/?video\b/.test(location.hash || '');
+    ensureView().hidden = !ativo;
+    if (ativo) {
+      ['picker', 'view-conectar', 'view-instagram', 'view-texto', 'view-gen', 'typeBar']
+        .forEach((id) => { const el = document.getElementById(id); if (el) el.hidden = true; });
+      document.title = 'Vídeo · texto no traço';
+      checarModelo();
+      window.scrollTo(0, 0);
+    }
+    return ativo;
+  }
+  function init() {
+    ensureCard(); route();
+    window.addEventListener('hashchange', route);
+    // o picker pode nascer depois deste script em algumas versões do index
+    setTimeout(ensureCard, 600);
+  }
+  return { init, route, ensureCard, ensureView, produzir,
+           config: () => cfg, _ler: ler };
+})();
+window.TNTVideo = Video;
+if (document.readyState === 'loading')
+  document.addEventListener('DOMContentLoaded', Video.init);
+else Video.init();
+
+
 // ------------------------------------------------------------ v1.8 · motor local (PC do Victor)
 // O motor de imagens (Chrome sem tela no PC) abre o post pelo MESMO caminho do link (#tipo?spec=…) e
 // exporta pelo MESMO caminho dos botões Exportar (PNG) e Publicar (JPEG 0,92) — por isso a imagem sai
@@ -1051,6 +1713,139 @@ window.TNTEngine = {
     return Gen.renderExport();
   },
 };
+// ------------------------------------------------------------ atualização automática (app da mesa)
+// O index.html do editor mora só no Mac: selo e polling entram por aqui,
+// igual ao botão Publicar. Só no app local (127.0.0.1): no GitHub Pages
+// não há /api/versao e nada aparece. Mudou no disco, a tela recarrega
+// sozinha quando ociosa — nunca digitando, publicando ou exportando.
+const VersaoApp = (function () {
+  let conhecida = null, pendente = null, ultimaDigitacao = 0, selo = null;
+  const local = /^(127\.0\.0\.1|localhost|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})$/.test(location.hostname);
+  function ensureSelo() {
+    if (selo) return selo;
+    selo = document.createElement('div');
+    selo.id = 'versaoSelo';
+    selo.title = 'Versão do app neste Mac. Mudou no disco, a tela recarrega sozinha quando você estiver ocioso.';
+    selo.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:40;pointer-events:none;' +
+      'font:500 11.5px "DM Sans",system-ui,sans-serif;color:#9399A4;background:rgba(18,20,24,.72);' +
+      'border:1px solid rgba(244,243,239,.14);border-radius:999px;padding:4px 10px';
+    document.body.appendChild(selo);
+    return selo;
+  }
+  function mostrar(rotulo, versao) {
+    if (!rotulo) return;
+    // código curto junto: comparar app instalado x navegador num olhar
+    ensureSelo().textContent = rotulo + (versao ? ' · ' + String(versao).slice(0, 6) : '');
+  }
+  // Sem service worker segurando versão velha: registro antigo neste
+  // aparelho é desregistrado, caches limpos, recarrega uma vez.
+  function limparServiceWorkerVelho() {
+    if (!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.getRegistrations().then((regs) => {
+      if (!regs.length) return;
+      const tinhaControle = !!navigator.serviceWorker.controller;
+      return Promise.all(regs.map((r) => r.unregister()))
+        .then(() => {
+          if (!window.caches) return;
+          return caches.keys().then((ks) =>
+            Promise.all(ks.map((k) => caches.delete(k))));
+        }).then(() => {
+          if (!tinhaControle) return;
+          try {
+            if (sessionStorage.getItem('tnt.swLimpo')) return;
+            sessionStorage.setItem('tnt.swLimpo', '1');
+          } catch (e) {}
+          location.reload();
+        });
+    }).catch(() => {});
+  }
+  // App instalado (janela própria) fora do 127.0.0.1 está abrindo a
+  // versão da internet (GitHub Pages), que nunca pega as mudanças do
+  // Mac. Deixa óbvio na tela e aponta o caminho de reinstalar do local.
+  function avisarAppInstaladoDeFora() {
+    const instalado = (window.matchMedia &&
+        window.matchMedia('(display-mode: standalone)').matches) ||
+      navigator.standalone === true;
+    if (!instalado || local) return;
+    const bar = document.createElement('div');
+    bar.id = 'appDeFora';
+    bar.style.cssText = 'position:fixed;left:12px;right:12px;top:12px;z-index:60;' +
+      'background:#121418;color:#F4F3EF;border:1px solid #C6F432;border-radius:16px;' +
+      'padding:14px 16px;font:400 14px/1.55 "DM Sans",system-ui,sans-serif;' +
+      'box-shadow:0 12px 40px rgba(0,0,0,.35)';
+    const txt = document.createElement('div');
+    txt.textContent = 'Este app instalado abre a versão da internet, não a do seu Mac — por isso ele fica desatualizado. ' +
+      'Abra a versão local no Chrome e instale de novo a partir dela (menu ⋮ → Salvar e compartilhar → Instalar página como app). Depois apague este app velho.';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;margin-top:10px';
+    const a = document.createElement('a');
+    a.href = 'http://127.0.0.1:8765/';
+    a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = 'Abrir a versão do meu Mac';
+    a.style.cssText = 'background:#C6F432;color:#121418;font-weight:700;text-decoration:none;' +
+      'border-radius:999px;padding:10px 18px';
+    const fecha = document.createElement('button');
+    fecha.type = 'button'; fecha.textContent = 'Entendi';
+    fecha.style.cssText = 'background:transparent;color:#F4F3EF;border:1px solid rgba(244,243,239,.3);' +
+      'border-radius:999px;padding:10px 18px;font:700 14px "DM Sans",system-ui,sans-serif;cursor:pointer';
+    fecha.onclick = () => bar.remove();
+    row.appendChild(a); row.appendChild(fecha);
+    bar.appendChild(txt); bar.appendChild(row);
+    document.body.appendChild(bar);
+  }
+  function ocupado() {
+    if (Gen.ocupadoParaAtualizar()) return true;
+    const ex = $('#gExport');
+    if (ex && ex.disabled) return true; // exportando PNGs
+    const sheet = $('#gsheet');
+    if (sheet && sheet.classList.contains('on')) return true; // folha de baixar aberta
+    return false;
+  }
+  function tentarRecarregar() {
+    if (!pendente) return;
+    const ae = document.activeElement;
+    const digitando = !!(ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) &&
+      String(ae.value || '').trim());
+    if (!podeRecarregarApp({ versaoAtual: conhecida, versaoNova: pendente,
+        ocupado: ocupado(), digitando,
+        ultimaDigitacaoMs: ultimaDigitacao, agoraMs: Date.now() })) return;
+    try { Gen.close(); } catch (e) {} // salva o rascunho antes de recarregar
+    try { sessionStorage.setItem('tnt.atualizado', pendente); } catch (e) {}
+    location.reload();
+  }
+  function conferir() {
+    fetch('/api/versao', { cache: 'no-store' }).then((r) => {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then((v) => {
+      if (!v || !v.ok || !v.versao) return;
+      if (!conhecida) { conhecida = v.versao; mostrar(v.rotulo, v.versao); return; }
+      if (v.versao !== conhecida) {
+        pendente = v.versao;
+        mostrar('atualização pronta · recarrego quando você parar');
+        tentarRecarregar();
+      }
+    }).catch(() => { /* helper reiniciando ou antigo: tenta no próximo ciclo */ });
+  }
+  function init() {
+    limparServiceWorkerVelho();
+    avisarAppInstaladoDeFora();
+    if (!local) return;
+    document.addEventListener('input', () => { ultimaDigitacao = Date.now(); }, true);
+    let atualizado = null;
+    try {
+      atualizado = sessionStorage.getItem('tnt.atualizado');
+      sessionStorage.removeItem('tnt.atualizado');
+    } catch (e) {}
+    if (atualizado) setTimeout(() => toast('App atualizado ✓', 3600), 600);
+    conferir();
+    setInterval(conferir, 8000);
+    setInterval(tentarRecarregar, 3000);
+  }
+  return { init, podeRecarregarApp };
+})();
+window.TNTVersao = VersaoApp;
 if (window.TNTVault) { window.TNTVault.on('lock', () => Gen.revertLocked()); window.TNTVault.on('unlock', () => Gen.applyUnlockedToNew(true)); } // destrave no boot (chave lembrada) ou na sessão: projeto novo intocado abre no tema
 if (window.WD) Shell.init(); else { document.getElementById('picker').hidden = false; }
+VersaoApp.init();
 })();
