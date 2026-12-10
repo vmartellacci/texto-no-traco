@@ -224,6 +224,16 @@ function parseArtConfig(md) {
     return cfg && cfg.planos && cfg.marca ? cfg : null;
   } catch (e) { return null; }
 }
+var ESTRATEGIA_DISTRIBUICAO = [
+  'ESTRATÉGIA DE DISTRIBUIÇÃO (vale para pauta, roteiro de telas e legenda):',
+  '- Quem vai ver nunca ouviu falar do perfil. Em poucos segundos precisa entender e se conectar: linguagem simples, ritmo acelerado, exemplo concreto, sem jargão que afaste iniciante.',
+  '- Antes de entregar, teste mental (QMN, qualidade mínima de nicho): um desconhecido entenderia este conteúdo sozinho, sem contexto do perfil?',
+  '- Defina a intenção do post antes de escrever. A tela 1 desperta curiosidade na hora, promete um benefício específico e dá motivo para continuar. Evite só informar; prefira despertar desejo, identificação ou curiosidade.',
+  '- Priorize sinais naturais de distribuição: tempo de permanência, retenção até a última tela, compartilhamento, salvamento, comentário espontâneo, replay. Faça a última tela valer o salvamento ou o envio a alguém.',
+  '- Proibido: conteúdo genérico, tendência sem estratégia, depender só de quem já segue, chamada artificial só para gerar comentário. Todo elemento é intencional.',
+  '- Entrega final: Gancho, Estrutura (tela a tela), e uma linha curta "Sinais otimizados" dizendo quais sinais o post trabalha e por quê. Quando houver histórico de posts, antes de propor analise os últimos 30 (salvamentos e compartilhamentos primeiro) e diga 5 padrões a repetir e 3 a abandonar; sem histórico acessível, diga que não analisou.'
+].join('\n');
+
 function artDirectionContext(cfg) {
   if (!cfg || !cfg.planos) return '';
   var p = cfg.paleta || {};
@@ -236,7 +246,8 @@ function artDirectionContext(cfg) {
     'Realismo obrigatório: ' + (cfg.realismo || '') + '.',
     'Planos de foto disponíveis: ' + planos.join(' | ') + '.',
     'Ao escrever cena_foto e cada "cena", descreva como roteiro de ensaio fotográfico em inglês: plano, quem ou o quê, ação simples, ambiente, luz, ângulo. Alterne os planos entre as telas (pessoa, objeto ou comida, mesa vista de cima, ambiente, tecnologia) e nunca repita cena.',
-    'Nunca na foto: ' + (cfg.negativo || '') + '.'
+    'Nunca na foto: ' + (cfg.negativo || '') + '.',
+    ESTRATEGIA_DISTRIBUICAO
   ].join('\n');
 }
 
