@@ -231,7 +231,7 @@ var ESTRATEGIA_DISTRIBUICAO = [
   '- Defina a intenção do post antes de escrever. A tela 1 desperta curiosidade na hora, promete um benefício específico e dá motivo para continuar. Evite só informar; prefira despertar desejo, identificação ou curiosidade.',
   '- Priorize sinais naturais de distribuição: tempo de permanência, retenção até a última tela, compartilhamento, salvamento, comentário espontâneo, replay. Faça a última tela valer o salvamento ou o envio a alguém.',
   '- Proibido: conteúdo genérico, tendência sem estratégia, depender só de quem já segue, chamada artificial só para gerar comentário. Todo elemento é intencional.',
-  '- Entrega final: Gancho, Estrutura (tela a tela), e uma linha curta "Sinais otimizados" dizendo quais sinais o post trabalha e por quê. Quando houver histórico de posts, antes de propor analise os últimos 30 (salvamentos e compartilhamentos primeiro) e diga 5 padrões a repetir e 3 a abandonar; sem histórico acessível, diga que não analisou.'
+  '- Entrega final: Gancho, Estrutura (tela a tela), e uma linha curta "Sinais otimizados" dizendo quais sinais o post trabalha e por quê. Quando houver histórico de posts, antes de propor analise todos os posts da conta (são contas novas; salvamentos e compartilhamentos primeiro) e diga 5 padrões a repetir e 3 a abandonar; sem histórico acessível, diga que não analisou.'
 ].join('\n');
 
 function artDirectionContext(cfg) {
