@@ -14,9 +14,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Cormorant+Garamond:ital,wght@0,500;1,500&family=Playfair+Display:ital,wght@0,400;1,400&family=Caveat:wght@500&family=La+Belle+Aurore&family=Homemade+Apple&family=Dancing+Script:wght@500&family=Pinyon+Script&family=Bebas+Neue&family=Special+Elite&family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Newsreader:opsz,wght@6..72,400;6..72,700&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="fontes.css">
 <style>
 :root{
   --paper:#F4EFE6; --card:#FBF8F2; --ink:#141414; --mute:#6f6a60; --line:rgba(20,20,20,.13);
@@ -188,6 +186,54 @@ textarea:focus{outline:2px solid var(--ink)}
 .tcard .cont{position:absolute;top:10px;right:12px;font-size:11px;font-weight:700;background:var(--lima);color:var(--ink);border-radius:999px;padding:2px 9px}
 .picker .foot{margin-top:16px;font-size:13px;color:var(--mute);line-height:1.4}
 @media(min-width:760px){.tgrid{grid-template-columns:repeat(3,1fr)}.tcard{flex-direction:column;align-items:flex-start;padding:18px}.tcard svg{width:100%;flex:none}.picker h1{font-size:40px}}
+/* ===== v1.8 · abertura: escolha do tema (WebDiet · VivioMed · Poesia Visual) ===== */
+html.tnt-gate-boot #picker{visibility:hidden}
+.themebtn{font-size:13.5px;padding:0 14px;gap:7px}
+.themebtn::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;opacity:.35}
+.gate{max-width:1040px;margin:0 auto;padding:10px max(18px,var(--sr)) calc(36px + env(safe-area-inset-bottom)) max(18px,var(--sl))}
+.gate[hidden]{display:none}
+.gate .kicker{display:inline-flex;align-items:center;gap:8px;margin:8px 0 0;font:700 11px/1 var(--fb);letter-spacing:.18em;text-transform:uppercase;color:var(--mute)}
+.gate .kicker i{width:7px;height:7px;border-radius:50%;background:var(--coral);display:block}
+.gate h1{font:600 clamp(31px,5.2vw,48px)/1.04 var(--fh);letter-spacing:-.025em;margin:14px 0 12px;max-width:15ch}
+.gate h1 em{font-style:normal;background:var(--lima);padding:0 .14em;border-radius:8px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.gate .glead{max-width:54ch;margin:0;color:var(--mute);font-size:16px;line-height:1.45}
+.ggrid{display:grid;gap:14px;margin-top:28px;grid-template-columns:1fr}
+.gcard{display:flex;flex-direction:column;text-align:left;border:1px solid var(--line);border-radius:24px;background:var(--card);padding:0;overflow:hidden;color:var(--ink);box-shadow:0 1px 0 var(--line);transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.gcard:hover{transform:translateY(-3px);box-shadow:0 22px 44px rgba(52,56,57,.14);border-color:rgba(52,56,57,.32)}
+.gcard:active{transform:scale(.995)}
+.gcard:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.gcard[disabled]{opacity:.55;pointer-events:none}
+.gate.busy .gcard{opacity:.55;pointer-events:none}
+.gate.busy .gcard[data-gate-theme=viviomed]{opacity:1}
+.gprev{position:relative;height:158px;overflow:hidden;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:center}
+.gbody{display:flex;flex-direction:column;gap:6px;padding:16px 18px 18px;flex:1}
+.gbody h2{font:600 25px/1.02 var(--fh);letter-spacing:-.015em;margin:0}
+.gbody p{margin:0;font-size:14px;line-height:1.42;color:var(--mute);max-width:36ch}
+.gmeta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:14px}
+.gopen{display:inline-flex;align-items:center;gap:6px;font:700 13px/1 var(--fb);background:var(--ink);color:var(--lima);border-radius:999px;padding:9px 13px}
+.glast{font:700 10px/1 var(--fb);letter-spacing:.12em;text-transform:uppercase;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:5px 8px}
+.glast[hidden]{display:none}
+.gtag{position:absolute;top:12px;right:12px;font:700 10.5px/1 var(--fb);letter-spacing:.1em;text-transform:uppercase;border-radius:999px;padding:6px 9px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.28);z-index:1}
+.gtag.dark{background:rgba(20,20,20,.06);color:var(--ink);border-color:rgba(20,20,20,.16)}
+.gprev.wd{background:#343839}
+.gprev.wd .mock{width:78%;max-width:238px;background:#3D4243;border-radius:14px;padding:13px 15px;box-shadow:0 14px 30px rgba(0,0,0,.28)}
+.gprev.wd .mock b{display:flex;align-items:center;gap:6px;font:600 14px/1 var(--fh);color:#fff}
+.gprev.wd .mock b i{width:6px;height:6px;border-radius:50%;background:#DBE826;display:block}
+.gprev.wd .mock strong{display:block;font:700 29px/1 var(--fh);color:#DBE826;margin:12px 0 9px;letter-spacing:-.02em}
+.gprev.wd .mock span{display:block;height:5px;border-radius:3px;background:rgba(255,255,255,.55);margin:5px 0}
+.gprev.wd .mock span.s{width:62%}
+.gprev.vm{background:linear-gradient(145deg,#0E3B3A,#126064)}
+.gprev.vm .mock{text-align:center;color:#fff}
+.gprev.vm .mock b{font:600 27px/1 var(--fh);letter-spacing:-.02em}
+.gprev.vm .mock b i{font-style:normal;color:#F3D93E}
+.gprev.vm .mock small{display:block;margin-top:9px;font:700 9.5px/1 var(--fb);letter-spacing:.16em;text-transform:uppercase;color:rgba(255,255,255,.72)}
+.gprev.vm .mock u{display:block;width:42px;height:2px;background:#FE5E41;margin:12px auto 0;text-decoration:none}
+.gprev.po{background:#F4EFE6}
+.gprev.po svg{height:136px;width:auto;display:block}
+.gprev.po .red{position:absolute;right:20px;bottom:18px;width:7px;height:7px;border-radius:50%;background:#C8102E}
+.gfoot{margin:20px 0 0;font-size:13.5px;color:var(--mute);line-height:1.5;max-width:62ch}
+.gfoot b{color:var(--ink)}
+@media(min-width:820px){.ggrid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.gate{padding-top:22px}.gprev{height:170px}}
 /* gerador (cartão / carrossel) */
 #view-gen .stage{height:var(--stageH)}
 #gcv{display:block;max-width:100%;border-radius:6px;box-shadow:0 1px 0 var(--line),0 10px 30px rgba(52,56,57,.16);background:#fff}
@@ -207,6 +253,7 @@ textarea:focus{outline:2px solid var(--ink)}
 .gsl>.hd .t small{font-weight:400;color:var(--mute);font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .gsl .ib{min-width:44px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#fff;font-weight:700;font-size:16px}
 .gsl .bd{padding:2px 12px 14px;display:none;flex-direction:column;gap:10px}
+.gprof{display:flex;flex-direction:column;gap:10px;margin-top:6px}.gprof select,.gprof textarea{width:100%}
 .gsl.open .bd{display:flex}
 .gsl label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--mute);font-weight:700;letter-spacing:.04em;text-transform:uppercase}
 .gsl label.f input,.gsl label.f textarea{text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink)}
@@ -293,19 +340,98 @@ body.kb .gnav{display:none}
 .igdel:disabled{opacity:.5}
 .ccard .cstate{margin-left:auto;flex:0 0 auto;background:transparent;border:1px solid var(--ink);color:var(--ink);font:700 11px/1 var(--fb,inherit);letter-spacing:.08em;text-transform:uppercase;padding:7px 10px;border-radius:999px}
 .ccard .cstate.on{background:var(--lima);border-color:var(--lima)}
+/* ===== barra lateral de métricas: terceira coluna do grid, nunca sobre o conteúdo ===== */
+.metrics{display:none}
+@media(min-width:1180px){
+  .app{grid-template-columns:minmax(0,1fr) 440px 84px}
+  .metrics{display:flex;flex-direction:column;gap:8px;position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow:auto;scrollbar-width:none}
+  .metrics::-webkit-scrollbar{display:none}
+}
+.metrics .mtitle{font:700 9px/1 var(--fb);letter-spacing:.14em;text-transform:uppercase;color:var(--mute);text-align:center;padding:4px 0 2px}
+.metric{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px 6px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:66px;text-align:center}
+.metric .k{font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-weight:700;line-height:1.1;white-space:nowrap}
+.metric .v{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap;color:var(--ink)}
+.metric .v small{font-size:9px;font-weight:600;color:var(--mute);margin-left:1px}
+.metric .bar{width:100%;height:3px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:2px}
+.metric .bar i{display:block;height:100%;width:0;background:var(--ink);border-radius:99px;transition:width .4s ease,background .3s ease}
+.metric .s{font-size:9px;color:var(--mute);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.metric .dot{width:6px;height:6px;border-radius:50%;background:var(--coral);display:inline-block;margin-right:4px;vertical-align:1px}
+.metric.on .dot{background:#2F9E5B}
+.metric.hot .bar i{background:var(--coral)}
+.metric.hot .v{color:var(--coral)}
 </style>
 <script>document.documentElement.classList.add('bootwait');setTimeout(function(){document.documentElement.classList.remove('bootwait')},4000);</script>
 </head>
 <body>
+<template id="tplMetrics">
+  <aside class="metrics" aria-label="Consumo do Mac e do Splash">
+    <div class="mtitle">sistema</div>
+    <div class="metric" data-m="splash" title="Estado do motor local">
+      <span class="k"><i class="dot"></i>Splash</span>
+      <span class="v" data-v="splash">—</span>
+      <span class="s" data-s="splash">verificando</span>
+    </div>
+    <div class="metric" data-m="ram" title="Memória RAM em uso no Mac">
+      <span class="k">RAM · GB</span>
+      <span class="v" data-v="ram">—</span>
+      <span class="bar"><i data-bar="ram"></i></span>
+      <span class="s" data-s="ram">de — GB</span>
+    </div>
+    <div class="metric" data-m="cpu" title="CPU total do Mac">
+      <span class="k">CPU · %</span>
+      <span class="v" data-v="cpu">—</span>
+      <span class="bar"><i data-bar="cpu"></i></span>
+      <span class="s" data-s="cpu">— núcleos</span>
+    </div>
+    <div class="metric" data-m="energia" title="Potência puxada da tomada ou da bateria">
+      <span class="k">ENERGIA · W</span>
+      <span class="v" data-v="energia">—</span>
+      <span class="bar"><i data-bar="energia"></i></span>
+      <span class="s" data-s="energia">medindo</span>
+    </div>
+    <div class="metric" data-m="tok" title="Velocidade da última geração do Splash">
+      <span class="k">tok/s</span>
+      <span class="v" data-v="tok">—</span>
+      <span class="s" data-s="tok">sem geração</span>
+    </div>
+  </aside>
+</template>
 <header class="top">
   <div class="brand" id="brand"><span class="dot" id="logoDot" role="img" aria-label="WebDiet"></span><b>WebDiet<em>posts</em></b></div>
-  <div class="right"><button class="homebtn" id="homeBtn" type="button" hidden aria-label="Voltar à escolha do tipo de post">⌂ Início</button><span class="badge" id="badge">v1.10</span></div>
+  <div class="right"><button class="homebtn themebtn" id="themeBtn" type="button" hidden aria-label="Trocar o tema">Tema</button><button class="homebtn" id="homeBtn" type="button" hidden aria-label="Voltar à escolha do tipo de post">⌂ Início</button><span class="badge" id="badge">v1.7</span></div>
 </header>
 <nav class="typebar" id="typeBar" role="tablist" aria-label="Tipo de post" hidden>
   <button role="tab" data-type="texto" aria-selected="false">Texto no traço</button>
   <button role="tab" data-type="cartao" aria-selected="false" title="Post com cartão">Cartão</button>
   <button role="tab" data-type="carrossel" aria-selected="false">Carrossel</button>
 </nav>
+<section id="themeGate" class="gate" hidden aria-label="Escolha do tema">
+  <p class="kicker"><i></i>texto no traço · estúdio local</p>
+  <h1>Com qual <em>tema</em> vamos criar hoje?</h1>
+  <p class="glead">Escolha a marca do trabalho. O app abre só o que você precisa, e as IAs entram na hora certa: o Splash quando houver conversa, o Draw Things quando você pedir imagem.</p>
+  <div class="ggrid" role="group" aria-label="Temas">
+    <button class="gcard" type="button" data-gate-theme="webdiet" aria-label="Usar o tema WebDiet">
+      <span class="gprev wd" aria-hidden="true"><span class="mock"><b><i></i>WebDiet</b><strong>1,09 kg</strong><span></span><span class="s"></span></span></span>
+      <span class="gbody"><h2>WebDiet</h2><p>Conteúdo científico com a marca: carrossel, cartão e texto no traço.</p><span class="gmeta"><span class="gopen">Entrar →</span><span class="glast" data-last="webdiet" hidden>último</span></span></span>
+    </button>
+    <button class="gcard" type="button" data-gate-theme="viviomed" aria-label="Usar o tema VivioMed, protegido por senha">
+      <span class="gprev vm" aria-hidden="true"><span class="gtag">protegido</span><span class="mock"><b>VivioMed<i>.</i></b><small>posts médicos</small><u></u></span></span>
+      <span class="gbody"><h2>VivioMed</h2><p>A marca médica protegida por senha, com o mesmo motor de posts.</p><span class="gmeta"><span class="gopen">Entrar →</span><span class="glast" data-last="viviomed" hidden>último</span></span></span>
+    </button>
+    <button class="gcard" type="button" data-gate-theme="nanquim" aria-label="Usar o tema Poesia Visual">
+      <span class="gprev po" aria-hidden="true"><span class="gtag dark">nanquim</span>
+        <svg viewBox="35 28 120 124" fill="none" aria-hidden="true">
+          <path d="M74 112C58 106 50 90 52 72 55 52 70 40 90 40c18 0 30 10 34 24l6 12-6 2c-2 14-12 26-26 30" stroke="#141414" stroke-width="1.8" stroke-linecap="round"/>
+          <path d="M84 108c-2 8 0 14 6 18M98 108c4 6 4 12 0 18M66 128c12-6 24-6 36 0M58 124c4 3 7 6 8 10" stroke="#141414" stroke-width="1.2" stroke-linecap="round" opacity=".75"/>
+          <text x="88" y="146" font-family="Caveat,cursive" font-size="19" fill="#141414">o.</text>
+        </svg>
+        <span class="red" aria-hidden="true"></span>
+      </span>
+      <span class="gbody"><h2>Poesia Visual</h2><p>Frases e retratos em nanquim, com assinatura e ponto vermelho.</p><span class="gmeta"><span class="gopen">Entrar →</span><span class="glast" data-last="nanquim" hidden>último</span></span></span>
+    </button>
+  </div>
+  <p class="gfoot">Dá para trocar quando quiser pelo botão <b>Tema</b> no topo. A escolha não liga modelo nenhum: só prepara a marca e o editor.</p>
+</section>
 <section id="picker" class="picker" hidden aria-label="Escolha o tipo de post">
   <h1>O que vamos <em>criar</em> hoje?</h1>
   <p class="lead">Escolha o tipo de post. Tudo sai no tema WebDiet: Fraunces, grafite, lima e o símbolo da marca.</p>
@@ -335,6 +461,7 @@ body.kb .gnav{display:none}
       <span class="cont" hidden>em andamento</span>
     </button>
   </div>
+  <a class="ccard" id="chatLocalCard" href="chat-local.html" style="text-decoration:none"><span class="ic">◉</span><div><h2>Chat local VivioMed</h2><p>Converse aqui dentro com a IA do seu Mac: ela busca o estudo, monta o post e você aprova. Nada sai da máquina.</p></div><span class="cstate on">Local</span></a>
   <button class="ccard" id="connCard" type="button"><span class="ic">✦</span><div><h2>Conectar com minha IA</h2><p>Claude, ChatGPT, Grok: mande o artigo pela IA e receba o post pronto aqui.</p></div><span class="cstate" id="connState" hidden>Endereço pronto</span></button>
   <button class="ccard" id="igCard" type="button"><span class="ic">◎</span><div><h2>Conectar Instagram</h2><p>Ligue a conta do Instagram da VivioMed para publicar os posts automaticamente.</p></div><span class="cstate" id="igState" hidden>Conectado</span></button>
   <p class="restore" id="restoreRow" hidden></p>
@@ -349,7 +476,6 @@ body.kb .gnav{display:none}
     <div class="txt"><b id="cStatusTitle">MCP desligado — falta o convite</b><span id="cStatusSub">Abra o link de convite neste aparelho para ligar.</span></div>
     <button class="cbtn" id="cPing" type="button" disabled>Testar conexão</button>
   </div>
-  <p class="note" id="cMotor" hidden></p>
   <p id="cPingResult" class="cping" hidden></p>
   <div id="cNeed" class="need" hidden><b>Falta o seu convite.</b> O endereço de conexão é pessoal. Abra neste aparelho o link de convite que o Victor te mandou (ele termina em <code>#convite=…</code>) e esta tela mostra o seu endereço pronto.</div>
   <div id="cHave" class="urlbox" hidden>
@@ -438,7 +564,7 @@ body.kb .gnav{display:none}
     <li>Escolha a <b>Página do Facebook ligada ao Instagram da VivioMed</b> e autorize o acesso.</li>
     <li>Volte aqui e toque em <b>Verificar de novo</b>: o status mostra a conta conectada.</li>
   </ol>
-  <p class="fine">Quem pode conectar: Victor, Rodrigo ou Gabriel, num aparelho que já abriu o link de convite do WebDiet (o mesmo do MCP). Sem o convite, o servidor recusa conectar, publicar e apagar. O token do Instagram fica guardado no servidor, nunca neste app — e só serve para publicar os posts da VivioMed, sempre com a sua aprovação.</p>
+  <p class="fine">Quem pode conectar: Victor, Rodrigo ou Gabriel. O token de acesso fica guardado no servidor, nunca neste app — e só serve para publicar os posts da VivioMed, sempre com a sua aprovação.</p>
 </section>
 
 <div id="view-texto" hidden>
@@ -658,6 +784,11 @@ body.kb .gnav{display:none}
         <button class="btn" id="gNoImg" style="width:100%" hidden>Tirar a foto (só texto)</button>
         <p class="note">Sem foto, a capa vira só tipografia. Foto de terceiros (ex.: Instagram) só com autorização de quem fez.</p>
       </div>
+      <div class="card" id="gProfCard">
+        <h3>Profundidade</h3>
+        <div id="gProfCapa"></div>
+        <p class="note">Texto atrás da pessoa, vazado ou dashboard de tecnologia. A foto e o recorte são feitos no seu Mac (Draw Things + Vision). Pessoas são geradas por IA: confirme a sinalização com o jurídico antes de publicar.</p>
+      </div>
       <div class="card">
         <h3>Buscar foto livre</h3>
         <div class="row" style="margin:0"><input type="text" id="gQ" placeholder="ex.: woman lifting weights gym" autocomplete="off" autocapitalize="off" enterkeyhint="search"><button class="btn primary" id="gBuscar" style="flex:0 0 96px">Buscar</button></div>
@@ -791,7 +922,7 @@ body.kb .gnav{display:none}
 <script>
 (() => {
 'use strict';
-const VERSION = 'v1.10';
+const VERSION = 'v1.7';
 
 /* <geometry> */
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -1625,16 +1756,26 @@ function drawSignature(c) {
   const r = sigRect(), sc = r.w / 100;
   c.save();
   c.translate(r.x, r.y); c.scale(sc, sc);
-  c.strokeStyle = sigInk(); c.lineWidth = state.sigCorner === 'tr' ? 5 : 3.4; c.lineCap = 'round'; c.lineJoin = 'round';
-  c.beginPath();
-  c.moveTo(2, 50);
-  c.bezierCurveTo(18, 54, 36, 44, 44, 30);
-  c.bezierCurveTo(52, 14, 78, 14, 76, 34);
-  c.bezierCurveTo(74, 52, 46, 54, 41, 40);
-  c.bezierCurveTo(37, 27, 58, 18, 76, 30);
-  c.bezierCurveTo(84, 35, 92, 36, 98, 30);
-  c.stroke();
-  c.fillStyle = RED; c.beginPath(); c.arc(98, 49, state.sigCorner === 'tr' ? 6.4 : 4.6, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = sigInk(); c.lineCap = 'round'; c.lineJoin = 'round';
+  // monograma V manuscrito: descida firme, laço no topo e saída para a direita
+  const p = new Path2D();
+  p.moveTo(2, 30);
+  p.bezierCurveTo(6, 48, 14, 64, 24, 72);
+  p.bezierCurveTo(29, 76, 34, 74, 37, 68);
+  p.bezierCurveTo(45, 52, 52, 30, 58, 16);
+  p.bezierCurveTo(62, 8, 70, 10, 69, 20);
+  p.bezierCurveTo(68, 30, 62, 36, 57, 33);
+  p.bezierCurveTo(53, 30, 56, 23, 62, 24);
+  p.bezierCurveTo(67, 25, 70, 31, 72, 36);
+  p.bezierCurveTo(80, 38, 90, 35, 97, 29);
+  c.lineWidth = state.sigCorner === 'tr' ? 5.2 : 3.2;
+  c.stroke(p);
+  // a descida ganha corpo, como uma pena de nanquim
+  const d = new Path2D();
+  d.moveTo(2, 30); d.bezierCurveTo(6, 48, 14, 64, 24, 72);
+  c.lineWidth = state.sigCorner === 'tr' ? 6 : 4.6;
+  c.stroke(d);
+  c.fillStyle = RED; c.beginPath(); c.arc(97, 46, state.sigCorner === 'tr' ? 6 : 4.6, 0, Math.PI * 2); c.fill();
   c.restore();
 }
 
@@ -2333,13 +2474,15 @@ function applyLayout(id, silent) {
 let chromeId = 'webdiet', chromeName = 'WebDiet';
 const CHROME_LEAD = 'Escolha o tipo de post. Tudo sai no tema WebDiet: Fraunces, grafite, lima e o símbolo da marca.';
 function setChrome(id, name) {
-  chromeId = (id && id !== 'webdiet' && id !== 'nanquim') ? id : 'webdiet';
-  chromeName = chromeId === 'webdiet' ? 'WebDiet' : (name || id);
+  const poesia = id === 'poesia';
+  chromeId = poesia ? 'poesia' : ((id && id !== 'webdiet' && id !== 'nanquim') ? id : 'webdiet');
+  chromeName = poesia ? 'Poesia Visual' : (chromeId === 'webdiet' ? 'WebDiet' : (name || id));
   const prot = chromeId !== 'webdiet';
-  const b = document.querySelector('#brand b'); if (b) b.innerHTML = chromeName + '<em>posts</em>';
+  const b = document.querySelector('#brand b'); if (b) b.innerHTML = poesia ? 'Poesia Visual' : chromeName + '<em>posts</em>';
   const dot = document.getElementById('logoDot'); if (dot) { dot.style.visibility = prot ? 'hidden' : ''; dot.setAttribute('aria-label', chromeName); } // sem o símbolo da outra marca no topo
-  const lead = document.querySelector('#picker .lead'); if (lead) lead.textContent = prot ? 'Escolha o tipo de post.' : CHROME_LEAD;
-  if (document.title) document.title = document.title.replace(/ · [^·]+ posts$/, ' · ' + chromeName + ' posts').replace(/^[^·]+ posts · texto no traço$/, chromeName + ' posts · texto no traço');
+  const lead = document.querySelector('#picker .lead'); if (lead) lead.textContent = poesia ? 'Escolha o que vamos criar: a frase, o traço e o retrato.' : (prot ? 'Escolha o tipo de post.' : CHROME_LEAD);
+  if (poesia) document.title = 'Poesia Visual · texto no traço';
+  else if (document.title) document.title = document.title.replace(/ · [^·]+ posts$/, ' · ' + chromeName + ' posts').replace(/^[^·]+ posts · texto no traço$/, chromeName + ' posts · texto no traço');
   applyBrowserTheme();
 }
 // ---- tema do navegador (v1.7): a barra do navegador acompanha a MARCA do site.
@@ -2352,6 +2495,7 @@ const WD_GRAFITE = '#343839';
 function themeColorHex(c) { return typeof c === 'string' && /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(c) ? c : null; }
 function browserThemeColor() {
   const id = chromeId;
+  if (id === 'poesia') return CREAM; // Poesia Visual: o papel do nanquim, não o grafite da WebDiet
   if (id !== 'webdiet') {
     const X = EXT[id] || (window.WD && window.WD.themes && window.WD.themes[id]);
     return themeColorHex(X && X.state && X.state.bgColor) || themeColorHex(X && X.meta && (X.meta.themeColor || X.meta.bgColor)) || WD_GRAFITE;
@@ -2387,7 +2531,7 @@ function applyTheme(id, keep) {
   glyphCache.key = ''; rebuildBg(); syncUI(); saveProject(); requestRender();
   ensureFont().then(() => { glyphCache.key = ''; requestRender(); });
   toast(X ? 'tema ' + X.name : (id === 'webdiet' ? 'tema WebDiet' : 'tema Nanquim (Victor)'), 1800);
-  setChrome(id, X ? X.name : null);
+  setChrome(id === 'nanquim' ? 'poesia' : id, X ? X.name : null);
 }
 // ---- temas protegidos (cofre): registro, escolha com senha, painel de marca
 function registerTheme(X) {
@@ -2833,7 +2977,7 @@ async function bootTheme() {
   try { requestRender(); } catch (e) {}
   applyBrowserTheme();
   reveal();
-  if (V && !V.isUnlocked()) resolvePending(); // trancado + projeto protegido salvo: pede a senha com a tela visível
+  if (V && !V.isUnlocked() && !window.TNT_GATE_PENDING) resolvePending(); // trancado + projeto protegido salvo: pede a senha com a tela visível (menos quando a escolha de tema está aberta)
 }
 init();
 bootTheme();
@@ -2841,15 +2985,6 @@ bootTheme();
 function debugGlyphs() { const glyphs = scaledGlyphs(), out = []; for (const s of state.strokes) { const p = getPath(s); if (p) out.push({ total: p.total, glyphs: layoutGlyphs(p, glyphs, { repeat: state.repeat, spacing: state.spacing, shift: p.userShift || 0 }) }); } return out; }
 
 // ---------- links diretos (v1.5): #texto?text=...&theme=... → projeto novo; o anterior fica guardado em STORE+'.bak'
-let lastTextoImport = Promise.resolve(true);
-// v1.8 · motor local: MESMO desenho do botão Exportar PNG (renderPNG), depois que a foto do link terminou de abrir
-async function renderExport() {
-  let fotoOk = true; try { fotoOk = await lastTextoImport; } catch (e) { fotoOk = false; }
-  await ensureFont();
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  drawScene(c.getContext('2d'), { guide: state.showGuide, overlay: false });
-  return [{ canvas: c, info: Object.assign({ tipo: 'texto' }, fotoOk === false ? { aviso: 'a foto do link não carregou' } : {}) }];
-}
 function importTexto(o) {
   let backedUp = false;
   try {
@@ -2871,8 +3006,7 @@ function importTexto(o) {
   setFormat(o.format); glyphCache.key = ''; rebuildBg(); syncUI(); showTab('texto'); saveProject(); requestRender();
   ensureFont().then(() => { glyphCache.key = ''; requestRender(); });
   let photo = Promise.resolve(true);
-  if (o.foto) photo = new Promise((res) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = async () => { setWorkImage(im); saveImage(); if (o.auto && o.mode !== 'block') { try { await autoRun(); } catch (e) {} } res(true); }; im.onerror = () => res(false); im.src = o.foto; });
-  lastTextoImport = photo; // o motor local espera a foto (e o contorno automático) antes de exportar
+  if (o.foto) photo = new Promise((res) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => { setWorkImage(im); saveImage(); if (o.auto && o.mode !== 'block') autoRun(); res(true); }; im.onerror = () => res(false); im.src = o.foto; });
   return { backedUp, photo };
 }
 function restartTexto() { // botão "Recomeçar" do editor Texto no Traço: zera o projeto e guarda a versão anterior
@@ -2899,9 +3033,20 @@ function restoreTexto() { // troca o projeto atual pelo guardado (e guarda o atu
     return true;
   } catch (e) { return false; }
 }
-window.TNT = Object.assign(window.TNT || {}, { VERSION, toast, WD_LOGO, importTexto, renderExport, restoreTexto, focusText, registerTheme, refresh: () => requestRender(), setChrome, chromeName: () => chromeName, applyBrowserTheme });
+window.TNT = Object.assign(window.TNT || {}, { VERSION, toast, WD_LOGO, importTexto, restoreTexto, focusText, registerTheme, refresh: () => requestRender(), setChrome, chromeName: () => chromeName, applyBrowserTheme });
 window.__tnt = { debugGlyphs, state, applyTheme, applyVariant, applyLayout, autoRun, autoShow, autoBuild, autoCurve, autoHandleList, autoHit, autoDragStart, autoDragMove, autoDragEnd, autoAdj, autoReadjust, autoSetShape, curAm, autoUI, undo, restartTexto, stashTexto, getAuto: () => auto, layoutBlock, geometry: { filterPoints, chaikin, resample, buildPath, pointAt, layoutGlyphs, textPeriod, validateTrace }, renderPNG, drawScene, setFormat, ensureFont, syncUI, rebuildBg, requestRender, setWorkImage, pickMime, VERSION };
 })();
+</script>
+<script>
+/* v1.8 · abertura na escolha de tema: esconde o seletor de tipo até a marca ser escolhida.
+   A trava some sozinha em 3 s, para uma falha de script nunca deixar a tela em branco. */
+(function(){try{
+  if(!location.hash || location.hash === '#'){
+    document.documentElement.classList.add('tnt-gate-boot');
+    window.TNT_GATE_PENDING = true;
+    setTimeout(function(){ document.documentElement.classList.remove('tnt-gate-boot'); }, 3000);
+  }
+}catch(e){}})();
 </script>
 <script>
 (function(){ var vv=window.visualViewport; if(!vv) return; var base=0;
@@ -2913,5 +3058,7 @@ window.__tnt = { debugGlyphs, state, applyTheme, applyVariant, applyLayout, auto
 <script src="spec.js"></script>
 <script src="gerador.js"></script>
 <script src="gerador-ui.js"></script>
+<script src="inicio-temas.js"></script>
+<script src="metricas.js"></script>
 </body>
 </html>

@@ -7,7 +7,7 @@ const ALIAS = { texto: 'texto', text: 'texto', tnt: 'texto', cartao: 'cartao', '
 const LIM = {
   json: 200000, slides: 9,
   tag: 60, headline: 220, sub: 200, rodape: 60, handle: 40, credito: 200, legenda: 2200,
-  titulo: 160, corpo: 900, numero: 24, rotulo: 160, citacao: 600, cta: 80,
+  titulo: 160, corpo: 900, cena: 300, numero: 24, rotulo: 160, citacao: 600, cta: 34,
   itens: 8, item: 220, limites: 6, limite: 160, barras: 6, barraRotulo: 60, barraTexto: 24, tabCols: 3, tabLinhas: 8, tabCell: 40,
   foto: 2000, fotoData: 1500000, text: 280
 };
@@ -16,9 +16,10 @@ const ENUM = {
   formato: ['post', 'story'], textoModo: ['auto', 'claro', 'escuro'], posicao: ['base', 'topo'], tipo: ['texto', 'dado', 'lista', 'fonte']
 };
 const LAYOUT_ALIAS = { limpo: 'tipografico', tipografica: 'tipografico', 'tipográfico': 'tipografico', card: 'cartao', 'cartão': 'cartao' };
-const KNOWN_TOP = ['tipo', 'estilo', 'tema', 'layout', 'swatch', 'miolo', 'formato', 'textoModo', 'ajusteY', 'posicao', 'handle', 'credito', 'creditoNaArte', 'legenda', 'foto', 'fundo', 'capa', 'slides', 'v', 'schema'];
-const KNOWN_CAPA = ['tag', 'headline', 'sub', 'rodape'];
-const KNOWN_SLIDE = { texto: ['tipo', 'tag', 'titulo', 'corpo', 'foto', 'rodape'], dado: ['tipo', 'tag', 'numero', 'rotulo', 'barras', 'tabela', 'corpo', 'rodape'], lista: ['tipo', 'tag', 'titulo', 'itens', 'rodape'], fonte: ['tipo', 'tag', 'titulo', 'citacao', 'limites', 'cta', 'rodape'] };
+const KNOWN_TOP = ['tipo', 'estilo', 'tema', 'layout', 'swatch', 'miolo', 'formato', 'textoModo', 'ajusteY', 'posicao', 'handle', 'credito', 'creditoNaArte', 'legenda', 'foto', 'capa', 'slides', 'v', 'schema'];
+const KNOWN_CAPA = ['tag', 'headline', 'sub', 'rodape', 'profundidade'];
+const PROF_ESTILOS = ['fundo', 'contorno', 'hud'];
+const KNOWN_SLIDE = { texto: ['tipo', 'tag', 'titulo', 'corpo', 'foto', 'foto_url', 'foto_falhou', 'sem_foto_intencional', 'cena', 'rodape', 'profundidade'], dado: ['tipo', 'tag', 'numero', 'rotulo', 'barras', 'tabela', 'corpo', 'rodape'], lista: ['tipo', 'tag', 'titulo', 'itens', 'rodape'], fonte: ['tipo', 'tag', 'titulo', 'citacao', 'limites', 'cta', 'rodape'] };
 
 // ---------- base64url (UTF-8)
 function b64urlDecode(s) {
@@ -98,25 +99,45 @@ function normPhoto(r, v) {
   v = v.trim();
   if (/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/i.test(v)) { if (v.length > LIM.fotoData) { r.warnings.push('foto: data URL grande demais (máx. 1,5 MB), ignorada'); return ''; } return v; }
   if (/^https:\/\//i.test(v) && v.length <= LIM.foto) return v;
-  r.warnings.push('foto: só aceito URL https:// ou data:image/(png|jpeg|webp);base64; ignorada'); return '';
+  if (/^\/midia\/[A-Za-z0-9._-]+$/.test(v)) return v; // foto local do Ême, mesma origem
+  if (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/midia\/[A-Za-z0-9._-]+$/i.test(v)) return v;
+  r.warnings.push('foto: só aceito URL https://, /midia/ local ou data:image/(png|jpeg|webp);base64; ignorada'); return '';
 }
-// v1.10 · fundo de textura (só o motor local de imagens desenha; no navegador comum é ignorado e o post sai liso).
-// Aceita o PEDIDO ("auto", "grafite-abstrato", "material/madeira", um id ou { preset, variante, acento, indice, arquivo, id })
-// e o RESOLVIDO pelo motor ({ itens: [{ id, tema, veu }] }). Nada aqui lê arquivo: o motor escolhe na biblioteca dele.
-const FUNDO_ID = /^[a-z0-9][a-z0-9._-]{2,90}$/;
-function normFundo(r, v) {
-  if (v == null || v === '' || v === false) return undefined;
-  if (typeof v === 'string') { v = v.trim(); if (v.length <= 90 && /^[A-Za-z0-9._\/-]+$/.test(v) && v.indexOf('..') < 0) return v; r.warnings.push('fundo: nome inválido, ignorado'); return undefined; }
-  if (isObj(v) && Array.isArray(v.itens)) {
-    const itens = v.itens.slice(0, 4).filter((i) => isObj(i) && typeof i.id === 'string' && FUNDO_ID.test(i.id) && (i.tema === 'escuro' || i.tema === 'claro') && typeof i.veu === 'number' && i.veu >= 0 && i.veu <= 0.8).map((i) => ({ id: i.id, tema: i.tema, veu: Math.round(i.veu * 100) / 100 }));
-    return itens.length ? { itens } : undefined;
+// Profundidade (v1.11): efeito montado dentro da foto da tela, igual para qualquer tema.
+// { estilo: fundo|contorno|hud, palavra (até 12), recorte_url (PNG do sujeito, mesma foto), escurecer 0..0.7, y 0..0.5 }
+// Sem recorte_url ou com estilo inválido o campo é descartado e a tela fica normal (nunca erro).
+function normProfundidade(r, path, raw) {
+  if (raw == null || raw === '') return null;
+  if (!isObj(raw)) { r.warnings.push(path + ': esperava objeto, ignorado'); return null; }
+  warnUnknown(r, path, raw, ['estilo', 'palavra', 'recorte_url', 'escurecer', 'y']);
+  const estilo = String(raw.estilo == null ? '' : raw.estilo).trim().toLowerCase();
+  if (PROF_ESTILOS.indexOf(estilo) < 0) { r.warnings.push(path + '.estilo: "' + (raw.estilo == null ? '' : raw.estilo) + '" não existe (use ' + PROF_ESTILOS.join(' | ') + '); a tela fica normal'); return null; }
+  const recorte = normPhoto(r, raw.recorte_url);
+  if (!recorte) { r.warnings.push(path + '.recorte_url: falta o recorte do sujeito (PNG com transparência); a tela fica normal'); return null; }
+  const o = { estilo, recorte_url: recorte };
+  if (estilo !== 'hud') {
+    const pal = str(r, path + '.palavra', raw.palavra, 12);
+    if (!pal) { r.warnings.push(path + '.palavra: falta a palavra que fica atrás do sujeito; a tela fica normal'); return null; }
+    o.palavra = pal;
   }
-  if (isObj(v)) {
-    const o = {}; ['preset', 'variante', 'acento', 'arquivo', 'id'].forEach((k) => { if (typeof v[k] === 'string' && v[k].length <= 120 && /^[A-Za-z0-9._\/-]+$/.test(v[k]) && v[k].indexOf('..') < 0) o[k] = v[k]; });
-    if (Number.isInteger(v.indice) && v.indice >= 0 && v.indice < 1000) o.indice = v.indice;
-    return Object.keys(o).length ? o : undefined;
-  }
-  r.warnings.push('fundo: use "auto", um nome de fundo ou um objeto, ignorado'); return undefined;
+  if (raw.escurecer != null && raw.escurecer !== '') { const e = num(raw.escurecer); if (isFinite(e)) { o.escurecer = Math.max(0, Math.min(0.7, e)); if (o.escurecer !== e) r.warnings.push(path + '.escurecer: limitado a 0..0.7'); } else r.warnings.push(path + '.escurecer: não é número, usei o padrão'); }
+  if (raw.y != null && raw.y !== '') { const y = num(raw.y); if (isFinite(y)) { o.y = Math.max(0, Math.min(0.5, y)); if (o.y !== y) r.warnings.push(path + '.y: limitado a 0..0.5'); } else r.warnings.push(path + '.y: não é número, usei a posição automática'); }
+  return o;
+}
+// CTA da pílula: máx. 34 caracteres, cortando em fronteira de palavra e
+// sem deixar conector pendurado ("...com quem" fora). Frase longa do
+// modelo encurta aqui em vez de estourar a pílula na arte (tema XT incl.).
+const CTA_MAX = 34;
+function encurtarCta(v) {
+  let s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  if (s.length <= CTA_MAX) return s;
+  s = s.slice(0, CTA_MAX + 1);
+  const corte = s.lastIndexOf(' ');
+  s = (corte > 0 ? s.slice(0, corte) : s.slice(0, CTA_MAX)).trim();
+  const conectores = ['e', 'com', 'quem', 'para', 'pra', 'de', 'do', 'da', 'dos', 'das', 'no', 'na', 'nos', 'nas', 'o', 'a', 'os', 'as', 'um', 'uma', 'ao', 'à', 'em', 'que', 'seu', 'sua'];
+  let palavras = s.split(' ');
+  while (palavras.length > 2 && conectores.indexOf(palavras[palavras.length - 1].toLowerCase().replace(/[^a-zà-ÿ]/gi, '')) >= 0) palavras.pop();
+  return palavras.join(' ').replace(/[\s,;:]+$/, '');
 }
 function normSlide(r, raw, i) {
   const p = 'slides[' + i + ']';
@@ -126,7 +147,21 @@ function normSlide(r, raw, i) {
   warnUnknown(r, p, raw, KNOWN_SLIDE[tipo]);
   const o = { tipo, tag: str(r, p + '.tag', raw.tag, LIM.tag) };
   if (raw.rodape != null) o.rodape = str(r, p + '.rodape', raw.rodape, LIM.rodape);
-  if (tipo === 'texto') { o.titulo = str(r, p + '.titulo', raw.titulo, LIM.titulo); o.corpo = str(r, p + '.corpo', raw.corpo, LIM.corpo, { multiline: true }); o.foto = raw.foto !== false; }
+  if (tipo === 'texto') {
+    o.titulo = str(r, p + '.titulo', raw.titulo, LIM.titulo);
+    o.corpo = str(r, p + '.corpo', raw.corpo, LIM.corpo, { multiline: true });
+    o.foto = raw.foto !== false;
+    // Foto distinta desta tela (nunca a da capa repetida): mesma validação
+    // da foto da capa. Sem foto_url válido, a tela fica sem foto própria.
+    if (raw.foto_url != null && raw.foto_url !== '') {
+      const fu = normPhoto(r, raw.foto_url);
+      if (fu) { o.foto_url = fu; o.foto = true; }
+    }
+    if (raw.cena != null && raw.cena !== '') o.cena = str(r, p + '.cena', raw.cena, LIM.cena);
+    { const pf = normProfundidade(r, p + '.profundidade', raw.profundidade); if (pf) o.profundidade = pf; }
+    if (raw.foto_falhou === true && !o.foto_url) o.foto_falhou = true;
+    if (raw.sem_foto_intencional === true) { o.sem_foto_intencional = true; o.foto = false; delete o.foto_url; }
+  }
   if (tipo === 'dado') {
     o.numero = str(r, p + '.numero', raw.numero, LIM.numero); o.rotulo = str(r, p + '.rotulo', raw.rotulo, LIM.rotulo);
     o.barras = arr(r, p + '.barras', raw.barras, LIM.barras, (b, j) => {
@@ -150,7 +185,7 @@ function normSlide(r, raw, i) {
     o.corpo = str(r, p + '.corpo', raw.corpo, LIM.corpo, { multiline: true });
   }
   if (tipo === 'lista') { o.titulo = str(r, p + '.titulo', raw.titulo, LIM.titulo); o.itens = arr(r, p + '.itens', raw.itens, LIM.itens, (x, j) => str(r, p + '.itens[' + j + ']', x, LIM.item)); }
-  if (tipo === 'fonte') { o.titulo = str(r, p + '.titulo', raw.titulo, LIM.titulo, { def: 'De onde vem *isso*' }); o.citacao = str(r, p + '.citacao', raw.citacao, LIM.citacao, { multiline: true }); o.limites = arr(r, p + '.limites', raw.limites, LIM.limites, (x, j) => str(r, p + '.limites[' + j + ']', x, LIM.limite)); o.cta = str(r, p + '.cta', raw.cta, LIM.cta, { def: 'Salve e envie pra um colega' }); }
+  if (tipo === 'fonte') { o.titulo = str(r, p + '.titulo', raw.titulo, LIM.titulo, { def: 'De onde vem *isso*' }); o.citacao = str(r, p + '.citacao', raw.citacao, LIM.citacao, { multiline: true }); o.limites = arr(r, p + '.limites', raw.limites, LIM.limites, (x, j) => str(r, p + '.limites[' + j + ']', x, LIM.limite)); o.cta = encurtarCta(str(r, p + '.cta', raw.cta, 80, { def: 'Salva e leva pro retorno' })); }
   return o;
 }
 // type: 'cartao' | 'carrossel'. Devolve { ok, spec, warnings, errors }.
@@ -164,12 +199,13 @@ function normalizeSpec(type, raw) {
   if (!isObj(raw.capa)) { r.errors.push('falta "capa" (objeto com tag, headline, sub, rodape)'); return Object.assign(r, { ok: false, spec: null }); }
   warnUnknown(r, '', raw, KNOWN_TOP); warnUnknown(r, 'capa', raw.capa, KNOWN_CAPA);
   const capa = { tag: str(r, 'capa.tag', raw.capa.tag, LIM.tag), headline: str(r, 'capa.headline', raw.capa.headline, LIM.headline), sub: str(r, 'capa.sub', raw.capa.sub, LIM.sub), rodape: str(r, 'capa.rodape', raw.capa.rodape, LIM.rodape) };
+  { const pf = normProfundidade(r, 'capa.profundidade', raw.capa.profundidade); if (pf) capa.profundidade = pf; }
   if (!capa.headline) r.warnings.push('capa.headline vazio: a manchete precisa ser escrita antes de exportar');
   const spec = {
     estilo: 'ofit', layout: en(r, 'layout', LAYOUT_ALIAS[String(raw.layout || '').toLowerCase()] || raw.layout, ENUM.layout, type === 'cartao' ? 'cartao' : 'sobre'),
     swatch: en(r, 'swatch', raw.swatch, ENUM.swatch, 'grafite'), miolo: en(r, 'miolo', raw.miolo, ENUM.miolo, 'claro', { escuro: 'grafite' }), formato: en(r, 'formato', raw.formato, ENUM.formato, 'post'),
     textoModo: en(r, 'textoModo', raw.textoModo, ENUM.textoModo, 'auto'), ajusteY: 0, handle: str(r, 'handle', raw.handle, LIM.handle) || '@webdiet.com.br',
-    credito: str(r, 'credito', raw.credito, LIM.credito), creditoNaArte: raw.creditoNaArte === true, capa, slides: []
+    credito: /draw\s?things/i.test(String(raw.credito || '')) ? '' : str(r, 'credito', raw.credito, LIM.credito), creditoNaArte: raw.creditoNaArte === true, capa, slides: []
   };
   if (raw.ajusteY != null) { const a = num(raw.ajusteY); if (isFinite(a)) { spec.ajusteY = Math.max(-15, Math.min(15, Math.round(a))); if (spec.ajusteY !== Math.round(a)) r.warnings.push('ajusteY: limitado a -15..15'); } else r.warnings.push('ajusteY: não é número, usei 0'); }
   // Legenda completa do post (opcional): quando presente, o botão Publicar usa
@@ -185,10 +221,9 @@ function normalizeSpec(type, raw) {
   } else if (Array.isArray(raw.slides) && raw.slides.length) r.warnings.push('slides: ignorado no Post com cartão (use #carrossel)');
   if (raw.tema != null && raw.tema !== '') { const tm = en(r, 'tema', raw.tema, ENUM.tema, 'webdiet'); if (tm !== 'webdiet') spec.tema = tm; }
   if (spec.layout === 'blocos' && !spec.tema) { spec.layout = type === 'cartao' ? 'cartao' : 'sobre'; r.warnings.push('layout "blocos" é de um tema protegido; usei "' + spec.layout + '"'); }
-  if (spec.tema && spec.tema !== 'webdiet' && (raw.miolo == null || raw.miolo === '')) spec.miolo = 'grafite'; // tema protegido: miolo escuro por padrão (claro só se o spec pedir)
-  { const fundo = normFundo(r, raw.fundo); if (fundo !== undefined) spec.fundo = fundo; }
   const foto = normPhoto(r, raw.foto);
-  return Object.assign(r, { ok: true, spec, foto, mioloInformado: raw.miolo != null && raw.miolo !== '' });
+  if (foto && spec.layout === 'tipografico') { spec.layout = 'sobre'; r.warnings.push('layout: com foto, tipográfico virou Sobre a foto'); }
+  return Object.assign(r, { ok: true, spec, foto });
 }
 
 // ---------- Texto no Traço: parâmetros simples (?text=&theme=...) ou { spec: "{...}" } com as mesmas chaves
@@ -215,6 +250,6 @@ function checkSpecUrl(u) {
 }
 
 function typeOf(x) { return ALIAS[String(x == null ? '' : x).toLowerCase()] || null; }
-const api = { typeOf, TYPES, LIM, ENUM, b64urlEncode, b64urlDecode, encodeSpec, decodeSpec, parseRoute, normalizeSpec, normalizeTexto, checkSpecUrl };
+const api = { encurtarCta, CTA_MAX, typeOf, TYPES, LIM, ENUM, b64urlEncode, b64urlDecode, encodeSpec, decodeSpec, parseRoute, normalizeSpec, normalizeTexto, checkSpecUrl };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.WDSpec = api;
 })(typeof window !== 'undefined' ? window : globalThis);

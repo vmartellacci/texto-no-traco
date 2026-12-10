@@ -116,3 +116,17 @@ Tamanho: um carrossel de 5 slides vira ~3,3 mil caracteres (cabe em URL de naveg
 
 ## Armazenamento no aparelho (para quem integra)
 `tnt.gen.v1` (cartão/carrossel), `tnt.gen.v1.img.<tipo>` (foto), `tnt.gen.v1.bak` (versão anterior), `tnt.project.v1` (Texto no Traço). Nada sai do aparelho, exceto a busca de fotos livres (Openverse e Wikimedia Commons).
+
+## Profundidade (v1.11, opcional)
+
+Campo `profundidade` na `capa` e nos slides `texto`. O efeito é montado dentro da foto, por isso vale para qualquer tema (WebDiet e VivioMed) sem mexer no pack.
+
+```json
+"profundidade": { "estilo": "fundo", "palavra": "NUTRIÇÃO", "recorte_url": "/midia/sujeito-1.png", "escurecer": 0.38, "y": 0.1 }
+```
+
+- `estilo`: `fundo` (palavra atrás do sujeito), `contorno` (palavra vazada atrás), `hud` (cartões de dashboard, sem palavra).
+- `palavra`: até 12 caracteres (obrigatória em fundo e contorno).
+- `recorte_url`: PNG do sujeito com transparência, da mesma foto. Gerado por `POST /api/midia/editorial` (`{cena, preset, formato, seed}` com preset retrato|objeto|flatlay|ambiente), que devolve `foto` e `recorte`.
+- `escurecer` 0..0.7 e `y` 0..0.5 são opcionais.
+- Estilo inválido, sem recorte ou sem palavra: o campo é descartado com aviso e a tela fica normal.

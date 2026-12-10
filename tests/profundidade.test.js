@@ -1,0 +1,16 @@
+const assert = require('assert');
+const S = require('../spec.js');
+const base = (pf) => ({ capa: { tag: 'a', headline: 'h', sub: 's', rodape: 'r', profundidade: pf }, slides: [{ tipo: 'texto', titulo: 't', corpo: 'c', profundidade: pf }] });
+let r = S.normalizeSpec('carrossel', base({ estilo: 'fundo', palavra: 'NUTRIÇÃO', recorte_url: '/midia/x.png' }));
+assert.strictEqual(r.spec.capa.profundidade.estilo, 'fundo');
+assert.strictEqual(r.spec.slides[0].profundidade.palavra, 'NUTRIÇÃO');
+r = S.normalizeSpec('carrossel', base({ estilo: 'hud', recorte_url: '/midia/y.png', escurecer: 9, y: -1 }));
+assert.strictEqual(r.spec.capa.profundidade.escurecer, 0.7);
+assert.strictEqual(r.spec.capa.profundidade.y, 0);
+r = S.normalizeSpec('carrossel', base({ estilo: 'zzz', recorte_url: '/midia/x.png' }));
+assert.ok(!r.spec.capa.profundidade && r.warnings.length);
+r = S.normalizeSpec('carrossel', base({ estilo: 'fundo', palavra: 'X', recorte_url: 'javascript:alert(1)' }));
+assert.ok(!r.spec.slides[0].profundidade);
+r = S.normalizeSpec('carrossel', base({ estilo: 'contorno', recorte_url: '/midia/x.png' }));
+assert.ok(!r.spec.slides[0].profundidade, 'sem palavra volta ao normal');
+console.log('profundidade tests OK');
