@@ -3,6 +3,29 @@
 (function () {
 'use strict';
 const $ = (s) => document.querySelector(s), $$ = (s) => Array.prototype.slice.call(document.querySelectorAll(s));
+// Diálogos próprios: a janela nativa do app da mesa (WKWebView) não trata confirm()/prompt()
+// e devolve "não" em silêncio, o que fazia o Publicar parar sem aviso. Estes rodam na própria página.
+const tntAsk = (msg, opt) => new Promise((resolve) => {
+  opt = opt || {};
+  const ov = document.createElement('div');
+  ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+  ov.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(18,20,24,.55);display:flex;align-items:center;justify-content:center;padding:20px';
+  const box = document.createElement('div');
+  box.style.cssText = 'background:#fff;color:#121418;border-radius:20px;max-width:460px;width:100%;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.35);font:500 16px/1.45 system-ui,sans-serif';
+  const p = document.createElement('div'); p.style.cssText = 'white-space:pre-wrap;margin-bottom:14px'; p.textContent = msg; box.appendChild(p);
+  let inp = null;
+  if (opt.input != null) { inp = document.createElement('textarea'); inp.value = opt.input; inp.rows = 3; inp.style.cssText = 'width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid #ccc;font:inherit;margin-bottom:14px'; box.appendChild(inp); }
+  const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap';
+  const done = (v) => { ov.remove(); resolve(v); };
+  const no = document.createElement('button'); no.type = 'button'; no.textContent = opt.no || 'Cancelar';
+  no.style.cssText = 'min-height:46px;padding:0 20px;border-radius:999px;border:1.5px solid #121418;background:#fff;color:#121418;font:700 15px system-ui';
+  const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = opt.ok || 'Confirmar';
+  ok.style.cssText = 'min-height:46px;padding:0 20px;border-radius:999px;border:0;background:#121418;color:#C6F432;font:700 15px system-ui';
+  no.onclick = () => done(inp ? null : false); ok.onclick = () => done(inp ? inp.value : true);
+  row.appendChild(no); row.appendChild(ok); box.appendChild(row); ov.appendChild(box); document.body.appendChild(ov);
+  (inp || ok).focus();
+});
+window.TNTAsk = tntAsk;
 const toast = (m, ms, err) => { if (window.TNT && window.TNT.toast) window.TNT.toast(m, ms, err); };
 // Recarregar sozinho quando o app muda no disco: só com versão nova de
 // verdade e tela ociosa. Digitando, publicando ou exportando, espera.
@@ -159,7 +182,7 @@ const Gen = (function () {
   }
   const summary = (s) => String(s.titulo || s.numero || s.citacao || s.tag || '').replace(/\*/g, '').slice(0, 60);
   // ---- profundidade (v1.11): texto atrás/contornado ou dashboard, com foto + recorte gerados no Mac
-  const PROF_OPTS = [['', 'Normal (foto sem efeito)'], ['fundo', 'Texto atrás da pessoa'], ['contorno', 'Texto vazado atrás da pessoa'], ['hud', 'Dashboard de tecnologia']];
+  const PROF_OPTS = [['', 'Normal (foto sem efeito)'], ['auto', 'Automático (o motor decide)'], ['fundo', 'Texto atrás da pessoa'], ['contorno', 'Texto vazado atrás da pessoa'], ['hud', 'Dashboard de tecnologia']];
   const PROF_PRESETS = [['retrato', 'Pessoas / consultório'], ['objeto', 'Objeto em close'], ['flatlay', 'Mesa vista de cima'], ['ambiente', 'Ambiente']];
   let capaCena = '';
   async function gerarEditorial(cena, preset, onMsg) {
@@ -189,7 +212,8 @@ const Gen = (function () {
     const st = mk('div', 'note'); st.setAttribute('role', 'status');
     const wp = lab('Palavra grande (atrás da pessoa)', pal), wc = lab('Cena da foto', cena), wr = lab('Tipo de foto', pre);
     const info = () => {
-      const e = sel.value; wp.hidden = !e || e === 'hud';
+      const e = sel.value; wp.hidden = !e || e === 'hud'; wc.hidden = wr.hidden = btn.hidden = !e || e === 'auto';
+      if (e === 'auto') { st.textContent = (holder.profundidade && holder.profundidade.decisao) || 'Automático: o motor recorta a foto atual, escolhe a palavra da manchete e a posição. Pode escrever uma palavra para forçar.'; return; }
       st.textContent = !e ? '' : (pf.recorte_url || (holder.profundidade && holder.profundidade.recorte_url)) ? 'Foto com recorte pronta. Pode trocar a palavra ou gerar outra.' : 'Falta gerar a foto com recorte: sem ela a tela fica normal.';
     };
     const salvar = () => {
@@ -198,7 +222,7 @@ const Gen = (function () {
       else { holder.profundidade = Object.assign({}, holder.profundidade || {}, { estilo: e, palavra: pal.value.trim().toUpperCase().slice(0, 12) }); if (e === 'hud') delete holder.profundidade.palavra; }
       info(); schedule();
     };
-    sel.onchange = () => { salvar(); wc.hidden = wr.hidden = btn.hidden = !sel.value; };
+    sel.onchange = () => { salvar(); info(); if (sel.value === 'auto') { schedule(); [1800, 4500, 9000].forEach((t) => setTimeout(info, t)); } };
     pal.oninput = salvar;
     cena.oninput = () => setCena(cena.value);
     btn.onclick = async () => {
@@ -246,7 +270,7 @@ const Gen = (function () {
       card.querySelector('.t').onclick = () => { openIdx = openIdx === i ? -1 : i; cur = i + 1; buildSlides(); draw(); const c2 = $$('#gSlides .gsl')[i]; if (c2 && openIdx === i) c2.scrollIntoView({ block: 'nearest' }); };
       card.querySelector('[data-a=up]').onclick = () => { if (i > 0) { const a = spec.slides; [a[i - 1], a[i]] = [a[i], a[i - 1]]; openIdx = i - 1; cur = i; buildSlides(); schedule(); } };
       card.querySelector('[data-a=dn]').onclick = () => { const a = spec.slides; if (i < a.length - 1) { [a[i + 1], a[i]] = [a[i], a[i + 1]]; openIdx = i + 1; cur = i + 2; buildSlides(); schedule(); } };
-      card.querySelector('[data-a=rm]').onclick = () => { if (!confirm('Remover este slide?')) return; spec.slides.splice(i, 1); openIdx = -1; cur = Math.min(cur, spec.slides.length); buildSlides(); schedule(); };
+      card.querySelector('[data-a=rm]').onclick = async () => { if (!(await tntAsk('Remover este slide?', { ok: 'Remover' }))) return; spec.slides.splice(i, 1); openIdx = -1; cur = Math.min(cur, spec.slides.length); buildSlides(); schedule(); };
       box.appendChild(card);
     });
     if (!spec.slides.length) box.innerHTML = '<p class="note" style="margin:0 0 10px">Nenhum slide ainda. Adicione abaixo: a capa já é o primeiro.</p>';
@@ -368,14 +392,14 @@ const Gen = (function () {
     });
     return out;
   }
-  function preflight() {
+  async function preflight() {
     if (!String((spec.capa || {}).headline || '').trim()) { toast('escreva a manchete primeiro', 2800, true); cur = 0; showTab('texto'); window.scrollTo(0, 0); setTimeout(() => { try { $('#gHead').focus(); } catch (e) {} }, 80); return false; }
     const ph = placeholders();
-    if (ph.length && !confirm('Ainda há textos de modelo (' + ph.join(', ') + ').\nExportar mesmo assim?')) return false;
+    if (ph.length && !(await tntAsk('Ainda há textos de modelo (' + ph.join(', ') + ').\nExportar mesmo assim?', { ok: 'Exportar mesmo assim' }))) return false;
     return true;
   }
-  function loadExample() {
-    if (!livePristine()) { if (!confirm('Substituir o carrossel atual pelo exemplo?\nO atual fica guardado: dá para restaurar na tela inicial.')) return; saveStore(); stash(type); }
+  async function loadExample() {
+    if (!livePristine()) { if (!(await tntAsk('Substituir o carrossel atual pelo exemplo?\nO atual fica guardado: dá para restaurar na tela inicial.', { ok: 'Substituir' }))) return; saveStore(); stash(type); }
     const X = XT(), ex = X && X.meta && X.meta.example; // o tema protegido pode trazer o exemplo dele; sem ele, vale o WebDiet
     spec = Object.assign(defaults('carrossel'), clone(ex || EXAMPLE)); if (X && X.meta && X.meta.handle && legacyH(spec.handle)) spec.handle = X.meta.handle; spec.formato = 'post'; syncUI(); buildSlides(); jsonOut(); cur = 0; schedule(); toast('Exemplo carregado. Troque os textos e escolha uma foto na aba Foto.', 3600);
   }
@@ -388,7 +412,7 @@ const Gen = (function () {
   function closeSheet() { $('#gsheet').classList.remove('on'); $('#gGal').innerHTML = ''; $('#gDlLinks').innerHTML = ''; urls.forEach((u) => setTimeout(() => URL.revokeObjectURL(u), 60000)); urls = []; }
   let files = [];
   async function exportAll() {
-    if (!preflight()) return;
+    if (!(await preflight())) return;
     const btn = $('#gExport'); btn.disabled = true; const old = btn.textContent; btn.textContent = 'Gerando…';
     try {
       await WD.loadFonts(); outs = await WD.renderAll(exportSpec(), photo); blobs = [];
@@ -519,10 +543,10 @@ const Gen = (function () {
     }
     const conta = contaDoTema(spec.tema);
     const handle = (window.TNTIg && window.TNTIg.handleOf) ? window.TNTIg.handleOf(conta) : '@vivio.med';
-    if (spec.publicado && !confirm('Este post já foi publicado. Publicar de novo, como um post novo?')) return;
-    if (!confirm('Publicar esta peça em ' + handle + '?\n\nConfira a arte e a legenda. Nada publica sem esse toque.')) return;
+    if (spec.publicado && !(await tntAsk('Este post já foi publicado. Publicar de novo, como um post novo?', { ok: 'Publicar de novo' }))) return;
+    if (!(await tntAsk('Publicar esta peça em ' + handle + '?\n\nConfira a arte e a legenda. Nada publica sem esse toque.', { ok: 'Publicar em ' + handle }))) return;
     if (!(typeof spec.legenda === 'string' && spec.legenda.trim()) &&
-        !confirm('Esta peça está sem legenda completa.\n\nPublicar só com a manchete e o subtítulo?')) return;
+        !(await tntAsk('Esta peça está sem legenda completa.\n\nPublicar só com a manchete e o subtítulo?', { ok: 'Publicar assim' }))) return;
     if (!preflight()) return;
     publishing = true; pubError = null; publishStage = 'Preparando as telas…'; syncPublish();
     const snap = { type, spec: clone(spec), photo }; // foto do clique: trocar de tela no meio não mistura projetos
@@ -678,7 +702,7 @@ const Gen = (function () {
     $('#gExample').onclick = loadExample;
     $$('#gTema button').forEach((b) => { b.onclick = () => setTema(b.dataset.v); });
     $('#gVmLock').onclick = () => window.TNTVault && window.TNTVault.lock();
-    $('#gNovo').onclick = () => { if (!livePristine()) { if (!confirm('Recomeçar do zero?\nA versão atual fica guardada: dá para restaurar na tela inicial.')) return; saveStore(); stash(type); } spec = defaults(type); applyUnlockedToNew(); photo = null; photoSrc = ''; savePhoto(); $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1; syncUI(); buildSlides(); saveStore(); showTab('texto'); };
+    $('#gNovo').onclick = async () => { if (!livePristine()) { if (!(await tntAsk('Recomeçar do zero?\nA versão atual fica guardada: dá para restaurar na tela inicial.', { ok: 'Recomeçar' }))) return; saveStore(); stash(type); } spec = defaults(type); applyUnlockedToNew(); photo = null; photoSrc = ''; savePhoto(); $('#gRes').innerHTML = ''; $('#gBuscaSt').textContent = ''; cur = 0; openIdx = -1; syncUI(); buildSlides(); saveStore(); showTab('texto'); };
     $$('[data-gnext]').forEach((b) => { b.onclick = () => { let n = b.dataset.gnext; if (n === 'NEXT') n = type === 'carrossel' ? 'slides' : 'estilo'; showTab(n); window.scrollTo(0, 0); }; });
     $('#gExport').onclick = exportAll; $('#gShare').onclick = share; $('#gSheetClose').onclick = closeSheet;
     $('#gPublish').onclick = publish;
@@ -999,14 +1023,50 @@ const Ig = (function () {
     });
     if (note) { if (!(lastFeed.media || []).length) { note.hidden = false; note.textContent = 'Nenhum post publicado ainda.'; } else note.hidden = true; }
   }
+  // ---- painel analítico (leitura): alcance, visitas, engajamento e top posts da conta em foco
+  const insights = { viviomed: null, vicmartellacci: null }; const insLoading = {}; const insAt = { viviomed: 0, vicmartellacci: 0 };
+  async function fetchInsights(conta) { conta = contaOk(conta);
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 20000);
+    try {
+      if (!hasKey()) return { failed: true };
+      const r = await fetch(apiUrl('insights', conta), { method: 'GET', signal: ctl.signal, credentials: 'omit', headers: authHeaders() });
+      if (!r.ok) return { failed: true };
+      const j = await r.json(); return j && j.connected ? j : { failed: true };
+    } catch (e) { return { failed: true }; } finally { clearTimeout(to); }
+  }
+  async function loadInsights(force, conta) { conta = contaOk(conta || foco);
+    if (insLoading[conta] || !isConnected(conta)) return;
+    if (!force && insights[conta] && Date.now() - insAt[conta] < 5 * 60 * 1000) return;
+    insLoading[conta] = true; insights[conta] = await fetchInsights(conta); insLoading[conta] = false; insAt[conta] = Date.now(); drawPanel();
+  }
+  function drawPanel() {
+    const box = $('#igPanel'); if (!box) return;
+    const I = insights[foco], F = feeds[foco];
+    if (!I || I.failed) { box.hidden = !I; if (I) { $('#igKpis').innerHTML = ''; $('#igBars').innerHTML = ''; $('#igTop').textContent = 'Não consegui carregar as métricas agora. Toque em Verificar de novo.'; } return; }
+    box.hidden = false;
+    const n = (v) => (typeof v === 'number' ? v.toLocaleString('pt-BR') : '–');
+    const t = I.total7 || {}, p = (F && F.profile) || {};
+    const k = [['Seguidores', p.followers_count], ['Alcance · 7 dias', t.reach], ['Visitas ao perfil', t.profile_views], ['Contas engajadas', t.accounts_engaged]];
+    $('#igKpis').innerHTML = k.map((x) => '<div class="igkpi"><span>' + x[0] + '</span><b>' + n(x[1]) + '</b></div>').join('');
+    const d = Array.isArray(I.alcance_dia) ? I.alcance_dia : [], mx = Math.max(1, ...d.map((x) => x.v || 0));
+    $('#igBars').innerHTML = d.map((x) => '<i title="' + String(x.d).slice(5).split('-').reverse().join('/') + ': ' + n(x.v) + '" style="height:' + Math.max(2, Math.round((x.v || 0) / mx * 100)) + '%"><em>' + String(x.d).slice(8) + '</em></i>').join('');
+    const pi = I.posts_insights || {}, media = (F && F.media) || [];
+    const top = media.filter((m) => pi[m.id]).sort((a, b) => (pi[b.id].reach || 0) - (pi[a.id].reach || 0)).slice(0, 3);
+    const tp = $('#igTop'); tp.innerHTML = '';
+    if (!top.length) tp.textContent = 'Sem dados de posts ainda.';
+    top.forEach((m) => { const a = document.createElement('a'); a.href = /^https:\/\//.test(m.permalink || '') ? m.permalink : '#'; a.target = '_blank'; a.rel = 'noopener';
+      const x = pi[m.id]; const l = document.createElement('span'); l.textContent = (m.caption || '(sem legenda)').split('\n')[0].slice(0, 60);
+      const r = document.createElement('span'); r.textContent = n(x.reach) + ' alcance · ' + (x.saved || 0) + ' salvos · ' + (x.shares || 0) + ' env.'; a.appendChild(l); a.appendChild(r); tp.appendChild(a); });
+  }
+  function pickConta(conta) { foco = contaOk(conta); renderContas(); drawFeed(); drawPanel(); if (isConnected(foco)) { loadFeed(false, foco).then(() => loadInsights(false, foco)); } }
   // Apagar post publicado, pela nossa API (Worker /instagram/delete).
   // Confirmação sempre: vai para Excluídos recentes do Instagram (30 dias).
   let deleting = false;
   async function deletePost(m, btn) {
     if (deleting || !m || !m.id) return;
     const label = (m.caption || '').split('\n')[0].slice(0, 60); const contaDel = foco;
-    if (!confirm('Apagar este post de ' + CONTAS[contaDel].handle + '?' +
-      (label ? '\n\n“' + label + '”' : '') + '\n\nEle sai do feed e fica 30 dias em Excluídos recentes do Instagram.')) return;
+    if (!(await tntAsk('Apagar este post de ' + CONTAS[contaDel].handle + '?' +
+      (label ? '\n\n“' + label + '”' : '') + '\n\nEle sai do feed e fica 30 dias em Excluídos recentes do Instagram.', { ok: 'Apagar' }))) return;
     if (!hasKey()) { toast(NOKEY_MSG, 6000, true); return; }
     deleting = true; if (btn) { btn.disabled = true; btn.textContent = 'Apagando…'; }
     try {
@@ -1031,7 +1091,7 @@ const Ig = (function () {
     if (!force && Date.now() - lastFeedAt[conta] < AUTO_MIN && feeds[conta]) return feeds[conta];
     feedLoading[conta] = true;
     try { feeds[conta] = await fetchFeed(conta); } catch (e) { feeds[conta] = { failed: true }; }
-    feedLoading[conta] = false; lastFeedAt[conta] = Date.now(); drawFeed(); renderContas();
+    feedLoading[conta] = false; lastFeedAt[conta] = Date.now(); drawFeed(); renderContas(); drawPanel(); loadInsights(false, conta);
     return feeds[conta];
   }
   // 'nopub': conectado, mas o token não tem a permissão de publicar
@@ -1076,6 +1136,7 @@ const Ig = (function () {
       failed: !!(e && e.failed), nokey: !!(e && e.nokey) || !hasKey(), badkey: !!(e && e.badkey) });
   }
   function renderContas() {
+    Object.keys(CONTAS).forEach((c) => { const pb = $('#igPick-' + c); if (pb) pb.setAttribute('aria-selected', String(foco === c)); });
     Object.keys(CONTAS).forEach((conta) => {
       const e = estado[conta], st = stDe(conta), C = CONTAS[conta];
       const box = $('#igStatus-' + conta); if (box) box.className = 'cstatus ' + st + (foco === conta ? ' foco' : '');
@@ -1189,12 +1250,13 @@ const Ig = (function () {
   function wire() {
     if (wired) return; wired = true;
     Object.keys(CONTAS).forEach((conta) => {
-      const b = $('#igCheck-' + conta); if (b) b.onclick = () => { foco = conta; check(true); };
+      const pk = $('#igPick-' + conta); if (pk) pk.onclick = () => pickConta(conta);
+      const b = $('#igCheck-' + conta); if (b) b.onclick = () => { foco = conta; check(true); loadInsights(true, conta); };
       const a = $('#igConnect-' + conta); if (a) a.onclick = (ev) => startConnect(conta, ev);
       const box = $('#igStatus-' + conta);
       if (box) box.addEventListener('click', (ev) => {
         if (ev.target.closest('button,a')) return;
-        foco = conta; renderContas(); drawFeed(); if (isConnected(conta)) loadFeed(false, conta);
+        pickConta(conta);
       });
     });
     const sv = $('#igInviteSave'), inp = $('#igInviteInput');
@@ -1239,15 +1301,15 @@ const Shell = (function () {
   function show(t) {
     if (cur === 'cartao' || cur === 'carrossel') Gen.close();
     cur = t;
-    $('#picker').hidden = !!t; const vv = document.getElementById('view-video'); if (vv) vv.hidden = true;
+    if (window.TNTDash) window.TNTDash.hide(); $('#picker').hidden = !(t === 'criar'); const vv = document.getElementById('view-video'); if (vv) vv.hidden = true;
     $('#view-conectar').hidden = t !== 'conectar'; $('#view-instagram').hidden = t !== 'instagram'; $('#view-texto').hidden = t !== 'texto'; $('#view-gen').hidden = !(t === 'cartao' || t === 'carrossel');
     $('#typeBar').hidden = !t; $('#homeBtn').hidden = !t;
     $$('#typeBar button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.type === t)));
-    $('#typeBar').hidden = !t || t === 'conectar' || t === 'instagram';
+    $('#typeBar').hidden = !t || t === 'conectar' || t === 'instagram' || t === 'criar';
     const bn = (window.TNT && window.TNT.chromeName && window.TNT.chromeName()) || 'WebDiet';
     const bt = bn === 'Poesia Visual' ? bn : bn + ' posts';
-    document.title = t === 'conectar' ? 'Conectar com minha IA · ' + bt : t === 'instagram' ? 'Conectar Instagram · ' + bt : t ? TITLES[t] + ' · ' + bt : bt + ' · texto no traço';
-    if (t === 'conectar') Conn.render(); else if (t === 'instagram') Ig.render(); else if (t) { try { localStorage.setItem(LAST, t); } catch (e) {} } else { markContinue(); Ig.check(false); }
+    document.title = t === 'conectar' ? 'Conectar com minha IA · ' + bt : t === 'instagram' ? 'Conectar Instagram · ' + bt : t && TITLES[t] ? TITLES[t] + ' · ' + bt : bt + ' · texto no traço';
+    if (t === 'conectar') Conn.render(); else if (t === 'instagram') Ig.render(); else if (t) { try { localStorage.setItem(LAST, t); } catch (e) {} } else if (t === 'criar') { markContinue(); Ig.check(false); } else if (window.TNTDash) { window.TNTDash.show(); }
     Conn.syncCard(); Ig.syncCard();
     if (t === 'cartao' || t === 'carrossel') Gen.open(t);
     else if (window.TNT && window.TNT.applyBrowserTheme) { try { window.TNT.applyBrowserTheme(); } catch (e) {} } // ao voltar para Texto/Home/Conectar, a barra volta a seguir a marca
@@ -1273,6 +1335,7 @@ const Shell = (function () {
   async function route() {
     if (/^#\/?video\b/.test(location.hash || '')) { if (window.TNTVideo) window.TNTVideo.route(); return; }
     if (/^#\/?instagram\b/.test(location.hash || '')) { show('instagram'); return; }
+    if (/^#\/?criar\b/.test(location.hash || '')) { show('criar'); return; }
     if (Conn.takeInvite(location.hash) || /^#\/?conectar\b/.test(location.hash || '')) { show('conectar'); return; }
     const rt = WDSpec.parseRoute(location.hash, location.search);
     if (!rt.hasLink) { show(rt.type); return; }
@@ -1319,7 +1382,7 @@ const Shell = (function () {
   function init() {
     $$('.tcard').forEach((c) => { c.onclick = () => go(c.dataset.go); });
     $$('#typeBar button').forEach((b) => { b.onclick = () => go(b.dataset.type); });
-    $('#homeBtn').onclick = () => go(null);
+    $('#homeBtn').onclick = () => { if ((location.hash || '') === '' || location.hash === '#') show(null); else location.hash = ''; };
     const _cc=$('#connCard'); if(_cc) _cc.onclick = () => go('conectar');
     $('#igCard').onclick = () => go('instagram');
     window.addEventListener('hashchange', route);
