@@ -252,6 +252,7 @@ html.tnt-gate-boot #picker,html.tnt-gate-boot #brandBar{visibility:hidden}
 .gsl>.hd .t small{font-weight:400;color:var(--mute);font-size:12.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .gsl .ib{min-width:44px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#fff;font-weight:700;font-size:16px}
 .gsl .bd{padding:2px 12px 14px;display:none;flex-direction:column;gap:10px}
+.gprof{display:flex;flex-direction:column;gap:10px;margin-top:6px}.gprof select,.gprof textarea{width:100%}
 .gsl.open .bd{display:flex}
 .gsl label.f{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--mute);font-weight:700;letter-spacing:.04em;text-transform:uppercase}
 .gsl label.f input,.gsl label.f textarea{text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink)}
@@ -338,6 +339,25 @@ body.kb .gnav{display:none}
 .igdel:disabled{opacity:.5}
 .ccard .cstate{margin-left:auto;flex:0 0 auto;background:transparent;border:1px solid var(--ink);color:var(--ink);font:700 11px/1 var(--fb,inherit);letter-spacing:.08em;text-transform:uppercase;padding:7px 10px;border-radius:999px}
 .ccard .cstate.on{background:var(--lima);border-color:var(--lima)}
+/* ===== barra lateral de métricas: terceira coluna do grid, nunca sobre o conteúdo ===== */
+.metrics{display:none}
+@media(min-width:1180px){
+  .app{grid-template-columns:minmax(0,1fr) 440px 84px}
+  .metrics{display:flex;flex-direction:column;gap:8px;position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow:auto;scrollbar-width:none}
+  .metrics::-webkit-scrollbar{display:none}
+}
+.metrics .mtitle{font:700 9px/1 var(--fb);letter-spacing:.14em;text-transform:uppercase;color:var(--mute);text-align:center;padding:4px 0 2px}
+.metric{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:9px 6px 8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:66px;text-align:center}
+.metric .k{font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);font-weight:700;line-height:1.1;white-space:nowrap}
+.metric .v{font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1;white-space:nowrap;color:var(--ink)}
+.metric .v small{font-size:9px;font-weight:600;color:var(--mute);margin-left:1px}
+.metric .bar{width:100%;height:3px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:2px}
+.metric .bar i{display:block;height:100%;width:0;background:var(--ink);border-radius:99px;transition:width .4s ease,background .3s ease}
+.metric .s{font-size:9px;color:var(--mute);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.metric .dot{width:6px;height:6px;border-radius:50%;background:var(--coral);display:inline-block;margin-right:4px;vertical-align:1px}
+.metric.on .dot{background:#2F9E5B}
+.metric.hot .bar i{background:var(--coral)}
+.metric.hot .v{color:var(--coral)}
 .marcas-home{display:flex;gap:8px;margin:14px 0 4px}
 .marcas-home a{flex:1 1 0;text-decoration:none;text-align:center;border:1.5px solid var(--ink);border-radius:16px;padding:12px 8px;color:var(--ink);font:700 15px/1.15 var(--fb,inherit);background:var(--card,#fff)}
 .marcas-home a small{display:block;font-weight:500;font-size:11.5px;color:var(--mute);margin-top:3px}
@@ -363,9 +383,42 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
 <script>document.documentElement.classList.add('bootwait');setTimeout(function(){document.documentElement.classList.remove('bootwait')},4000);</script>
 </head>
 <body>
+<template id="tplMetrics">
+  <aside class="metrics" aria-label="Consumo do Mac e do Splash">
+    <div class="mtitle">sistema</div>
+    <div class="metric" data-m="splash" title="Estado do motor local">
+      <span class="k"><i class="dot"></i>Splash</span>
+      <span class="v" data-v="splash">—</span>
+      <span class="s" data-s="splash">verificando</span>
+    </div>
+    <div class="metric" data-m="ram" title="Memória RAM disponível no Mac">
+      <span class="k">RAM livre · GB</span>
+      <span class="v" data-v="ram">—</span>
+      <span class="bar"><i data-bar="ram"></i></span>
+      <span class="s" data-s="ram">de — GB</span>
+    </div>
+    <div class="metric" data-m="cpu" title="CPU total do Mac">
+      <span class="k">CPU · %</span>
+      <span class="v" data-v="cpu">—</span>
+      <span class="bar"><i data-bar="cpu"></i></span>
+      <span class="s" data-s="cpu">— núcleos</span>
+    </div>
+    <div class="metric" data-m="energia" title="Potência puxada da tomada ou da bateria">
+      <span class="k">ENERGIA · W</span>
+      <span class="v" data-v="energia">—</span>
+      <span class="bar"><i data-bar="energia"></i></span>
+      <span class="s" data-s="energia">medindo</span>
+    </div>
+    <div class="metric" data-m="tok" title="Velocidade da última geração do Splash">
+      <span class="k">tok/s</span>
+      <span class="v" data-v="tok">—</span>
+      <span class="s" data-s="tok">sem geração</span>
+    </div>
+  </aside>
+</template>
 <header class="top">
   <div class="brand" id="brand"><span class="dot" id="logoDot" role="img" aria-label="WebDiet"></span><b>WebDiet<em>posts</em></b></div>
-  <div class="right"><button class="homebtn" id="homeBtn" type="button" hidden aria-label="Voltar à escolha do tipo de post">⌂ Início</button><span class="badge" id="badge">v1.10</span></div>
+  <div class="right"><button class="homebtn" id="homeBtn" type="button" hidden aria-label="Voltar à escolha do tipo de post">⌂ Início</button><span class="badge" id="badge">v1.11</span></div>
   <nav id="brandBar" aria-label="Tema / marca do post">
     <button type="button" data-brand="viviomed" aria-pressed="false">VivioMed<small>@vivio.med</small></button>
     <button type="button" data-brand="webdiet" aria-pressed="false">WebDiet<small>@webdiet.com.br</small></button>
@@ -380,7 +433,7 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
 <section id="themeGate" class="gate" hidden aria-label="Escolha do tema">
   <p class="kicker"><i></i>texto no traço · estúdio local</p>
   <h1>Com qual <em>tema</em> vamos criar hoje?</h1>
-  <p class="glead">Escolha a marca do trabalho. O app abre só o que você precisa, e as IAs entram na hora certa: o Ollama quando houver conversa, o Draw Things quando você pedir imagem.</p>
+  <p class="glead">Escolha a marca do trabalho. O app abre só o que você precisa, e as IAs entram na hora certa: o Splash quando houver conversa, o Draw Things quando você pedir imagem.</p>
   <div class="ggrid" role="group" aria-label="Temas">
     <button class="gcard" type="button" data-gate-theme="webdiet" aria-label="Usar o tema WebDiet">
       <span class="gprev wd" aria-hidden="true"><span class="mock"><b><i></i>WebDiet</b><strong>1,09 kg</strong><span></span><span class="s"></span></span></span>
@@ -406,12 +459,13 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
 </section>
 <section id="picker" class="picker" hidden aria-label="Escolha o tipo de post">
   <h1>O que vamos <em>criar</em> hoje?</h1>
-  <p class="lead">Para qual marca? Um toque e o Ême já abre nela. O padrão é VivioMed; trocar vale só para a sessão.</p>
+  <p class="lead">Para qual marca? Um toque e o Ême já abre nela. A conversa de cada marca fica guardada neste Mac.</p>
   <nav class="marcas-home" aria-label="Marca do post">
     <a class="vm" href="chat-local.html?marca=viviomed">VivioMed<small>@vivio.med · padrão</small></a>
     <a class="wd" href="chat-local.html?marca=webdiet">WebDiet<small>@webdiet.com.br</small></a>
     <a class="rb" href="chat-local.html?marca=rabisco">Rabisco<small>@vicmartellacci · pessoal</small></a>
   </nav>
+  <a class="ccard" id="producaoCard" href="producao.html" style="text-decoration:none;border:1.5px solid #C6F432"><span class="ic">🎬</span><div><h2>Acompanhar produção ao vivo</h2><p>Veja a peça nascendo no seu Mac: etapa real, motor em uso, quadros saindo e o vídeo tocável quando fechar. Rabisco, VivioMed e WebDiet, tudo nesta tela.</p></div><span class="cstate on">Ao vivo</span></a>
   <p class="lead" style="margin-top:16px">Ou monte você mesmo: escolha o tipo de post.</p>
   <div class="tgrid">
     <button class="tcard" data-go="texto" type="button">
@@ -440,21 +494,19 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
     </button>
   </div>
   <a class="ccard" id="chatLocalCard" href="chat-local.html" style="text-decoration:none"><span class="ic">◉</span><div><h2>Chat local · qualquer marca</h2><p>Converse aqui dentro com a IA do seu Mac: VivioMed, WebDiet ou Rabisco, um toque troca a marca. Ela busca, monta a peça e você aprova. Nada sai da máquina.</p></div><span class="cstate on">Local</span></a>
-  <button class="ccard" id="connCard" type="button"><span class="ic">✦</span><div><h2>Conectar com minha IA</h2><p>Claude, ChatGPT, Grok: mande o artigo pela IA e receba o post pronto aqui.</p></div><span class="cstate" id="connState" hidden>Endereço pronto</span></button>
   <button class="ccard" id="igCard" type="button"><span class="ic">◎</span><div><h2>Conectar Instagram</h2><p>Ligue a conta do Instagram da VivioMed para publicar os posts automaticamente.</p></div><span class="cstate" id="igState" hidden>Conectado</span></button>
   <p class="restore" id="restoreRow" hidden></p>
   <p class="foot">Dá para trocar de tipo a qualquer momento pela barra no topo. Rabisco é o tema <b>Nanquim (Victor)</b> em Texto no Traço, na aba Fundo → Tema.</p>
 </section>
 
 <section id="view-conectar" class="picker conn" hidden aria-label="Conectar com minha IA">
-  <h1>Conectar com a <em>sua IA</em></h1>
-  <p class="lead">Ligue o WebDiet no Claude, ChatGPT ou Grok uma vez. Depois é só pedir — o tema é VivioMed (só outro se você pedir); diga o tipo de post (carrossel, cartão ou texto no traço) e o visual (layout, variante e formato) — e ela devolve o link do post pronto e a legenda. Sem escolher o visual, ela varia a cada post.</p>
+  <h1>Produção <em>local</em></h1>
+  <p class="lead">VivioMed é tema deste app local: identidade aplicada aqui, foto no motor gráfico do seu Mac, produção acompanhável em producao.html. WebDiet é outro tema, só quando você pedir. Nada aqui exige conector ou reconexão para produzir.</p>
   <div id="cStatus" class="cstatus off" role="status">
     <span class="dot" aria-hidden="true"></span>
-    <div class="txt"><b id="cStatusTitle">MCP desligado — falta o convite</b><span id="cStatusSub">Abra o link de convite neste aparelho para ligar.</span></div>
+    <div class="txt"><b id="cStatusTitle">Produção local pronta</b><span id="cStatusSub">Tema VivioMed sempre; outro tema só se você pedir.</span></div>
     <button class="cbtn" id="cPing" type="button" disabled>Testar conexão</button>
   </div>
-  <p class="note" id="cMotor" hidden></p>
   <p id="cPingResult" class="cping" hidden></p>
   <div id="cNeed" class="need" hidden><b>Falta o seu convite.</b> O endereço de conexão é pessoal. Abra neste aparelho o link de convite que o Victor te mandou (ele termina em <code>#convite=…</code>) e esta tela mostra o seu endereço pronto.</div>
   <div id="cHave" class="urlbox" hidden>
@@ -462,14 +514,14 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
     <code id="cUrl"></code>
     <div class="row"><button class="big" id="cCopy" type="button">Copiar endereço</button><button class="ghost" id="cShow" type="button">Mostrar</button></div>
   </div>
-  <div class="ctabs" role="tablist" aria-label="Sua IA">
+  <div class="ctabs" hidden role="tablist" aria-label="Sua IA">
     <button role="tab" data-c="claude" aria-selected="true">Claude</button>
     <button role="tab" data-c="chatgpt" aria-selected="false">ChatGPT</button>
     <button role="tab" data-c="grok" aria-selected="false">Grok</button>
     <button role="tab" data-c="muse" aria-selected="false">Muse</button>
     <button role="tab" data-c="outros" aria-selected="false">Outros</button>
   </div>
-  <div class="cpanel" data-p="claude">
+  <div class="cpanel" hidden data-p="claude">
     <div class="act"><a class="pri" id="cClaude" href="#" target="_blank" rel="noopener">Adicionar ao Claude</a></div>
     <ol>
       <li>Toque em <b>Adicionar ao Claude</b>. O claude.ai abre a janela <b class="m">Add custom connector</b> já preenchida (entre na conta, se pedir).</li>
@@ -478,7 +530,7 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
     </ol>
     <p class="plan">Sem o botão: <b>Customize → Connectors → + Add → Add custom connector</b> e cole o endereço. Funciona no Pro e no Max. No Team ou Enterprise, quem adiciona é o Owner da conta.</p>
   </div>
-  <div class="cpanel" data-p="chatgpt" hidden>
+  <div class="cpanel" hidden data-p="chatgpt" hidden>
     <div class="act"><button class="pri" type="button" data-copy="url">1. Copiar endereço</button><a href="https://chatgpt.com/plugins" target="_blank" rel="noopener">2. Abrir Plugins</a></div>
     <ol>
       <li>No <b>chatgpt.com</b> (computador), em <b class="m">Plugins</b>, toque em <b class="m">+</b> → <b class="m">Add custom MCP server</b>. Não precisa ligar o Developer mode.</li>
@@ -488,7 +540,7 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
     </ol>
     <p class="plan">Só pela web: no app do celular dá para usar, mas não para adicionar. A OpenAI libera no Pro (ferramentas de leitura, que são todas as do WebDiet) e no Business, Enterprise e Edu (no Business, quem adiciona é admin ou owner). Se não aparecer <b>Add custom MCP server</b>, use o Claude.</p>
   </div>
-  <div class="cpanel" data-p="grok" hidden>
+  <div class="cpanel" hidden data-p="grok" hidden>
     <div class="act"><button class="pri" type="button" data-copy="url">1. Copiar endereço</button><a href="https://grok.com/connectors" target="_blank" rel="noopener">2. Abrir Conectores</a></div>
     <ol>
       <li>Em <b>grok.com/connectors</b>, toque em <b class="m">New Connector</b> → <b class="m">Custom</b>.</li>
@@ -497,7 +549,7 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
     </ol>
     <p class="plan">No Grok Business ou Enterprise, um admin precisa adicionar antes em console.x.ai → Connectors.</p>
   </div>
-  <div class="cpanel" data-p="muse" hidden>
+  <div class="cpanel" hidden data-p="muse" hidden>
     <p class="honest"><b>Sem caminho oficial.</b> O Muse, da Meta, não tem campo para servidor MCP e a ajuda da Meta não fala em MCP. Ele cria “Custom Connectors” quando você pede numa conversa. Guias de terceiros dizem que isso funciona com servidor MCP remoto, mas não conseguimos confirmar. Vale tentar, sem garantia.</p>
     <div class="act"><button class="pri" type="button" data-copy="muse">Tentar: copiar o pedido para o Muse</button></div>
     <p><b>Plano B, que sempre funciona:</b></p>
@@ -506,7 +558,7 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
       <li>Ela devolve um bloco JSON. Abra aqui <b class="m">Carrossel</b> → aba <b class="m">Slides</b> → <b class="m">Avançado: copiar ou colar o post (JSON)</b>, cole e toque em <b class="m">Aplicar</b> — o app abre o tipo certo sozinho (carrossel, cartão ou texto no traço), no tema que você escolheu.</li>
     </ol>
   </div>
-  <div class="cpanel" data-p="outros" hidden>
+  <div class="cpanel" hidden data-p="outros" hidden>
     <p><b>Cursor</b></p>
     <div class="act"><a class="pri" id="cCursor" href="#">Adicionar ao Cursor</a></div>
     <p><b>Claude Code</b> (terminal):</p><pre id="cCode"></pre>
@@ -515,7 +567,7 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
   </div>
   <div class="ctest">
     <h3>Teste agora</h3>
-    <p>Depois de conectar, copie este pedido e cole numa conversa nova. A IA pergunta o tipo de post (carrossel, cartão ou texto no traço) e o visual (layout, variante e formato) — o tema é VivioMed, só outro se você pedir — e, em 1 a 2 minutos, devolve o link do post pronto e a legenda.</p>
+    <p>Prompt de teste atualizado, fluxo local: copie e cole numa conversa nova.</p>
     <button class="big" id="cTest" type="button">Copiar prompt de teste</button>
   </div>
   <p class="fine" id="cFine">O endereço é como a senha do Wi-Fi: não poste em grupo nem em print. <button type="button" id="cForget" hidden>Remover o convite deste aparelho</button></p>
@@ -523,12 +575,19 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
 
 <section id="view-instagram" class="picker conn" hidden aria-label="Conectar Instagram">
   <h1>Conectar o <em>Instagram</em></h1>
-  <p class="lead">Ligue a conta do Instagram da VivioMed uma vez. Depois, os posts VivioMed poderão ser publicados automaticamente nela — sempre com a sua aprovação no app, depois de revisar.</p>
-  <div id="igStatus" class="cstatus off" role="status">
+  <p class="lead" id="igLead">Duas contas, um app: VivioMed publica em @vivio.med, Rabisco em @vicmartellacci. A conta segue o tema da peça e o botão Publicar diz onde vai sair — sempre com a sua aprovação, depois de revisar.</p>
+  <div id="igStatus-viviomed" class="cstatus off" role="status" title="Toque para ver o feed desta conta">
     <span class="dot" aria-hidden="true"></span>
-    <div class="txt"><b id="igStatusTitle">Instagram não conectado</b><span id="igStatusSub">Toque em Conectar Instagram e escolha a conta no Facebook.</span></div>
-    <button class="cbtn" id="igCheck" type="button">Verificar de novo</button>
+    <div class="txt"><b id="igTitle-viviomed">VivioMed · verificando…</b><span id="igSub-viviomed">Aguarde um instante.</span></div>
+    <button class="cbtn" id="igCheck-viviomed" type="button">Verificar de novo</button>
   </div>
+  <div class="act"><a class="pri" id="igConnect-viviomed" href="https://webdiet-mcp.vmartellacci.workers.dev/instagram/connect?conta=viviomed" target="_blank" rel="noopener">Conectar @vivio.med</a></div>
+  <div id="igStatus-vicmartellacci" class="cstatus off" role="status" title="Toque para ver o feed desta conta" style="margin-top:14px">
+    <span class="dot" aria-hidden="true"></span>
+    <div class="txt"><b id="igTitle-vicmartellacci">Rabisco · verificando…</b><span id="igSub-vicmartellacci">Aguarde um instante.</span></div>
+    <button class="cbtn" id="igCheck-vicmartellacci" type="button">Verificar de novo</button>
+  </div>
+  <div class="act"><a class="pri" id="igConnect-vicmartellacci" href="https://webdiet-mcp.vmartellacci.workers.dev/instagram/connect?conta=vicmartellacci" target="_blank" rel="noopener">Conectar @vicmartellacci</a></div>
   <div id="igProfile" hidden>
     <div class="igprof">
       <img id="igAvatar" alt="Foto de perfil do Instagram">
@@ -537,13 +596,19 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
     <div class="iggrid" id="igGrid"></div>
   </div>
   <p class="note" id="igFeedNote" hidden></p>
-  <div class="act"><a class="pri" id="igConnect" href="https://webdiet-mcp.vmartellacci.workers.dev/instagram/connect" target="_blank" rel="noopener">Conectar Instagram</a></div>
-  <ol>
-    <li>Toque em <b>Conectar Instagram</b>. O Facebook abre para você entrar e escolher a conta.</li>
-    <li>Escolha a <b>Página do Facebook ligada ao Instagram da VivioMed</b> e autorize o acesso.</li>
-    <li>Volte aqui e toque em <b>Verificar de novo</b>: o status mostra a conta conectada.</li>
+  <div id="igInvite" class="need" hidden>
+    <b>A integração continua no servidor.</b> Falta só salvar o convite neste aparelho para o app verificar e publicar. Cole o link de convite (ou só a chave) e toque em Salvar:
+    <div class="row" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+      <input id="igInviteInput" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Cole o link de convite aqui" style="flex:1;min-width:220px;padding:12px;border-radius:10px;border:1px solid #ccc;font-size:15px;background:#fff;color:#111">
+      <button class="big" id="igInviteSave" type="button">Salvar convite</button>
+    </div>
+  </div>
+  <ol id="igSteps">
+    <li>Toque em <b>Conectar</b> na conta que falta. O Facebook abre para você entrar e escolher a conta.</li>
+    <li>Escolha a <b>Página do Facebook ligada àquele Instagram</b> e autorize o acesso. Uma conta nunca sobrescreve a outra.</li>
+    <li>Volte aqui e toque em <b>Verificar de novo</b>: o cartão mostra a conta conectada e os seguidores.</li>
   </ol>
-  <p class="fine">Quem pode conectar: Victor, Rodrigo ou Gabriel, num aparelho que já abriu o link de convite do WebDiet (o mesmo do MCP). Sem o convite, o servidor recusa conectar, publicar e apagar. O token do Instagram fica guardado no servidor, nunca neste app — e só serve para publicar os posts da VivioMed, sempre com a sua aprovação.</p>
+  <p class="fine">Quem pode conectar: Victor, Rodrigo ou Gabriel. Os tokens ficam guardados no servidor, nunca neste app — e só servem para publicar com a sua aprovação, na conta do tema da peça.</p>
 </section>
 
 <div id="view-texto" hidden>
@@ -732,6 +797,7 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
 
 <div class="bar-b"><div>
   <button class="btn" id="bAnim">Animar</button>
+  <button class="btn" id="bPublishTexto">Publicar no Instagram</button>
   <button class="btn primary" id="bPng">Exportar PNG</button>
 </div></div>
 </div>
@@ -762,6 +828,11 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
         <label class="filebtn">Escolher da galeria<input type="file" id="gFile" accept="image/*"></label>
         <button class="btn" id="gNoImg" style="width:100%" hidden>Tirar a foto (só texto)</button>
         <p class="note">Sem foto, a capa vira só tipografia. Foto de terceiros (ex.: Instagram) só com autorização de quem fez.</p>
+      </div>
+      <div class="card" id="gProfCard">
+        <h3>Profundidade</h3>
+        <div id="gProfCapa"></div>
+        <p class="note">Texto atrás da pessoa, vazado ou dashboard de tecnologia. A foto e o recorte são feitos no seu Mac (Draw Things + Vision). Pessoas são geradas por IA: confirme a sinalização com o jurídico antes de publicar.</p>
       </div>
       <div class="card">
         <h3>Buscar foto livre</h3>
@@ -896,7 +967,7 @@ header.top{position:sticky;top:0;z-index:60;background:var(--paper);flex-wrap:wr
 <script>
 (() => {
 'use strict';
-const VERSION = 'v1.10';
+const VERSION = 'v1.11';
 
 /* <geometry> */
 function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
@@ -1730,16 +1801,26 @@ function drawSignature(c) {
   const r = sigRect(), sc = r.w / 100;
   c.save();
   c.translate(r.x, r.y); c.scale(sc, sc);
-  c.strokeStyle = sigInk(); c.lineWidth = state.sigCorner === 'tr' ? 5 : 3.4; c.lineCap = 'round'; c.lineJoin = 'round';
-  c.beginPath();
-  c.moveTo(2, 50);
-  c.bezierCurveTo(18, 54, 36, 44, 44, 30);
-  c.bezierCurveTo(52, 14, 78, 14, 76, 34);
-  c.bezierCurveTo(74, 52, 46, 54, 41, 40);
-  c.bezierCurveTo(37, 27, 58, 18, 76, 30);
-  c.bezierCurveTo(84, 35, 92, 36, 98, 30);
-  c.stroke();
-  c.fillStyle = RED; c.beginPath(); c.arc(98, 49, state.sigCorner === 'tr' ? 6.4 : 4.6, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = sigInk(); c.lineCap = 'round'; c.lineJoin = 'round';
+  // monograma V manuscrito: descida firme, laço no topo e saída para a direita
+  const p = new Path2D();
+  p.moveTo(2, 30);
+  p.bezierCurveTo(6, 48, 14, 64, 24, 72);
+  p.bezierCurveTo(29, 76, 34, 74, 37, 68);
+  p.bezierCurveTo(45, 52, 52, 30, 58, 16);
+  p.bezierCurveTo(62, 8, 70, 10, 69, 20);
+  p.bezierCurveTo(68, 30, 62, 36, 57, 33);
+  p.bezierCurveTo(53, 30, 56, 23, 62, 24);
+  p.bezierCurveTo(67, 25, 70, 31, 72, 36);
+  p.bezierCurveTo(80, 38, 90, 35, 97, 29);
+  c.lineWidth = state.sigCorner === 'tr' ? 5.2 : 3.2;
+  c.stroke(p);
+  // a descida ganha corpo, como uma pena de nanquim
+  const d = new Path2D();
+  d.moveTo(2, 30); d.bezierCurveTo(6, 48, 14, 64, 24, 72);
+  c.lineWidth = state.sigCorner === 'tr' ? 6 : 4.6;
+  c.stroke(d);
+  c.fillStyle = RED; c.beginPath(); c.arc(97, 46, state.sigCorner === 'tr' ? 6 : 4.6, 0, Math.PI * 2); c.fill();
   c.restore();
 }
 
@@ -2398,6 +2479,44 @@ async function recordVideo() {
 }
 $('#recCancel').onclick = () => { try { forceStopRecording(); } catch (e) {} };
 $('#bPng').onclick = exportPNG;
+// Publicar a peça do editor de texto na conta do tema: Rabisco (nanquim)
+// vai pro @vicmartellacci, VivioMed pro @vivio.med. Confirmação nomeando
+// a conta antes do toque final; nada publica sozinho.
+async function publishTexto() {
+  if (recording) return;
+  const conta = state.theme === 'nanquim' ? 'vicmartellacci' : 'viviomed';
+  const handle = conta === 'vicmartellacci' ? '@vicmartellacci' : '@vivio.med';
+  const btn = $('#bPublishTexto');
+  if (!window.TNTIg || !window.TNTIg.publishImage) { toast('Publicar indisponível nesta tela. Abra pelo app da mesa.', 4000, true); return; }
+  if (!window.TNTIg.hasKey()) { toast('Falta salvar o convite neste aparelho. Toque em Conectar Instagram na home.', 5000, true); return; }
+  if (state.mode !== 'block' && !state.strokes.length) { toast('desenhe uma curva primeiro', 2400, true); return; }
+  if (!normText()) { toast('escreva sua frase primeiro', 2400, true); showTab('texto'); focusText(); return; }
+  await window.TNTIg.check(true);
+  if (!window.TNTIg.isConnected(conta)) { toast(handle + ' não está conectado. Abra Conectar Instagram na home e ligue essa conta.', 6000, true); return; }
+  const legenda = prompt('Legenda do post em ' + handle + ':', normText());
+  if (legenda === null) return;
+  if (!confirm('Publicar esta peça em ' + handle + '?\n\nConfira a arte e a legenda. Nada publica sem esse toque.')) return;
+  btn.disabled = true; btn.textContent = 'Publicando em ' + handle + '…';
+  try {
+    stopPreview();
+    const png = await renderPNG();
+    const jpg = await new Promise((res, rej) => {
+      const img = new Image();
+      img.onload = () => { const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+        c.getContext('2d').drawImage(img, 0, 0); c.toBlob((b) => b ? res(b) : rej(new Error('jpg')), 'image/jpeg', 0.92); };
+      img.onerror = rej; img.src = URL.createObjectURL(png);
+    });
+    const j = await window.TNTIg.publishImage(jpg, legenda, conta);
+    toast('Publicado em ' + handle + ' ✓', 4000);
+    if (j && j.post_url) window.open(j.post_url, '_blank', 'noopener');
+  } catch (e) { toast((e && e.message) || 'Não consegui publicar. Confira a conexão e tente de novo.', 6000, true); }
+  btn.disabled = false; syncPublishTexto();
+}
+function syncPublishTexto() {
+  const btn = $('#bPublishTexto'); if (!btn) return;
+  btn.textContent = state.theme === 'nanquim' ? 'Publicar em @vicmartellacci' : 'Publicar em @vivio.med';
+}
+$('#bPublishTexto').onclick = publishTexto; syncPublishTexto();
 $('#bAnim').onclick = () => { showTab('animar'); window.scrollTo({ top: 0, behavior: 'smooth' }); togglePreview(); };
 $('#bPrev').onclick = togglePreview;
 $('#bRec').onclick = recordVideo;
@@ -2497,6 +2616,7 @@ function applyTheme(id, keep) {
   ensureFont().then(() => { glyphCache.key = ''; requestRender(); });
   toast(X ? 'tema ' + X.name : (id === 'webdiet' ? 'tema WebDiet' : 'tema Nanquim (Victor)'), 1800);
   setChrome(id === 'nanquim' ? 'poesia' : id, X ? X.name : null);
+  if (typeof syncPublishTexto === 'function') syncPublishTexto();
 }
 // ---- temas protegidos (cofre): registro, escolha com senha, painel de marca
 function registerTheme(X) {
@@ -2530,6 +2650,12 @@ function syncBrandBar(forceId) {
   const atual = forceId || brandOfTheme();
   document.querySelectorAll('#brandBar button').forEach(b =>
     b.setAttribute('aria-pressed', String(b.dataset.brand === atual)));
+  syncChatLink(atual);
+}
+// O chat herda a marca do tema atual: WebDiet no app abre o chat já na identidade WebDiet.
+function syncChatLink(marca) {
+  const c = document.getElementById('chatLocalCard');
+  if (c) c.href = 'chat-local.html?marca=' + encodeURIComponent(marca || brandOfTheme());
 }
 async function chooseBrand(brand) {
   const gen = document.getElementById('view-gen');
@@ -2544,6 +2670,7 @@ async function chooseBrand(brand) {
   syncBrandBar(brand === 'rabisco' ? 'rabisco' : undefined);
 }
 window.TNTBrand = { choose: chooseBrand, current: brandOfTheme, sync: syncBrandBar };
+{ const cc = document.getElementById('chatLocalCard'); if (cc) { cc.addEventListener('click', () => syncChatLink()); syncChatLink(); } }
 function unlockedThemeId() { const V = window.TNTVault; if (!V || !V.isUnlocked()) return null; const ids = Object.keys(EXT); return ids.length ? ids[0] : null; }
 function applyUnlockedToNewProject() { // projeto novo abre no tema destravado (v1.7); nada muda se o usuário já escolheu outro tema
   if (!newProject) return;
@@ -2972,7 +3099,7 @@ async function bootTheme() {
   try { requestRender(); } catch (e) {}
   applyBrowserTheme();
   reveal();
-  if (V && !V.isUnlocked() && !window.TNT_GATE_PENDING) resolvePending(); // trancado + projeto protegido salvo: pede a senha com a tela visível
+  if (V && !V.isUnlocked() && !window.TNT_GATE_PENDING) resolvePending(); // trancado + projeto protegido salvo: pede a senha com a tela visível (menos quando a escolha de tema está aberta)
 }
 init();
 bootTheme();
@@ -3064,5 +3191,6 @@ window.__tnt = { debugGlyphs, state, applyTheme, applyVariant, applyLayout, auto
 <script src="gerador.js"></script>
 <script src="gerador-ui.js"></script>
 <script src="inicio-temas.js"></script>
+<script src="metricas.js"></script>
 </body>
 </html>
