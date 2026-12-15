@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Texto no traço · acompanhador</title>
+<style>
+:root{--bg:#121418;--surface:#1b1e24;--ink:#f4f3ef;--muted:#9399a4;--acc:#c6f432;--onacc:#121418;--line:#2e323a;--card:#1b1e24}
+body.rabisco{--bg:#f4f1ea;--surface:#fbf9f4;--ink:#1c1a17;--muted:#7a7264;--acc:#1c1a17;--onacc:#f4f1ea;--line:#ddd5c6;--card:#fbf9f4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,system-ui,"Segoe UI",sans-serif;padding:26px 20px 80px;transition:background .3s}
+main{max-width:1080px;margin:0 auto}
+h1{font-family:Georgia,"Times New Roman",serif;font-size:30px;margin:0;font-weight:700}
+.sub{color:var(--muted);font-size:15px;margin:6px 0 0;line-height:1.5;max-width:640px}
+.topo{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.selo{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:6px 12px;white-space:nowrap}
+.selo b{color:var(--acc)} body.rabisco .selo b{color:#b03a2e}
+.marcas{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:26px}
+@media(max-width:760px){.marcas{grid-template-columns:1fr}}
+.marca{border:1px solid var(--line);border-radius:22px;padding:24px;background:var(--card)}
+.marca.viviomed{background:#121418;color:#f4f3ef;border-color:#2e323a}
+.marca.rabisco{background:#fbf9f4;color:#1c1a17;border-color:#ddd5c6}
+.marca h2{font-family:Georgia,serif;font-size:26px;margin:0}
+.marca .handle{opacity:.6;font-size:14px;margin:2px 0 18px}
+.kpis{display:flex;gap:26px;flex-wrap:wrap}
+.kpi b{font-size:30px;display:block;line-height:1}
+.marca.viviomed .kpi b{color:#c6f432}
+.kpi span{font-size:12px;opacity:.6}
+.barra{height:8px;border-radius:99px;background:rgba(128,128,128,.25);margin:16px 0 6px;overflow:hidden}
+.barra i{display:block;height:100%;background:#c6f432;border-radius:99px}
+.meta{font-size:13px;opacity:.7}
+.ultimos{margin-top:16px}
+.post{display:flex;gap:12px;align-items:center;padding:9px 0;border-top:1px solid rgba(128,128,128,.25);text-decoration:none;color:inherit}
+.post img{width:44px;height:56px;object-fit:cover;border-radius:8px;flex:none;background:#8883}
+.post small{opacity:.6}
+.abrir{margin-top:20px;width:100%;border:0;border-radius:999px;padding:15px;font-size:16px;font-weight:800;cursor:pointer}
+.marca.viviomed .abrir{background:#c6f432;color:#121418}
+.marca.rabisco .abrir{background:#1c1a17;color:#f4f1ea}
+.voltar{background:none;border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:9px 18px;font-size:14px;font-weight:700;cursor:pointer;margin-bottom:18px}
+.card{border:1px solid var(--line);border-radius:20px;padding:22px;background:var(--card);margin-top:18px}
+.card>h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 14px}
+.etapa{font-size:24px;font-weight:800;line-height:1.3}
+.detalhe{color:var(--muted);margin-top:6px;line-height:1.5}
+.pulso{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--acc);margin-right:10px;animation:p 1.1s infinite alternate}
+body.rabisco .pulso{background:#b03a2e}
+@keyframes p{from{opacity:.2}to{opacity:1}}
+.vazio{color:var(--muted);font-size:15px;line-height:1.55}
+.criacoes{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
+.criacao{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--surface);cursor:pointer;text-align:left;color:var(--ink);padding:0;font:inherit}
+.criacao.sel{outline:2px solid var(--acc)}
+.criacao .midia{aspect-ratio:4/5;background:#8882;display:flex;align-items:center;justify-content:center}
+.criacao img,.criacao video{width:100%;height:100%;object-fit:cover;display:block}
+.criacao .info{padding:12px 14px}
+.criacao b{font-size:15px;line-height:1.35;display:block}
+.criacao small{color:var(--muted)}
+.estado{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
+body.rabisco .estado{color:#b03a2e}
+.fecho{display:grid;grid-template-columns:300px 1fr;gap:24px}
+@media(max-width:760px){.fecho{grid-template-columns:1fr}}
+.fecho .previa img,.fecho .previa video{width:100%;border-radius:16px;display:block;background:#8882}
+.rot{font-size:13px;font-weight:800;color:var(--muted);margin:18px 0 8px;text-transform:uppercase;letter-spacing:.08em}
+.rot:first-child{margin-top:0}
+textarea{width:100%;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:14px;font:inherit;font-size:15px;line-height:1.55;resize:vertical}
+.opt{display:flex;gap:8px;flex-wrap:wrap}
+.opt button{border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:10px 18px;font-size:15px;font-weight:700;cursor:pointer}
+.opt button.on{border-color:var(--acc);background:var(--acc);color:var(--onacc)}
+.go{background:var(--acc);color:var(--onacc);border:0;border-radius:999px;padding:16px 30px;font-weight:800;font-size:17px;cursor:pointer;margin-top:22px}
+.go:disabled{opacity:.45;cursor:wait}
+.secundario{background:none;border:1.5px solid var(--line);color:var(--ink);border-radius:999px;padding:14px 24px;font-weight:700;font-size:15px;cursor:pointer;margin:22px 0 0 10px}
+.aviso{margin-top:14px;font-size:15px;line-height:1.55}
+.aviso a{color:var(--acc);font-weight:700}
+.analise{display:flex;gap:30px;flex-wrap:wrap}
+.dias{display:flex;gap:6px;align-items:flex-end;height:90px;margin-top:18px}
+.dias i{flex:1;background:var(--acc);border-radius:6px 6px 0 0;min-height:4px;opacity:.85}
+body.rabisco .dias i{background:#1c1a17}
+.convite{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.convite input{flex:1;min-width:240px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:13px 20px;font:inherit}
+.rodape{margin-top:34px;color:var(--muted);font-size:13px;line-height:1.6}
+</style></head><body><main>
+<div class="topo">
+  <div><h1 id="titulo">Texto no traço</h1>
+  <p class="sub" id="subtitulo">Acompanhador das criações. Aqui nada começa: a criação nasce nas IAs fortes e chega aqui pra você ver, acompanhar e, no fim, escolher como postar.</p></div>
+  <div class="selo"><b>v2.0</b> · <span id="versao">acompanhador</span></div>
+</div>
+<div id="conteudo"><p class="vazio" style="margin-top:30px">Carregando…</p></div>
+<p class="rodape">Criação nova começa no Muse, no Grok, no Claude ou na Manus. Ela aparece aqui, na jornada da marca certa, produzindo, pronta ou publicada.</p>
+</main>
+<script>
+"use strict";
+var MARCAS={
+  viviomed:{nome:"VivioMed",handle:"@vivio.med",conta:"viviomed",meta:100},
+  rabisco:{nome:"Rabisco",handle:"@vicmartellacci",conta:"vicmartellacci",meta:0}
+};
+var estado={rota:"dash",marca:null,criacoes:[],pecas:[],atual:null,sel:null,
+  escolha:{},legenda:"",feed:{},insights:{},carregandoFeed:false,erroContas:false};
+function $(s){return document.querySelector(s)}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
+function fmt(n){return n==null?"—":Number(n).toLocaleString("pt-BR")}
+function chave(){try{var k=localStorage.getItem("wd.mcp.convite")||"";return/^[A-Za-z0-9_-]{16,128}$/.test(k)?k:""}catch(e){return""}}
+function api(rota,conta){var h={};if(chave())h.Authorization="Bearer "+chave();
+  return fetch("/api/instagram/"+rota+"?conta="+conta,{headers:h})
+  .then(function(r){return r.ok?r.json():null}).catch(function(){return null})}
+function cache(marca,tipo,dados){try{if(dados)localStorage.setItem("acomp."+marca+"."+tipo,JSON.stringify(dados));
+  return JSON.parse(localStorage.getItem("acomp."+marca+"."+tipo)||"null")}catch(e){return dados}}
+function carregaContas(){
+  if(estado.carregandoFeed)return; estado.carregandoFeed=true;
+  var pend=[];
+  Object.keys(MARCAS).forEach(function(m){
+    pend.push(api("feed",MARCAS[m].conta).then(function(d){estado.feed[m]=cache(m,"feed",d)}));
+    pend.push(api("insights",MARCAS[m].conta).then(function(d){estado.insights[m]=cache(m,"insights",d)}));
+  });
+  Promise.all(pend).then(function(){estado.carregandoFeed=false;
+    estado.erroContas=!Object.keys(MARCAS).some(function(m){return estado.feed[m]&&estado.feed[m].connected});
+    render()});
+}
+function kpis(m){
+  var f=estado.feed[m]||cache(m,"feed"),i=estado.insights[m]||cache(m,"insights");
+  var pr=(f&&f.profile)||{},t=(i&&i.total7)||{};
+  return{seg:pr.followers_count,posts:pr.media_count,alcance:t.reach,
+    visitas:t.profile_views,engajadas:t.accounts_engaged,
+    media:(f&&f.media)||[],dias:(i&&i.alcance_dia)||[],conectado:!!(f&&f.connected)};
+}
+function postsHtml(m,limite){
+  var k=kpis(m);
+  if(!k.media.length)return '<p class="vazio">Sem posts lidos ainda.</p>';
+  return k.media.slice(0,limite).map(function(p){
+    var cap=String(p.caption||"Sem legenda").split("\n")[0].slice(0,80);
+    var img=p.thumbnail_url||p.media_url||"";
+    return '<a class="post" href="'+esc(p.permalink||"#")+'" target="_blank" rel="noopener">'
+      +(img?'<img src="'+esc(img)+'" alt="">':"")
+      +'<span><b>'+esc(cap)+'</b><br><small>♥ '+fmt(p.like_count)+' · 💬 '+fmt(p.comments_count)+'</small></span></a>';
+  }).join("");
+}
+function conviteHtml(){
+  if(chave()&&!estado.erroContas)return "";
+  return '<div class="card"><h2>Conectar as contas</h2>'
+    +'<p class="vazio">'+(estado.erroContas
+      ?"O convite salvo neste navegador não valeu pra ler o Instagram. Cole o link de convite atual uma vez."
+      :"Falta o convite salvo neste aparelho pra ler e publicar no Instagram. Cole o link de convite uma vez.")+'</p>'
+    +'<div class="convite"><input id="conviteInput" placeholder="Cole o link de convite">'
+    +'<button class="go" style="margin:0" onclick="salvaConvite()">Salvar convite</button></div></div>';
+}
+function salvaConvite(){
+  var v=($("#conviteInput").value||"").trim();
+  var m=v.match(/([A-Za-z0-9_-]{16,128})\s*$/);
+  if(!m){alert("Não achei a chave nesse texto. Cole o link inteiro.");return}
+  try{localStorage.setItem("wd.mcp.convite",m[1])}catch(e){} estado.erroContas=false;
+  carregaContas();render();
+}
+function renderDash(){
+  document.body.className="";$("#titulo").textContent="Texto no traço";
+  $("#subtitulo").textContent="Acompanhador das criações. Aqui nada começa: a criação nasce nas IAs fortes e chega aqui pra você ver, acompanhar e, no fim, escolher como postar.";
+  var html=conviteHtml()+'<div class="marcas">';
+  Object.keys(MARCAS).forEach(function(m){
+    var M=MARCAS[m],k=kpis(m);
+    html+='<section class="marca '+m+'"><h2>'+M.nome+'</h2><p class="handle">'+M.handle+'</p>'
+      +'<div class="kpis"><div class="kpi"><b>'+fmt(k.seg)+'</b><span>seguidores</span></div>'
+      +'<div class="kpi"><b>'+fmt(k.alcance)+'</b><span>alcance 7 dias</span></div>'
+      +'<div class="kpi"><b>'+fmt(k.visitas)+'</b><span>visitas 7 dias</span></div></div>';
+    if(M.meta&&k.seg!=null){
+      var pct=Math.min(100,Math.round(k.seg/M.meta*100));
+      html+='<div class="barra"><i style="width:'+pct+'%"></i></div>'
+        +'<div class="meta">'+fmt(k.seg)+' de '+M.meta+' · faltam '+Math.max(0,M.meta-k.seg)+' até 31/12</div>';
+    }
+    html+='<div class="ultimos">'+postsHtml(m,3)+'</div>'
+      +'<button class="abrir" onclick="abreMarca(\''+m+'\')">Abrir '+M.nome+' →</button></section>';
+  });
+  $("#conteudo").innerHTML=html+"</div>";
+}
+function abreMarca(m){location.hash="#/"+m}
+function midiaHtml(a){
+  if(!a)return '<div class="midia"><span class="vazio">sem arquivo</span></div>';
+  if(a.video)return '<div class="midia"><video src="'+esc(a.url)+'" muted playsinline preload="metadata"></video></div>';
+  return '<div class="midia"><img src="'+esc(a.url)+'" alt="" loading="lazy"></div>';
+}
+function criacaoCard(c){
+  var a=(c.arquivos||[])[0];
+  return '<button class="criacao'+(estado.sel===c.id?" sel":"")+'" onclick="seleciona(\''+esc(c.id)+'\')">'
+    +midiaHtml(a)+'<span class="info"><span class="estado">'+esc(c.estado)+'</span>'
+    +'<b>'+esc(c.titulo)+'</b><small>'+esc(c.origem||"")+(c.formato?" · "+esc(c.formato):"")
+    +(c.gates&&Object.values(c.gates).every(Boolean)?" · gates ✓":"")+'</small></span></button>';
+}
+function seleciona(id){
+  estado.sel=id;
+  var c=estado.criacoes.filter(function(x){return x.id===id})[0];
+  if(c){estado.legenda=c.legenda||"";
+    estado.escolha={formato:c.formato||"",destino:c.destino||"",quando:c.quando||""};}
+  render();
+  var f=$("#fecho");if(f)f.scrollIntoView({behavior:"smooth"});
+}
+function opt(grupo,valores){
+  return '<div class="opt">'+valores.map(function(v){
+    return '<button class="'+(estado.escolha[grupo]===v?"on":"")+'" onclick="escolhe(\''+grupo+'\',\''+v+'\')">'+v+'</button>';
+  }).join("")+"</div>";
+}
+function escolhe(g,v){estado.escolha[g]=v;render()}
+function renderMarca(){
+  var m=estado.marca,M=MARCAS[m],k=kpis(m);
+  document.body.className=m;
+  $("#titulo").textContent=M.nome;
+  $("#subtitulo").textContent="Jornada única do "+M.nome+" ("+M.handle+"). Tudo que você mudar aqui vale só pra esta marca.";
+  var produzindo=estado.criacoes.filter(function(c){return c.estado==="produzindo"});
+  var prontas=estado.criacoes.filter(function(c){return c.estado==="pronta"});
+  var publicadas=estado.criacoes.filter(function(c){return c.estado==="publicada"});
+  var html='<button class="voltar" onclick="location.hash=\'#/\'">← Marcas</button>'+conviteHtml();
+  // Agora
+  html+='<section class="card"><h2>Agora</h2>';
+  if(estado.atual){
+    var j=estado.atual;
+    html+='<div class="etapa"><span class="pulso"></span>'+esc(j.etapa||j.status||"Produzindo…")+'</div>'
+      +'<p class="detalhe">'+esc(j.mensagem||"")+'</p>';
+  }else if(produzindo.length){
+    produzindo.forEach(function(c){
+      html+='<div class="etapa"><span class="pulso"></span>'+esc(c.etapa||c.titulo)+'</div>'
+        +'<p class="detalhe">'+esc(c.detalhe||c.titulo)+(c.origem?" · "+esc(c.origem):"")+'</p>';
+    });
+  }else{
+    html+='<p class="vazio">Nada sendo produzido agora nesta marca. Quando uma criação começar numa das IAs, ela aparece aqui, etapa por etapa.</p>';
+  }
+  html+="</section>";
+  // Prontas
+  html+='<section class="card"><h2>Prontas pra você decidir</h2>';
+  if(prontas.length){
+    html+='<div class="criacoes">'+prontas.map(criacaoCard).join("")+"</div>";
+  }else if(estado.pecas.length){
+    html+='<p class="vazio">Nenhuma criação registrada esperando decisão. As peças recentes que saíram do motor estão logo abaixo; quando uma IA fechar uma peça, ela entra aqui com título e legenda.</p>'
+      +'<div class="criacoes" style="margin-top:14px">'+estado.pecas.slice(0,8).map(function(p){
+        return '<div class="criacao" style="cursor:default">'+midiaHtml(p)
+          +'<span class="info"><b>'+esc(p.nome)+'</b><small>'+esc(p.quando)+'</small></span></div>';
+      }).join("")+"</div>";
+  }else{
+    html+='<p class="vazio">Nenhuma criação pronta esperando decisão.</p>';
+  }
+  html+="</section>";
+  // Fecho
+  var c=estado.criacoes.filter(function(x){return x.id===estado.sel&&x.estado==="pronta"})[0];
+  if(c){
+    var a=(c.arquivos||[])[0];
+    var ehVideo=a&&a.video;
+    html+='<section class="card" id="fecho"><h2>Fechar a peça · '+esc(c.titulo)+'</h2><div class="fecho">'
+      +'<div class="previa">'+(a?(ehVideo
+        ?'<video src="'+esc(a.url)+'" controls playsinline></video>'
+        :'<img src="'+esc(a.url)+'" alt="">'):'<p class="vazio">Sem arquivo.</p>')
+      +(c.arquivos&&c.arquivos.length>1?'<p class="detalhe">'+c.arquivos.length+' telas</p>':"")
+      +'</div><div>'
+      +'<div class="rot">Legenda</div><textarea id="legenda" rows="7" oninput="estado.legenda=this.value">'+esc(estado.legenda)+'</textarea>'
+      +'<div class="rot">Formato</div>'+opt("formato",["Foto 4:5","Carrossel","Reel"])
+      +'<div class="rot">Onde</div>'+opt("destino",["Feed","Story","Feed + Story"])
+      +'<div class="rot">Quando</div>'+opt("quando",["Agora","Agendar"])
+      +'<div><button class="go" id="publicar" onclick="publica()">Publicar em '+M.handle+'</button>'
+      +'<button class="secundario" onclick="guardaEscolha()">Guardar escolha</button></div>'
+      +'<p class="aviso" id="aviso"></p>'
+      +'</div></div></section>';
+  }
+  // Análises
+  html+='<section class="card"><h2>Análises · '+M.handle+'</h2><div class="analise">'
+    +'<div class="kpi"><b>'+fmt(k.seg)+'</b><span>seguidores</span></div>'
+    +'<div class="kpi"><b>'+fmt(k.posts)+'</b><span>posts</span></div>'
+    +'<div class="kpi"><b>'+fmt(k.alcance)+'</b><span>alcance 7 dias</span></div>'
+    +'<div class="kpi"><b>'+fmt(k.visitas)+'</b><span>visitas 7 dias</span></div>'
+    +'<div class="kpi"><b>'+fmt(k.engajadas)+'</b><span>contas engajadas 7 dias</span></div></div>';
+  if(k.dias.length){
+    var max=Math.max.apply(null,k.dias.map(function(d){return d.v||0}).concat([1]));
+    html+='<div class="dias">'+k.dias.map(function(d){
+      return '<i style="height:'+Math.max(4,Math.round((d.v||0)/max*100))+'%" title="'+esc(d.d)+' · '+fmt(d.v)+'"></i>';
+    }).join("")+'</div><p class="detalhe">Alcance por dia, últimos 14 dias.</p>';
+  }
+  html+="</section>";
+  // Publicadas
+  html+='<section class="card"><h2>Publicadas</h2>';
+  if(publicadas.length){
+    html+='<div class="criacoes">'+publicadas.map(function(c){
+      return '<a class="criacao" href="'+esc(c.link||"#")+'" target="_blank" rel="noopener" style="text-decoration:none">'
+        +midiaHtml((c.arquivos||[])[0])
+        +'<span class="info"><span class="estado">publicada</span><b>'+esc(c.titulo)+'</b></span></a>';
+    }).join("")+"</div>";
+  }
+  html+=postsHtml(m,6)+"</section>";
+  $("#conteudo").innerHTML=html;
+}
+function render(){if(estado.rota==="dash")renderDash();else renderMarca()}
+function aviso(t){var a=$("#aviso");if(a)a.innerHTML=t}
+function decisao(acao,extra){
+  var body={marca:estado.marca,id:estado.sel,acao:acao,legenda:estado.legenda,
+    formato:estado.escolha.formato||"",destino:estado.escolha.destino||"",
+    quando:estado.escolha.quando||""};
+  Object.assign(body,extra||{});
+  return fetch("/api/painel/criacao/decisao",{method:"POST",
+    headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
+    .then(function(r){return r.json()});
+}
+function guardaEscolha(){
+  decisao("guardar").then(function(){
+    aviso("Escolha guardada só na jornada do "+MARCAS[estado.marca].nome+": "
+      +[estado.escolha.formato,estado.escolha.destino,estado.escolha.quando].filter(Boolean).join(" · ")+".");
+  }).catch(function(){aviso("Não consegui guardar agora.")});
+}
+function publica(){
+  var m=estado.marca,M=MARCAS[m];
+  var c=estado.criacoes.filter(function(x){return x.id===estado.sel})[0];
+  if(!c)return;
+  var e=estado.escolha;
+  if(!e.formato||!e.destino||!e.quando){aviso("Escolha formato, onde e quando antes de publicar.");return}
+  var arquivos=(c.arquivos||[]).filter(function(a){return!a.video});
+  var temVideo=(c.arquivos||[]).some(function(a){return a.video});
+  if(temVideo||e.destino!=="Feed"||e.quando!=="Agora"){
+    decisao("guardar").then(function(){
+      aviso("Escolha guardada. "+(temVideo
+        ?"Vídeo e Story saem pelo Instagram, pra você pôr a música antes: baixe o arquivo da prévia e poste em "+M.handle+"."
+        :"Agendamento e Story saem pelo Instagram em "+M.handle+".")
+        +" Nada foi publicado daqui.");
+    });
+    return;
+  }
+  if(!arquivos.length){aviso("Esta criação não tem imagem pra publicar.");return}
+
+  if(!confirm("Publicar esta peça em "+M.handle+" agora?"))return;
+  var btn=$("#publicar");btn.disabled=true;btn.textContent="Publicando em "+M.handle+"…";
+  Promise.all(arquivos.map(function(a){return fetch(a.url).then(function(r){return r.blob()})}))
+  .then(function(blobs){
+    var fd=new FormData();
+    blobs.forEach(function(b,i){fd.append("images",b,"tela-"+(i+1)+".jpg")});
+    fd.append("caption",estado.legenda||"");
+    return fetch("/api/instagram/publish?conta="+M.conta,{method:"POST",
+      headers:chave()?{Authorization:"Bearer "+chave()}:{},body:fd});
+  }).then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
+  .then(function(res){
+    btn.disabled=false;btn.textContent="Publicar em "+M.handle;
+    if(res.ok&&res.j.post_url){
+      decisao("publicada",{link:res.j.post_url}).then(function(){
+        estado.sel=null;carregaContas();atualiza();
+        setTimeout(function(){alert("Publicado em "+M.handle+": "+res.j.post_url)},50);
+      });
+    }else{
+      aviso("Não publicou: "+esc((res.j&&(res.j.error||res.j.erro))||"resposta inesperada")
+        +". Confira o feed de "+M.handle+" antes de tentar de novo, pra não duplicar.");
+    }
+  }).catch(function(){
+    btn.disabled=false;btn.textContent="Publicar em "+M.handle;
+    aviso("A publicação não respondeu. Confira o feed de "+M.handle+" antes de tentar de novo, pra não duplicar.");
+  });
+}
+function atualiza(){
+  if(estado.rota!=="marca")return;
+  fetch("/api/painel/estado?marca="+estado.marca).then(function(r){return r.json()})
+  .then(function(d){
+    estado.criacoes=d.criacoes||[];estado.pecas=d.pecas||[];estado.atual=d.atual||null;
+    if(document.activeElement&&document.activeElement.id==="legenda")return;
+    render();
+  }).catch(function(){});
+}
+function rota(){
+  var h=location.hash.replace("#/","");
+  if(MARCAS[h]){estado.rota="marca";estado.marca=h;estado.sel=null;estado.escolha={};estado.legenda="";
+    estado.criacoes=[];estado.pecas=[];estado.atual=null;render();atualiza();}
+  else{estado.rota="dash";estado.marca=null;render()}
+}
+var versaoAtual=null;
+function checaVersao(){
+  fetch("/api/versao").then(function(r){return r.json()}).then(function(d){
+    $("#versao").textContent="acompanhador · "+(d.rotulo||"");
+    if(versaoAtual&&d.versao!==versaoAtual
+       &&!(document.activeElement&&document.activeElement.id==="legenda"))location.reload();
+    versaoAtual=d.versao;
+  }).catch(function(){});
+}
+window.addEventListener("hashchange",rota);
+rota();carregaContas();checaVersao();
+setInterval(atualiza,2500);setInterval(checaVersao,20000);setInterval(carregaContas,300000);
+</script></body></html>

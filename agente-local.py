@@ -55,23 +55,24 @@ try:
 except Exception:
     conhecimento = None
 
-VERSAO_AJUDANTE = 10
+VERSAO_AJUDANTE = 17
 ENDPOINTS = ["/api/status", "/api/versao", "/api/buscar", "/api/abrir", "/api/fotos",
              "/api/midia/status", "/api/midia/foto", "/api/midia/gerar-imagem",
-             "/api/midia/editorial", "/api/midia/magica", "/api/midia/video", "/api/midia/video/status",
+             "/api/midia/editorial", "/api/midia/recorte", "/api/midia/magica", "/api/midia/video", "/api/midia/video/status",
              "/api/midia/video/instalar-modelo", "/api/midia/abrir-pasta",
              "/api/midia/reels", "/api/midia/videos-recentes",
              "/api/midia/montagem-rabisco", "/api/midia/job/", "/api/midia/job/<id>/cancelar",
              "/api/agente/status",
              "/api/agente/rodar", "/api/agente/memoria", "/api/agente/config",
              "/api/metrics", "/api/splash/status", "/api/splash/start",
-             "/api/splash/stop", "/api/splash/chat",
+             "/api/splash/stop", "/api/splash/chat", "/api/splash/stats",
+             "/v1/models", "/v1/chat/completions",
              "/api/instagram/status", "/api/instagram/feed",
              "/api/instagram/publish", "/api/instagram/delete",
-             "/api/instagram/connect",
-             "/api/remoto/login", "/api/remoto/logout", "/api/remoto/senha",
-             "/api/remoto/status", "/api/ollama/chat",
-             "/api/workflow/catalogo", "/api/workflow/rabisco",
+             "/api/instagram/connect", "/api/instagram/insights",
+             "/api/ollama/chat",
+             "/api/painel/escolha", "/api/painel/estado", "/api/painel/criacao",
+             "/api/painel/criacao/decisao", "/api/workflow/catalogo", "/api/workflow/rabisco", "/api/workflow/rabisco-reels",
              "/api/workflow/rabisco/aprovar", "/api/workflow/rabisco/aprendizado",
              "/api/conversa", "/api/conversa/limpar", "/api/conhecimento/registrar",
              "/api/workflow/viviomed", "/api/workflow/webdiet",
@@ -90,6 +91,7 @@ INSTAGRAM_ROTAS = {  # rota local -> (método, rota no Worker)
     "/api/instagram/publish": ("POST", "/instagram/publish"),
     "/api/instagram/delete": ("POST", "/instagram/delete"),
     "/api/instagram/connect": ("POST", "/instagram/connect"),
+    "/api/instagram/insights": ("GET", "/instagram/insights"),  # só leitura, pro painel
 }
 MAX_PROXY_BODY = 32 * 1024 * 1024  # publish é multipart com as imagens
 PROXY_TIMEOUTS = {"/instagram/publish": 175}  # a tela espera 180 s; carrossel de 7 telas leva mais que 58 s no Graph e o post saía sem a resposta voltar
@@ -109,6 +111,15 @@ SPLASH_PID_FILE = Path.home() / "IA-Local" / "logs" / "splash-managed.json"
 _SPLASH_LOCK = threading.Lock()
 _SPLASH_ULTIMO_USO = {"em": time.time()}
 SPLASH_OCIOSO_S = 15 * 60
+# Ponte OpenBot -> Splash (2026-12-14): o OpenBot aponta pro app do dock
+# (127.0.0.1:8765/v1), nunca direto pro Splash. Pedido de texto com o
+# Splash parado liga sozinho e espera; ocioso desliga e devolve a
+# memória. Um modelo só, o Qwen4-35B-A3B, contexto 64K, saída 4096.
+SPLASH_CONTEXTO = 65536
+SPLASH_SAIDA_MAX = 4096
+_SPLASH_ATIVOS = {"geracoes": 0}
+_SPLASH_ATIVOS_LOCK = threading.Lock()
+_SPLASH_STATS = []  # últimas gerações da ponte: tempo e tamanho, sem conteúdo
 
 
 def fetch(url, timeout=TIMEOUT, accept="text/html,application/json", ua=None):
@@ -865,12 +876,31 @@ def splash_status():
     return info
 
 
+def _splash_processo_vivo():
+    """PID do splash-managed.json ainda vivo? Evita duas subidas ao mesmo
+    tempo: dois agentes pedindo juntos viravam dois `splash serve`, um
+    morria com 'already serving' e sobrescrevia o arquivo de PID."""
+    try:
+        pid = int(json.loads(SPLASH_PID_FILE.read_text()).get("pid") or 0)
+        if pid:
+            os.kill(pid, 0)
+            return pid
+    except Exception:
+        pass
+    return None
+
+
 def iniciar_splash():
     _SPLASH_ULTIMO_USO["em"] = time.time()
     with _SPLASH_LOCK:
         atual = splash_status()
         if atual["ligado"]:
             return {**atual, "iniciado_agora": False, "mensagem": "O Splash já estava ligado."}
+        if _splash_processo_vivo():
+            return {"ok": True, "ligado": True, "modelo_pronto": False,
+                    "gerenciado": True, "modelo": SPLASH_MODEL,
+                    "iniciado_agora": False,
+                    "mensagem": "O Splash já está subindo; aguardando o modelo."}
         logs = Path.home() / "IA-Local" / "logs"
         logs.mkdir(parents=True, exist_ok=True)
         comando = [SPLASH_BIN, "serve", "--model", SPLASH_MODEL_SPEC,
@@ -934,6 +964,78 @@ def parar_splash():
                     "gerenciado": False, "modelo": SPLASH_MODEL, "mensagem": "Splash desligado; memória do modelo liberada."}
         except Exception as e:
             return {"ok": False, "ligado": True, "erro": str(e)}
+
+
+
+def _splash_sem_memoria():
+    """Última subida morreu por memória? Lê o fim do splash.log."""
+    try:
+        log = Path.home() / "IA-Local" / "logs" / "splash.log"
+        if time.time() - log.stat().st_mtime > 600:
+            return False
+        with log.open("rb") as f:
+            f.seek(max(0, log.stat().st_size - 20000))
+            fim_log = f.read().decode("utf-8", "ignore")
+        return "not enough free memory" in fim_log
+    except Exception:
+        return False
+
+
+def garantir_splash_pronto(timeout_s=300):
+    """Liga o Splash sob demanda e espera o modelo ficar pronto.
+
+    É o coração da integração OpenBot: agente nenhum precisa do Splash
+    aberto na mão, e rotina nenhuma falha porque ele estava desligado.
+    Devolve o status pronto; levanta RuntimeError em português simples
+    se não subir."""
+    _SPLASH_ULTIMO_USO["em"] = time.time()
+    info = splash_status()
+    if info.get("modelo_pronto"):
+        return info
+    # Victor, 14/12/2026: Splash morreu na subida por memória cheia
+    # (Draw Things aberto) e a ponte esperou 5 min sem tentar de novo.
+    # Agora: processo morreu, tenta subir de novo (até 3x, a memória pode
+    # liberar no meio); morreu por memória nas tentativas, erro claro e
+    # rápido, sem segurar o agente por 5 minutos.
+    tentativas = 0
+    ultima_subida = 0.0
+    fim = time.time() + timeout_s
+    while time.time() < fim:
+        info = splash_status()
+        if info.get("modelo_pronto"):
+            _SPLASH_ULTIMO_USO["em"] = time.time()
+            return info
+        subindo = bool(info.get("ligado")) or bool(_splash_processo_vivo())
+        if not subindo and time.time() - ultima_subida > 10:
+            if tentativas >= 3:
+                break
+            tentativas += 1
+            ultima_subida = time.time()
+            r = iniciar_splash()
+            if not r.get("ok"):
+                raise RuntimeError("Não consegui ligar o Splash neste Mac: "
+                                   + str(r.get("erro") or "erro desconhecido")
+                                   + ". Confira o app Texto no Traço e tente de novo.")
+        time.sleep(2)
+    if _splash_sem_memoria():
+        raise RuntimeError("O Splash não subiu: memória do Mac cheia "
+                           "(outro motor pesado aberto, como o Draw Things). "
+                           "Feche o motor de foto ou use o Desligar tudo na "
+                           "barra de menus e peça de novo.")
+    raise RuntimeError("O Splash ligou, mas o modelo não ficou pronto a tempo. "
+                       "Tente de novo em instantes; se repetir, desligue pelo "
+                       "Desligar tudo na barra de menus e peça outra vez.")
+
+
+def _splash_stats_registrar(duracao_s, bytes_pedido, stream, ok, erro=None):
+    with _SPLASH_ATIVOS_LOCK:
+        _SPLASH_STATS.append({
+            "em": datetime.now().isoformat(timespec="seconds"),
+            "duracao_s": round(duracao_s, 2),
+            "pedido_kb": round(bytes_pedido / 1024),
+            "stream": bool(stream), "ok": bool(ok),
+            "erro": (str(erro)[:200] if erro else None)})
+        del _SPLASH_STATS[:-20]
 
 
 def _memoria_padrao():
@@ -1551,6 +1653,14 @@ def descarregar_qwen(progresso=None):
     if not info.get("ligado"):
         return {"ok": True, "liberado": False, "antes": antes,
                 "depois": antes, "mensagem": "Qwen já estava desligado."}
+    # Geração de texto em curso termina primeiro: descarregar no meio
+    # quebraria a resposta do agente. Espera no máximo 2 min.
+    fim_espera = time.time() + 120
+    while time.time() < fim_espera:
+        with _SPLASH_ATIVOS_LOCK:
+            if _SPLASH_ATIVOS["geracoes"] <= 0:
+                break
+        time.sleep(1)
     avisar("Descarregando o Qwen pra liberar memória pro motor pesado…")
     erro = None
     try:
@@ -1627,6 +1737,205 @@ def motor_pesado(tipo, progresso=None):
         _MOTOR_LOCK.release()
 
 
+# ------------------------------------------------- auditoria/desligar real
+# Victor (2026-12-13 noite): "garanta que as funcoes de desligar servicos
+# de IA realmente funcionem. Sinto que isso está sempre ligado e na
+# realidade nao está". Auditoria mostra processo, pai, tempo de vida,
+# CPU e memória; desligar verifica processo morto e memória devolvida.
+def _etime_segundos(texto):
+    try:
+        dias = 0
+        if "-" in texto:
+            d, texto = texto.split("-", 1)
+            dias = int(d)
+        partes = [int(p) for p in texto.split(":")]
+        while len(partes) < 3:
+            partes.insert(0, 0)
+        return dias * 86400 + partes[0] * 3600 + partes[1] * 60 + partes[2]
+    except Exception:
+        return None
+
+
+def _ps_detalhe():
+    marcas = ("ffmpeg", "ollama", "splash", "server.server",
+              "Draw Things", "comfyui", "ComfyUI", "ltx", "LTX",
+              "ConsumoBarra", "agente-local.py", "watcher.py")
+    saida = []
+    try:
+        bruto = subprocess.run(
+            ["/bin/ps", "-axo", "pid=,ppid=,etime=,%cpu=,rss=,stat=,command="],
+            capture_output=True, text=True, timeout=10).stdout
+    except Exception as e:
+        return [{"erro": str(e)}]
+    for linha in bruto.splitlines():
+        partes = linha.strip().split(None, 6)
+        if len(partes) < 7:
+            continue
+        pid, ppid, etime, cpu, rss, stat, cmd = partes
+        if "ps -axo" in cmd or not any(m in cmd for m in marcas):
+            continue
+        saida.append({"pid": int(pid), "ppid": int(ppid), "etime": etime,
+                      "etime_s": _etime_segundos(etime),
+                      "cpu_pct": float(cpu), "memoria_mb": int(rss) // 1024,
+                      "stat": stat, "comando": cmd[:300]})
+    return saida
+
+
+def _porta_aberta(porta):
+    import socket as _socket
+    try:
+        with _socket.create_connection(("127.0.0.1", porta), timeout=1):
+            return True
+    except Exception:
+        return False
+
+
+def _http_json(url, dados=None, timeout=5):
+    try:
+        req = urllib.request.Request(
+            url, data=(json.dumps(dados).encode() if dados is not None else None),
+            headers={"Content-Type": "application/json", "User-Agent": UA},
+            method="POST" if dados is not None else "GET")
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read().decode("utf-8", "ignore") or "{}")
+    except Exception as e:
+        return None, {"erro": str(e)}
+
+
+def auditoria_motores():
+    codigo_ps, ollama_ps = _http_json("http://127.0.0.1:11434/api/ps")
+    codigo_h, splash_h = _http_json("http://127.0.0.1:8000/health", timeout=2)
+    return {"ok": True, "em": datetime.now().isoformat(timespec="seconds"),
+            "memoria": _memoria_snapshot(), "processos": _ps_detalhe(),
+            "portas": {str(p): _porta_aberta(p) for p in (8000, 7860, 8188, 11434, 8765)},
+            "ollama_modelos_carregados": (ollama_ps.get("models")
+                                          if codigo_ps == 200 else ollama_ps),
+            "splash_health": splash_h if codigo_h == 200 else None,
+            "splash": splash_status(), "estado_motor": dict(_MOTOR_ESTADO)}
+
+
+def _matar_pids(pids, espera=8):
+    vivos = []
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except Exception:
+            pass
+    fim = time.time() + espera
+    while time.time() < fim:
+        vivos = [p for p in pids if _pid_vivo(p)]
+        if not vivos:
+            return []
+        time.sleep(0.5)
+    for pid in vivos:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except Exception:
+            pass
+    time.sleep(1)
+    return [p for p in pids if _pid_vivo(p)]
+
+
+def _pid_vivo(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except Exception:
+        return False
+
+
+def desligar_real(quais):
+    antes = _memoria_snapshot()
+    linhas = []
+    detalhe = _ps_detalhe()
+    if "qwen" in quais:
+        r = descarregar_qwen()
+        parada = parar_splash()
+        linhas.append("Splash servidor: " + (parada.get("mensagem") or
+                      ("parado" if parada.get("ok") else str(parada.get("erro")))))
+        linhas.append("Splash/Qwen: " + (r.get("mensagem") or
+                      ("descarregado via " + str(r.get("metodo"))) if r.get("liberado")
+                      else "não descarregou: " + str(r.get("erro"))))
+        codigo, ps = _http_json("http://127.0.0.1:11434/api/ps")
+        modelos = [m.get("name") for m in (ps.get("models") or [])] if codigo == 200 else []
+        for nome in modelos:
+            c, _ = _http_json("http://127.0.0.1:11434/api/generate",
+                              {"model": nome, "keep_alive": 0}, timeout=30)
+            linhas.append("Ollama: descarreguei " + str(nome) +
+                          (" (ok)" if c and c < 300 else " (falhou)"))
+        if not modelos:
+            linhas.append("Ollama: nenhum modelo carregado")
+        time.sleep(3)
+        runners = [p["pid"] for p in _ps_detalhe()
+                   if "ollama" in p["comando"] and p["memoria_mb"] > 1024]
+        if runners:
+            restam = _matar_pids(runners)
+            linhas.append("Ollama runner pesado: " +
+                          ("morto, memória devolvida" if not restam
+                           else "ainda vivo " + str(restam)))
+    if "drawthings" in quais:
+        pids = [p["pid"] for p in detalhe if "Draw Things" in p["comando"]]
+        if not pids:
+            linhas.append("Draw Things: já estava desligado")
+        else:
+            subprocess.run(["/usr/bin/osascript", "-e",
+                            'tell application "Draw Things" to quit'],
+                           capture_output=True, timeout=15)
+            fim = time.time() + 10
+            while time.time() < fim and any(_pid_vivo(p) for p in pids):
+                time.sleep(0.5)
+            restam = [p for p in pids if _pid_vivo(p)]
+            if restam:
+                restam = _matar_pids(restam, espera=5)
+            linhas.append("Draw Things: " + ("fechado, processo morto"
+                          if not restam else "ainda encerrando " + str(restam)))
+    if "comfy" in quais:
+        pids = [p["pid"] for p in detalhe
+                if ("comfyui" in p["comando"] or "ComfyUI" in p["comando"])
+                and "main.py" in p["comando"]]
+        if not pids:
+            linhas.append("ComfyUI/LTX: já estava desligado")
+        else:
+            restam = _matar_pids(pids)
+            linhas.append("ComfyUI/LTX: " + ("parado, processo morto"
+                          if not restam else "ainda vivo " + str(restam)))
+    time.sleep(2)
+    depois = _memoria_snapshot()
+    return {"ok": True, "linhas": linhas, "antes": antes, "depois": depois,
+            "auditoria_depois": auditoria_motores()}
+
+
+def matar_ffmpeg_preso(forcar=False):
+    """ffmpeg de verdade é montagem curta. Preso = pai morto, ou vida
+    longa com CPU alta e memória mínima (girando sem produzir), ou
+    forcar=True vindo do Victor. Sem isso, não mata produção real."""
+    antes = _memoria_snapshot()
+    linhas = []
+    for p in _ps_detalhe():
+        cmd = p["comando"]
+        binario = cmd.split(" ")[0].split("/")[-1]
+        if binario != "ffmpeg":
+            continue
+        preso = forcar or p["ppid"] == 1 and (p["etime_s"] or 0) > 600 or \
+            ((p["etime_s"] or 0) > 1800 and p["cpu_pct"] > 90
+             and p["memoria_mb"] < 50)
+        if preso:
+            restam = _matar_pids([p["pid"]], espera=5)
+            linhas.append("ffmpeg pid " + str(p["pid"]) + " etime " + p["etime"] +
+                          " cpu " + str(p["cpu_pct"]) + "% mem " +
+                          str(p["memoria_mb"]) + "MB ppid " + str(p["ppid"]) +
+                          ": " + ("morto" if not restam else "ainda vivo"))
+        else:
+            linhas.append("ffmpeg pid " + str(p["pid"]) + " etime " + p["etime"] +
+                          " cpu " + str(p["cpu_pct"]) + "% mem " +
+                          str(p["memoria_mb"]) + "MB ppid " + str(p["ppid"]) +
+                          ": parece produção real, não matei")
+    if not linhas:
+        linhas.append("nenhum ffmpeg rodando")
+    return {"ok": True, "linhas": linhas, "antes": antes,
+            "depois": _memoria_snapshot()}
+
+
 def _vigia_comando_motores():
     """Agentes fora do app demandam pela orquestração escrevendo
     motores-comando.json {"acao":"liberar-texto"|"ciclo-teste"} ao lado
@@ -1658,6 +1967,14 @@ def _vigia_comando_motores():
                 r = {"ok": proc.returncode == 0, "codigo": proc.returncode,
                      "saida": (proc.stdout or "")[-6000:],
                      "erro": (proc.stderr or "")[-2000:]}
+            elif acao == "auditoria":
+                r = auditoria_motores()
+            elif acao == "desligar-tudo-real":
+                r = desligar_real(["qwen", "drawthings", "comfy"])
+            elif acao in ("desligar-qwen", "desligar-drawthings", "desligar-comfy"):
+                r = desligar_real([acao.replace("desligar-", "")])
+            elif acao == "matar-ffmpeg-preso":
+                r = matar_ffmpeg_preso(forcar=bool(dados.get("forcar")))
             elif acao == "instalar-consumo-barra":
                 script = Path.home() / "Projetos/consumo-barra/instalar.sh"
                 proc = subprocess.run(["/bin/zsh", str(script)],
@@ -1790,6 +2107,9 @@ def _vigia_ociosidade_splash():
                 continue
             if _agent_state.get("rodando"):
                 continue
+            with _SPLASH_ATIVOS_LOCK:
+                if _SPLASH_ATIVOS["geracoes"] > 0:
+                    continue
             with _jobs_lock:
                 if any(j.get("status") == "rodando" for j in _jobs.values()):
                     continue
@@ -1883,6 +2203,7 @@ def _novo_job(fn, cancelavel=False, tipo="midia"):
                 _jobs[job_id].update({"status": "pronto", "resultado": resultado,
                                       "terminado_em_ts": time.time(),
                                       "decorrido_s": round(time.time() - criado_ts, 1)})
+            _guardar_ultima(_jobs[job_id].get("tipo"), resultado)
         except Exception as e:
             with _jobs_lock:
                 if _jobs[job_id].get("status") == "cancelado":
@@ -1986,6 +2307,9 @@ def _magica(spec, cena, formato="post", gerar_fn=None, fotos_fn=None):
         ((spec.get("capa") or {}).get("headline") or ""), cena or spec.get("cena_foto") or "")
     contextos = midia.contextos_do_spec(spec)
     cenas = midia.cenas_distintas(cena_base, contextos)
+    if str(spec.get("handle") or "") == "@vicmartellacci" or str(spec.get("theme") or "") == "nanquim":
+        raise ValueError("Peça Rabisco não entra na mágica de fotos editoriais. "
+                         "Use o workflow Rabisco (desenho no papel).")
     marca = "viviomed" if str(spec.get("tema") or "") == "viviomed" else "webdiet"
     imagens = midia.gerar_imagens_distintas(
         cenas, formato, gerar_fn=gerar_fn, fotos_fn=fotos_fn, marca=marca)
@@ -2025,6 +2349,11 @@ def _job_reels(spec, fotos, payload, progresso=None):
 
 def _job_reels_motor(spec, fotos, payload, progresso=None):
     fotos = [f for f in fotos if f]
+    if not fotos and (str(payload.get("marca") or "").lower() == "rabisco"
+                      or str(spec.get("handle") or "") == "@vicmartellacci"
+                      or str(spec.get("theme") or "") == "nanquim"):
+        raise ValueError("Reels Rabisco não procura foto de banco. "
+                         "Produza pelo workflow Rabisco, com a descrição do desenho.")
     if not fotos:
         if progresso:
             progresso({"etapa": "imagens",
@@ -2047,6 +2376,50 @@ def _job_reels_motor(spec, fotos, payload, progresso=None):
     return {**video, "url": "/midia/" + video["nome"]}
 
 
+def _job_rabisco_reels(payload, progresso=None):
+    """Reels Rabisco de ponta a ponta, tudo no Mac: Draw Things desenha
+    no papel a cena que o Victor descreveu, frase e assinatura entram
+    na tinta, e a montagem local anima. Sem banco, sem prompt médico."""
+    frase = str(payload.get("frase") or payload.get("text") or "").strip()
+    cena = str(payload.get("cena") or "").strip()
+    if not frase:
+        raise ValueError("Faltou a frase do Victor, exata.")
+    if not cena:
+        raise ValueError("Faltou a descrição do desenho do Rabisco. "
+                         "Sem ela eu não invento cena.")
+    conceito = str(payload.get("conceito") or "").lower()
+    if conceito == "fio" or any(k in cena.lower() for k in
+                                ("thread", "yarn", "novelo", "fio enrol")):
+        # Conceito do fio: traço animado na montagem local, sem difusão.
+        # O coração se desenha, o fio entra e enrola apertando dentro.
+        if progresso:
+            progresso({"etapa": "desenho", "atual": 1, "total": 3,
+                       "mensagem": "Conceito do fio: traço animado no seu Mac, "
+                                   "sem foto de banco e sem cena médica."})
+        bases = sorted(midia.SAIDAS.glob("rabisco-base-*.png"),
+                       key=lambda p: p.stat().st_mtime, reverse=True)
+        video = midia.animar_fio_no_coracao(
+            str(bases[0]) if bases else None, frase, progresso_fn=progresso)
+        return {"ok": True, "modelo": "traço animado local (montagem no Mac)",
+                "seed": None, "prompt": cena,
+                "video": {**video, "url": "/midia/" + video["nome"]},
+                "url": "/midia/" + video["nome"], "nome": video["nome"],
+                "duracao": video["duracao"], "telas": 1}
+    with motor_pesado("imagem", progresso):
+        import poesia_papel
+        _estilo = str(payload.get("estilo") or "traco").strip().lower()
+        if _estilo not in poesia_papel.ESTILOS:
+            _estilo = "traco"
+        peca = poesia_papel.produzir(frase, estilo=_estilo, cena=cena,
+                                     seed=payload.get("seed"),
+                                     progresso=progresso)
+        video = midia.animar_peca_rabisco(peca["base"], peca["arquivo"], frase,
+                                          progresso_fn=progresso)
+    return {"ok": True, **peca, "video": {**video, "url": "/midia/" + video["nome"]},
+            "url": "/midia/" + video["nome"], "nome": video["nome"],
+            "duracao": video["duracao"], "telas": 1}
+
+
 def _job_instalar_modelo_video(payload=None, progresso=None, cancel_event=None):
     """Um toque na tela Vídeo baixa o motor que falta (LTX padrão)."""
     motor = (payload or {}).get("motor_video") or "ltx"
@@ -2062,6 +2435,187 @@ def _job_video(payload, progresso=None, cancel_event=None):
                                     cancel_event=cancel_event)
 
 
+# ------------------------------------------------- painel por marca (2026-12-15)
+# O Texto no Traco nao inicia nada: so mostra o que o motor esta fazendo,
+# as pecas que sairam e, no fim, guarda como o Victor quer postar. Estado
+# separado por marca: rabisco, viviomed e webdiet nao se misturam.
+ESCOLHAS_POST = Path(__file__).resolve().parent / "escolhas-post.json"
+SAIDAS_PAINEL = Path.home() / "IA-Local" / "saidas"
+_PREFIXO_MARCA = {"rabisco": "rabisco", "viviomed": "viviomed", "webdiet": "webdiet"}
+def _marca_do_tipo(tipo):
+    t = str(tipo or "").lower()
+    for m in _PREFIXO_MARCA:
+        if m in t:
+            return m
+    return ""
+def _ler_escolhas():
+    try:
+        return json.loads(ESCOLHAS_POST.read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError):
+        return {}
+ULTIMAS_ARQ = Path(__file__).resolve().parent / "ultima-producao.json"
+def _guardar_ultima(tipo, resultado):
+    """Guarda a ultima peca por marca: o painel reabre com ela mesmo depois
+    de reiniciar o ajudante (os jobs vivem so na memoria)."""
+    marca = _marca_do_tipo(tipo)
+    if not marca or not isinstance(resultado, dict):
+        return
+    try:
+        dados = json.loads(ULTIMAS_ARQ.read_text(encoding="utf-8")) if ULTIMAS_ARQ.exists() else {}
+    except (OSError, ValueError):
+        dados = {}
+    dados[marca] = {"tipo": tipo, "resultado": resultado,
+                    "em": datetime.now().isoformat(timespec="seconds")}
+    try:
+        tmp = str(ULTIMAS_ARQ) + ".tmp"
+        Path(tmp).write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, str(ULTIMAS_ARQ))
+    except OSError:
+        pass
+def _ler_ultima(marca):
+    try:
+        return (json.loads(ULTIMAS_ARQ.read_text(encoding="utf-8")) or {}).get(marca)
+    except (OSError, ValueError):
+        return None
+
+def painel_estado(marca):
+    marca = (str(marca or "rabisco").lower())
+    if marca not in _PREFIXO_MARCA:
+        marca = "rabisco"
+    with _jobs_lock:
+        jobs = list(_jobs.values())
+    meus = [j for j in jobs if _marca_do_tipo(j.get("tipo")) == marca]
+    meus.sort(key=lambda j: j.get("criado_em_ts") or 0, reverse=True)
+    atual = None
+    for j in meus:
+        if j.get("status") == "rodando":
+            atual = j
+            break
+    ultimo = meus[0] if meus else None
+    pecas = []
+    try:
+        for arq in sorted(SAIDAS_PAINEL.glob(_PREFIXO_MARCA[marca] + "*"), key=lambda a: a.stat().st_mtime, reverse=True)[:12]:
+            if arq.suffix.lower() not in (".png", ".jpg", ".jpeg", ".mp4"):
+                continue
+            pecas.append({"nome": arq.name, "url": "/midia/" + arq.name,
+                          "video": arq.suffix.lower() == ".mp4",
+                          "quando": datetime.fromtimestamp(arq.stat().st_mtime).strftime("%d/%m %H:%M")})
+    except OSError:
+        pass
+    if ultimo is None:
+        guardada = _ler_ultima(marca)
+        if guardada:
+            ultimo = {"tipo": guardada.get("tipo"), "status": "pronto",
+                      "resultado": guardada.get("resultado"), "guardada": True}
+    criacoes = [c for c in _ler_criacoes().get(marca, [])
+                if c.get("estado") != "descartada"]
+    return {"ok": True, "marca": marca, "atual": atual, "ultimo": ultimo,
+            "pecas": pecas, "criacoes": criacoes,
+            "escolha": _ler_escolhas().get(marca)}
+def salvar_escolha(marca, formato, destino, quando, peca="", estilo="", legenda="", aprovado=False):
+    marca = str(marca or "").lower()
+    if marca not in _PREFIXO_MARCA:
+        raise ValueError("Marca desconhecida.")
+    escolhas = _ler_escolhas()
+    escolhas[marca] = {"formato": str(formato or ""), "destino": str(destino or ""),
+                       "quando": str(quando or ""), "peca": str(peca or ""),
+                       "estilo": str(estilo or ""), "legenda": str(legenda or ""),
+                       "aprovado": bool(aprovado),
+                       "em": datetime.now().isoformat(timespec="seconds")}
+    tmp = str(ESCOLHAS_POST) + ".tmp"
+    Path(tmp).write_text(json.dumps(escolhas, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, str(ESCOLHAS_POST))
+    return escolhas[marca]
+
+
+# --- criações que chegam prontas ou em produção (acompanhador, 15/12) ---
+# Nada inicia no app. A criação nasce fora (Muse, Grok, Claude, Manus,
+# OpenBot) e é registrada aqui, na jornada da marca certa, com estado
+# produzindo/pronta/publicada. O app só mostra e, no fim, deixa o Victor
+# escolher como postar. Registro separado por marca: nada vaza de uma
+# jornada pra outra.
+CRIACOES_ARQ = Path(__file__).resolve().parent / "criacoes.json"
+_CRIACOES_LOCK = threading.Lock()
+_ESTADOS_CRIACAO = ("produzindo", "pronta", "publicada", "descartada")
+
+def _ler_criacoes():
+    try:
+        dados = json.loads(CRIACOES_ARQ.read_text(encoding="utf-8")) or {}
+    except (OSError, ValueError):
+        dados = {}
+    return {m: list(dados.get(m) or []) for m in ("rabisco", "viviomed", "webdiet")}
+
+def _gravar_criacoes(dados):
+    tmp = str(CRIACOES_ARQ) + ".tmp"
+    Path(tmp).write_text(json.dumps(dados, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, str(CRIACOES_ARQ))
+
+def registrar_criacao(payload):
+    marca = str(payload.get("marca") or "").lower()
+    if marca not in _PREFIXO_MARCA:
+        raise ValueError("Marca desconhecida: use rabisco ou viviomed.")
+    estado = str(payload.get("estado") or "pronta").lower()
+    if estado not in _ESTADOS_CRIACAO:
+        raise ValueError("Estado desconhecido: produzindo, pronta ou publicada.")
+    arquivos = []
+    for a in (payload.get("arquivos") or [])[:10]:
+        nome = str(a or "").strip().rsplit("/", 1)[-1]
+        if re.match(r"^[A-Za-z0-9._-]+$", nome):
+            arquivos.append({"nome": nome, "url": "/midia/" + nome,
+                             "video": nome.lower().endswith(".mp4")})
+    with _CRIACOES_LOCK:
+        dados = _ler_criacoes()
+        cid = str(payload.get("id") or "").strip() or (
+            marca + "-" + datetime.now().strftime("%Y%m%d%H%M%S"))
+        criacao = {
+            "id": cid, "marca": marca, "estado": estado,
+            "titulo": str(payload.get("titulo") or "Criação sem título")[:160],
+            "etapa": str(payload.get("etapa") or "")[:200],
+            "detalhe": str(payload.get("detalhe") or "")[:500],
+            "origem": str(payload.get("origem") or "")[:60],
+            "formato": str(payload.get("formato") or "")[:40],
+            "legenda": str(payload.get("legenda") or "")[:2200],
+            "arquivos": arquivos,
+            "link": str(payload.get("link") or "")[:300],
+            # gates de imagem registrados por quem produziu (spec curta):
+            # clareza 2s, pele natural, Brasil, sentimento da marca
+            "gates": {g: bool((payload.get("gates") or {}).get(g))
+                      for g in ("clareza", "pele_natural", "brasil", "sentimento")},
+            "em": datetime.now().isoformat(timespec="seconds"),
+        }
+        lista = [c for c in dados[marca] if c.get("id") != cid]
+        lista.insert(0, criacao)
+        dados[marca] = lista[:40]
+        _gravar_criacoes(dados)
+    return criacao
+
+def decisao_criacao(payload):
+    """Decisão do Victor sobre uma criação, só dentro da marca dela."""
+    marca = str(payload.get("marca") or "").lower()
+    cid = str(payload.get("id") or "").strip()
+    if marca not in _PREFIXO_MARCA or not cid:
+        raise ValueError("Faltou a marca ou a criação.")
+    with _CRIACOES_LOCK:
+        dados = _ler_criacoes()
+        alvo = next((c for c in dados[marca] if c.get("id") == cid), None)
+        if alvo is None:
+            raise ValueError("Essa criação não está na jornada desta marca.")
+        acao = str(payload.get("acao") or "guardar").lower()
+        if acao == "remover":
+            dados[marca] = [c for c in dados[marca] if c.get("id") != cid]
+            _gravar_criacoes(dados)
+            return {"removida": cid, "marca": marca}
+        for campo in ("legenda", "formato", "destino", "quando", "link"):
+            if payload.get(campo) is not None:
+                alvo[campo] = str(payload.get(campo))[:2200]
+        if acao == "publicada":
+            alvo["estado"] = "publicada"
+        elif acao == "descartar":
+            alvo["estado"] = "descartada"
+        alvo["decisao_em"] = datetime.now().isoformat(timespec="seconds")
+        _gravar_criacoes(dados)
+    return alvo
+
 def _exigir_midia():
     if midia is None:
         raise RuntimeError("Mídia indisponível: midia_local.py não está ao lado do agente-local.py.")
@@ -2073,10 +2627,10 @@ def _exigir_midia():
 # pergunta a versão em /api/versao e recarrega sozinha quando ociosa, e o
 # helper se reinicia sozinho quando o código muda no disco — sem launchctl
 # manual a cada correção, sem derrubar job em andamento e sem loop.
-ARQUIVOS_APP = ["index.html", "chat-local.html", "chat-local.js",
-                "gerador.js", "gerador-ui.js", "spec.js", "manifest.json",
-                "midia_local.py", "agente-local.py"]
-ARQUIVOS_CODIGO = ["agente-local.py", "midia_local.py", "conhecimento.py"]
+ARQUIVOS_APP = ["index.html", "painel.html", "manifest.json",
+                "midia_local.py", "agente-local.py", "poesia_papel.py"]
+ARQUIVOS_CODIGO = ["agente-local.py", "midia_local.py", "conhecimento.py",
+                   "poesia_papel.py", "workflows_marcas.py"]
 # espera o arquivo parar de mudar (escrita de vários arquivos em sequência),
 # o cliente coletar o resultado do último job e um respiro entre restarts
 RESTART_ESTAVEL_S = 3
@@ -2223,6 +2777,14 @@ def _vigia_codigo(base, servidor=None, intervalo=2.0, exec_fn=None,
 
 
 # ---------------------------------------------------------------- proxy Instagram
+def _chave_salva():
+    try:
+        k = (Path.home() / ".config" / "paineis-ig" / "mcp.key").read_text(
+            encoding="utf-8").strip()
+    except OSError:
+        return ""
+    return k if re.match(r"^[A-Za-z0-9_-]{16,128}$", k) else ""
+
 def proxy_instagram(method, path, headers, body, opener=None):
     """Repassa uma rota fixa do Instagram pro Worker e devolve
     (status, content_type, corpo). Corpo vai byte a byte (publish é
@@ -2241,9 +2803,15 @@ def proxy_instagram(method, path, headers, body, opener=None):
     if conta in ("viviomed", "vicmartellacci"):
         destino += "?conta=" + conta
     cab = {"User-Agent": UA, "Accept": "application/json"}
+    # Chave já salva no Mac (painéis/OpenBot): as duas contas conectam
+    # sozinhas, sem o Victor colar nada em navegador nenhum. A chave nunca
+    # sai daqui senão pro Worker, que é o destino dela.
+    salva = _chave_salva()
+    if salva:
+        cab["Authorization"] = "Bearer " + salva
     for nome in ("Authorization", "Content-Type"):
         valor = (headers or {}).get(nome)
-        if valor:
+        if valor and nome not in cab:
             cab[nome] = valor
     req = urllib.request.Request(
         INSTAGRAM_WORKER_ORIGIN + destino,
@@ -2266,281 +2834,6 @@ def proxy_instagram(method, path, headers, body, opener=None):
         return 502, "application/json; charset=utf-8", json.dumps(
             {"ok": False, "erro": erro, "error": erro},
             ensure_ascii=False).encode("utf-8")
-
-
-# ---------------------------------------------------------------- acesso remoto
-# Celular via Tailscale coordena o Mac. Regras: nunca 0.0.0.0; remoto só
-# depois de login com a senha do aparelho, leitura inclusive; local
-# (127.0.0.1) segue sem senha como sempre. Senha guardada só como hash
-# PBKDF2 fora do repositório; sessão lembrada 30 dias, revogável.
-import base64
-import hmac
-import secrets
-
-REMOTO_ARQUIVO = Path(os.environ.get("EME_REMOTO_ARQUIVO")
-                      or "~/IA-Local/eme-remoto.json").expanduser()
-REMOTO_COOKIE = "eme_sessao"
-REMOTO_SESSAO_SEGUNDOS = 30 * 24 * 3600
-REMOTO_ITERACOES = 310_000
-_remoto_lock = threading.Lock()
-_remoto_tentativas = {}  # ip -> {"falhas": n, "nivel": n, "espera_ate": ts}
-
-
-def _remoto_carregar():
-    try:
-        dados = json.loads(REMOTO_ARQUIVO.read_text(encoding="utf-8"))
-        return dados if isinstance(dados, dict) else {}
-    except Exception:
-        return {}
-
-
-def _remoto_salvar(dados):
-    REMOTO_ARQUIVO.parent.mkdir(parents=True, exist_ok=True)
-    tmp = REMOTO_ARQUIVO.with_suffix(".tmp")
-    tmp.write_text(json.dumps(dados), encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    tmp.replace(REMOTO_ARQUIVO)
-    os.chmod(REMOTO_ARQUIVO, 0o600)
-
-
-def _hash_senha(senha, salt_b64=None, iteracoes=REMOTO_ITERACOES):
-    salt = base64.b64decode(salt_b64) if salt_b64 else secrets.token_bytes(16)
-    derivado = hashlib.pbkdf2_hmac("sha256", senha.encode("utf-8"), salt, iteracoes)
-    return {"salt": base64.b64encode(salt).decode(),
-            "hash": base64.b64encode(derivado).decode(),
-            "iteracoes": iteracoes}
-
-
-def remoto_senha_definida():
-    return bool(_remoto_carregar().get("senha"))
-
-
-def remoto_definir_senha(senha):
-    """Define/troca a senha e derruba todas as sessões. Só chamado de
-    conexão local (a rota confere antes)."""
-    if not isinstance(senha, str) or len(senha) < 6:
-        raise ValueError("A senha precisa de pelo menos 6 caracteres.")
-    with _remoto_lock:
-        _remoto_salvar({"senha": _hash_senha(senha), "sessoes": {}})
-    return {"ok": True, "aviso": "Senha do aparelho salva. No celular, entre com ela uma vez e fica lembrado por 30 dias."}
-
-
-def _senha_confere(senha):
-    registro = _remoto_carregar().get("senha") or {}
-    if not registro.get("hash") or not isinstance(senha, str):
-        return False
-    calculado = _hash_senha(senha, registro.get("salt"),
-                            int(registro.get("iteracoes") or REMOTO_ITERACOES))
-    return hmac.compare_digest(calculado["hash"], registro["hash"])
-
-
-def _espera_texto(segundos):
-    if segundos >= 3600:
-        return f"{round(segundos / 3600)} hora(s)"
-    if segundos >= 60:
-        return f"{max(1, round(segundos / 60))} minuto(s)"
-    return f"{max(1, int(segundos))} segundo(s)"
-
-
-def remoto_login(senha, ip, agora=None):
-    """Devolve (status, payload, token_ou_None). 5 erradas por IP geram
-    espera crescente: 1 min, 5 min, 30 min."""
-    agora = time.time() if agora is None else agora
-    if not remoto_senha_definida():
-        return 409, {"ok": False, "erro": "A senha do aparelho ainda não foi definida. Defina no Mac, no app, em Acesso pelo celular."}, None
-    with _remoto_lock:
-        tent = _remoto_tentativas.setdefault(ip, {"falhas": 0, "nivel": 0, "espera_ate": 0})
-        if agora < tent["espera_ate"]:
-            falta = tent["espera_ate"] - agora
-            return 429, {"ok": False, "erro": f"Muitas tentativas. Espere {_espera_texto(falta)} e tente de novo."}, None
-        if not _senha_confere(senha):
-            tent["falhas"] += 1
-            if tent["falhas"] >= 5:
-                espera = (60, 300, 1800)[min(tent["nivel"], 2)]
-                tent["nivel"] += 1
-                tent["falhas"] = 0
-                tent["espera_ate"] = agora + espera
-                return 429, {"ok": False, "erro": f"Senha errada várias vezes. Espere {_espera_texto(espera)} e tente de novo."}, None
-            return 401, {"ok": False, "erro": "Senha errada. Confira e tente de novo."}, None
-        _remoto_tentativas.pop(ip, None)
-        token = secrets.token_urlsafe(32)
-        dados = _remoto_carregar()
-        sessoes = {k: v for k, v in (dados.get("sessoes") or {}).items()
-                   if isinstance(v, (int, float)) and v > agora}
-        sessoes[hashlib.sha256(token.encode()).hexdigest()] = agora + REMOTO_SESSAO_SEGUNDOS
-        dados["sessoes"] = sessoes
-        _remoto_salvar(dados)
-    return 200, {"ok": True, "aviso": "Entrou. Este aparelho fica lembrado por 30 dias."}, token
-
-
-def remoto_sessao_valida(cookie_header, agora=None):
-    agora = time.time() if agora is None else agora
-    token = ""
-    for parte in (cookie_header or "").split(";"):
-        nome, _, valor = parte.strip().partition("=")
-        if nome == REMOTO_COOKIE:
-            token = valor
-    if not token:
-        return False
-    expira = (_remoto_carregar().get("sessoes") or {}).get(
-        hashlib.sha256(token.encode()).hexdigest())
-    return isinstance(expira, (int, float)) and expira > agora
-
-
-def remoto_logout(cookie_header):
-    token = ""
-    for parte in (cookie_header or "").split(";"):
-        nome, _, valor = parte.strip().partition("=")
-        if nome == REMOTO_COOKIE:
-            token = valor
-    if token:
-        with _remoto_lock:
-            dados = _remoto_carregar()
-            (dados.get("sessoes") or {}).pop(
-                hashlib.sha256(token.encode()).hexdigest(), None)
-            _remoto_salvar(dados)
-    return {"ok": True, "aviso": "Saiu. Pra voltar, entre com a senha do aparelho."}
-
-
-def ips_tailscale(runner=None):
-    """IP Tailscale 100.64.0.0/10 da máquina, ou []. Nunca inventa interface."""
-    forcado = os.environ.get("EME_TAILSCALE_IPS")
-    candidatos = []
-    if forcado:
-        candidatos = [p.strip() for p in forcado.split(",") if p.strip()]
-    else:
-        binarios = [shutil.which("tailscale"), "/usr/local/bin/tailscale",
-                    "/opt/homebrew/bin/tailscale",
-                    "/Applications/Tailscale.app/Contents/MacOS/Tailscale"]
-        for binario in binarios:
-            if not binario:
-                continue
-            try:
-                r = (runner or subprocess.run)(
-                    [binario, "ip", "-4"], capture_output=True, text=True, timeout=3)
-                if r.returncode == 0 and r.stdout.strip():
-                    candidatos = r.stdout.split()
-                    break
-            except Exception:
-                continue
-    rede = ipaddress.ip_network("100.64.0.0/10")
-    return [ip for ip in candidatos
-            if _ip_valido(ip) and ipaddress.ip_address(ip) in rede]
-
-
-def _ip_valido(texto):
-    try:
-        ipaddress.ip_address(texto)
-        return True
-    except Exception:
-        return False
-
-
-def interfaces_escuta():
-    """127.0.0.1 sempre; IP Tailscale quando existir. Nunca 0.0.0.0."""
-    return ["127.0.0.1"] + [ip for ip in ips_tailscale() if ip != "127.0.0.1"]
-
-
-REMOTO_TAILSCALE_INTERVALO = 30  # segundos entre tentativas de ligar o listener
-_REDE_TAILSCALE = ipaddress.ip_network("100.64.0.0/10")
-
-
-def _ip_tailscale_valido(ip):
-    """Só IP da faixa Tailscale 100.64.0.0/10. Nunca 0.0.0.0, nunca LAN."""
-    return _ip_valido(ip) and ipaddress.ip_address(ip) in _REDE_TAILSCALE
-
-
-def ligar_listener_tailscale(porta, handler, ligados, ips_func=None,
-                             server_factory=None, log=print):
-    """Liga o listener em cada IP Tailscale ainda não ligado.
-
-    Victor pode instalar/logar no Tailscale depois do helper já estar de
-    pé: esta função é chamada na subida e depois periodicamente, sem
-    reiniciar o processo e sem tocar no listener local. Falha num IP não
-    marca como ligado, então a próxima rodada tenta de novo. Devolve os
-    IPs ligados nesta chamada."""
-    novos = []
-    for ip in (ips_func or ips_tailscale)():
-        if ip in ligados or not _ip_tailscale_valido(ip):
-            continue
-        try:
-            srv = (server_factory or ThreadingHTTPServer)((ip, porta), handler)
-        except OSError as e:
-            log(f"Acesso pelo celular indisponível em {ip}: {e} "
-                f"(tento de novo em {REMOTO_TAILSCALE_INTERVALO}s)", flush=True)
-            continue
-        srv.socket.set_inheritable(False)  # fecha no execv do restart automático
-        ligados.add(ip)
-        threading.Thread(target=srv.serve_forever, daemon=True).start()
-        novos.append(ip)
-        log(f"Acesso pelo celular (Tailscale) em http://{ip}:{porta}/ "
-            "com senha do aparelho", flush=True)
-    return novos
-
-
-def _vigia_tailscale(porta, handler, ligados,
-                     intervalo=REMOTO_TAILSCALE_INTERVALO, parar=None,
-                     ligar=None, log=print):
-    """Tenta ligar o listener Tailscale a cada `intervalo` segundos,
-    pra sempre (IP novo ou login tardio entram sem reiniciar o helper).
-    Erro numa rodada nunca derruba a vigia nem o listener local."""
-    ligar = ligar or ligar_listener_tailscale
-    while True:
-        if parar is not None:
-            if parar.wait(intervalo):
-                return
-        else:
-            time.sleep(intervalo)
-        try:
-            ligar(porta, handler, ligados, log=log)
-        except Exception as e:  # vigia não morre por erro de uma rodada
-            log(f"Vigia do Tailscale falhou nesta rodada: {e}", flush=True)
-
-
-_PAGINA_REMOTO = """<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{titulo} · VivioMed</title><style>
-body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#121418;
-color:#F4F3EF;font-family:-apple-system,system-ui,sans-serif;padding:24px;box-sizing:border-box}}
-main{{width:min(420px,100%)}} h1{{font-family:Georgia,serif;font-size:34px;margin:0 0 8px}}
-p{{color:#9399A4;line-height:1.5}} label{{display:block;margin:22px 0 8px;font-weight:600}}
-input{{width:100%;box-sizing:border-box;font-size:22px;padding:16px;border-radius:14px;
-border:1px solid #333842;background:#1B1E24;color:#F4F3EF}}
-button{{width:100%;margin-top:16px;font-size:19px;font-weight:700;padding:16px;border:0;
-border-radius:14px;background:#C6F432;color:#121418}} #erro{{color:#ff9c9c;min-height:24px}}
-.v{{color:#C6F432}}</style></head><body><main>
-<h1>vivio<span class="v">med</span></h1><p>{texto}</p>
-<form id="f"><label for="senha">{rotulo}</label>
-<input id="senha" type="password" autocomplete="{autocomplete}" autofocus>
-<p id="erro" role="alert"></p><button>{botao}</button></form></main>
-<script>
-document.getElementById('f').addEventListener('submit', async e => {{
-  e.preventDefault();
-  const erro = document.getElementById('erro'); erro.textContent = '';
-  try {{
-    const r = await fetch('{rota}', {{method:'POST', headers:{{'Content-Type':'application/json'}},
-      body: JSON.stringify({{senha: document.getElementById('senha').value}})}});
-    const d = await r.json().catch(() => ({{}}));
-    if (r.ok && d.ok) {{ location.href = '{destino}'; return; }}
-    erro.textContent = d.erro || 'Não deu agora. Tente de novo.';
-  }} catch (_) {{ erro.textContent = 'Não consegui falar com o Mac. Confira o Tailscale e tente de novo.'; }}
-}});
-</script></body></html>"""
-
-
-def pagina_login_remoto():
-    return _PAGINA_REMOTO.format(
-        titulo="Entrar", texto="Entre com a senha do aparelho pra coordenar o Mac daqui.",
-        rotulo="Senha do aparelho", autocomplete="current-password",
-        botao="Entrar", rota="/api/remoto/login", destino="/")
-
-
-def pagina_senha_remoto():
-    return _PAGINA_REMOTO.format(
-        titulo="Acesso pelo celular",
-        texto="Defina a senha do aparelho aqui no Mac. Depois é só abrir o app no celular, pelo Tailscale, e entrar com ela uma vez.",
-        rotulo="Nova senha do aparelho", autocomplete="new-password",
-        botao="Salvar senha", rota="/api/remoto/senha", destino="/")
 
 
 # ---------------------------------------------------------------- servidor
@@ -2567,26 +2860,13 @@ class Handler(SimpleHTTPRequestHandler):
     def _local_only(self):
         return self.client_address and self.client_address[0] in ("127.0.0.1", "::1")
 
-    def _autorizado(self, path):
-        if self._local_only():
-            return True  # mesa do Victor, como sempre
-        if path in ("/api/remoto/login", "/remoto-login.html"):
-            return True  # única porta de entrada remota
-        return remoto_sessao_valida(self.headers.get("Cookie"))
-
     def _portao(self, path):
-        """True se pode seguir. Remoto sem login: tela de senha pra página,
-        401 em português pra API, leitura inclusive."""
-        if self._autorizado(path):
+        """App só local (v1.16, sem acesso pelo celular): quem não é
+        127.0.0.1/::1 recebe 403. O servidor nem escuta fora daqui."""
+        if self._local_only():
             return True
-        if path.startswith("/api/") or path.startswith("/midia/"):
-            self._json(401, {"ok": False,
-                             "erro": "Entre com a senha do aparelho pra continuar."})
-        else:
-            self.send_response(302)
-            self.send_header("Location", "/remoto-login.html")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
+        self._json(403, {"ok": False,
+                         "erro": "Este app só abre no Mac do Victor."})
         return False
 
     def _html(self, code, texto):
@@ -2602,7 +2882,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        # CORS só da própria origem (local ou endereço Tailscale), nunca *
+        # CORS só da própria origem local, nunca *
         origem = self.headers.get("Origin") or ""
         host = self.headers.get("Host") or ""
         if origem in (f"http://{host}", f"https://{host}"):
@@ -2613,11 +2893,6 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(body)
-
-    def _cookie_sessao(self, token):
-        seguro = "; Secure" if (self.headers.get("X-Forwarded-Proto") == "https") else ""
-        return (f"{REMOTO_COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/; "
-                f"Max-Age={REMOTO_SESSAO_SEGUNDOS}{seguro}")
 
     def _servir_midia(self, nome):
         nome = urllib.parse.unquote(nome)
@@ -2669,37 +2944,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(dados)
 
-    def _remoto_post(self, path):
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = 0
-        payload = {}
-        if 0 < length <= MAX_BODY:
-            try:
-                payload = json.loads(self.rfile.read(length).decode("utf-8"))
-            except Exception:
-                payload = {}
-        if path == "/api/remoto/senha":
-            if not self._local_only():
-                return self._json(403, {"ok": False, "erro": "A senha do aparelho só pode ser definida no Mac."})
-            try:
-                return self._json(200, remoto_definir_senha(payload.get("senha")))
-            except ValueError as e:
-                return self._json(400, {"ok": False, "erro": str(e)})
-        if path == "/api/remoto/logout":
-            resultado = remoto_logout(self.headers.get("Cookie"))
-            return self._json(200, resultado,
-                              cookie=f"{REMOTO_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0")
-        ip = self.client_address[0] if self.client_address else "?"
-        status, resultado, token = remoto_login(payload.get("senha"), ip)
-        return self._json(status, resultado,
-                          cookie=self._cookie_sessao(token) if token else None)
-
     def _proxy_ollama(self):
-        """Chat do Ême pelo celular: o navegador remoto não alcança o
-        Ollama em 127.0.0.1:11434, então o helper repassa só esta rota
-        fixa, com streaming, pra quem já passou no portão."""
+        """Chat do Ême: o helper repassa só esta rota fixa pro Ollama
+        em 127.0.0.1:11434, com streaming."""
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -2784,6 +3031,135 @@ class Handler(SimpleHTTPRequestHandler):
         _MOTOR_LOCK.release()
         self.close_connection = True
 
+
+    def _erro_openai(self, code, mensagem):
+        return self._json(code, {"error": {"message": mensagem,
+                                           "type": "splash_local",
+                                           "code": "splash_indisponivel"}})
+
+    def _ponte_openbot_modelos(self):
+        # Listar não liga nada: o OpenBot pode conferir o provedor sem
+        # carregar 24 GB. Quem liga é o primeiro pedido de texto.
+        info = splash_status()
+        return self._json(200, {
+            "object": "list",
+            "data": [{"id": SPLASH_MODEL, "object": "model",
+                      "owned_by": "splash-local",
+                      "context_window": SPLASH_CONTEXTO,
+                      "max_output": SPLASH_SAIDA_MAX,
+                      "pronto_agora": bool(info.get("modelo_pronto"))}]})
+
+    def _auditar_pedido_ponte(self, payload, total_bytes):
+        """Auditoria de tamanho do prompt-base (Victor, 15/12/2026):
+        registra só tamanhos, nunca conteúdo, em ponte-pedidos.jsonl.
+        Separa sistema, ferramentas e histórico pra saber onde o
+        contexto de 64K está indo em cada pedido real de agente."""
+        try:
+            msgs = payload.get("messages") or []
+            def kb(x):
+                return round(len(json.dumps(x, ensure_ascii=False).encode("utf-8")) / 1024, 1)
+            sistema = [m for m in msgs if m.get("role") == "system"]
+            resto = [m for m in msgs if m.get("role") != "system"]
+            ferramentas = payload.get("tools") or []
+            registro = {
+                "em": datetime.now().isoformat(timespec="seconds"),
+                "total_kb": round(total_bytes / 1024, 1),
+                "sistema_kb": kb(sistema), "sistema_msgs": len(sistema),
+                "ferramentas_qtd": len(ferramentas),
+                "ferramentas_kb": kb(ferramentas),
+                "historico_kb": kb(resto), "historico_msgs": len(resto),
+                "maior_msg_kb": max([kb(m) for m in msgs] or [0]),
+            }
+            # Amostra do sistema pra dissecar os 64 KB (15/12/2026):
+            # grava uma vez por tamanho distinto, só no Mac do Victor.
+            if sistema and registro["sistema_kb"] > 10:
+                amostra = Path.home() / "IA-Local" / "logs" / f"sistema-amostra-{int(registro['sistema_kb'])}kb.md"
+                if not amostra.exists():
+                    texto = "\n\n".join(str(m.get("content") or "") for m in sistema)
+                    amostra.write_text(texto, encoding="utf-8")
+            log = Path.home() / "IA-Local" / "logs" / "ponte-pedidos.jsonl"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with log.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(registro, ensure_ascii=False) + "\n")
+        except Exception:
+            pass
+
+    def _ponte_openbot_chat(self):
+        """OpenAI-compatível pro OpenBot: garante o Splash, repassa com
+        streaming, mede o tempo e marca uso pro desligar ocioso."""
+        inicio = time.time()
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0 or length > 16 * 1024 * 1024:
+            return self._erro_openai(400, "Pedido vazio ou grande demais pro modelo local.")
+        bruto = self.rfile.read(length)
+        try:
+            payload = json.loads(bruto.decode("utf-8"))
+        except Exception:
+            return self._erro_openai(400, "Pedido inválido pro modelo local.")
+        stream = bool(payload.get("stream"))
+        self._auditar_pedido_ponte(payload, length)
+        try:
+            info = garantir_splash_pronto()
+        except RuntimeError as e:
+            _splash_stats_registrar(time.time() - inicio, length, stream, False, e)
+            return self._erro_openai(503, str(e))
+        payload["model"] = info["modelo"]
+        for campo in ("max_tokens", "max_completion_tokens"):
+            try:
+                if payload.get(campo) and int(payload[campo]) > SPLASH_SAIDA_MAX:
+                    payload[campo] = SPLASH_SAIDA_MAX
+            except Exception:
+                payload.pop(campo, None)
+        req = urllib.request.Request(
+            SPLASH_URL + "/v1/chat/completions",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "User-Agent": UA,
+                     "Accept": self.headers.get("Accept") or "application/json"},
+            method="POST")
+        with _SPLASH_ATIVOS_LOCK:
+            _SPLASH_ATIVOS["geracoes"] += 1
+        _SPLASH_ULTIMO_USO["em"] = time.time()
+        try:
+            try:
+                resp = urllib.request.urlopen(req, timeout=900)
+            except urllib.error.HTTPError as e:
+                corpo = e.read()
+                _splash_stats_registrar(time.time() - inicio, length, stream,
+                                        False, "Splash HTTP " + str(e.code))
+                self.send_response(e.code)
+                self.send_header("Content-Type",
+                                 e.headers.get("Content-Type") or "application/json")
+                self.send_header("Content-Length", str(len(corpo)))
+                self.end_headers()
+                self.wfile.write(corpo)
+                return
+            except Exception as e:
+                _splash_stats_registrar(time.time() - inicio, length, stream, False, e)
+                return self._erro_openai(
+                    502, "O modelo local não respondeu. Ele religa sozinho no "
+                         "próximo pedido; se repetir, confira o Splash no app.")
+            with resp:
+                self.send_response(resp.status)
+                self.send_header("Content-Type",
+                                 resp.headers.get("Content-Type") or "application/json")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                while True:
+                    pedaco = resp.read(8192)
+                    if not pedaco:
+                        break
+                    self.wfile.write(pedaco)
+                    self.wfile.flush()
+            _splash_stats_registrar(time.time() - inicio, length, stream, True)
+        finally:
+            with _SPLASH_ATIVOS_LOCK:
+                _SPLASH_ATIVOS["geracoes"] = max(0, _SPLASH_ATIVOS["geracoes"] - 1)
+            _SPLASH_ULTIMO_USO["em"] = time.time()
+            self.close_connection = True
+
     def do_HEAD(self):
         path = urllib.parse.urlparse(self.path).path
         if not self._portao(path):
@@ -2794,16 +3170,6 @@ class Handler(SimpleHTTPRequestHandler):
         path = urllib.parse.urlparse(self.path).path
         if not self._portao(path):
             return
-        if path == "/remoto-login.html":
-            return self._html(200, pagina_login_remoto())
-        if path == "/remoto-senha.html":
-            if not self._local_only():
-                return self._json(403, {"ok": False, "erro": "A senha do aparelho só pode ser definida no Mac."})
-            return self._html(200, pagina_senha_remoto())
-        if path == "/api/remoto/status":
-            return self._json(200, {"ok": True, "local": bool(self._local_only()),
-                                    "senha_definida": remoto_senha_definida(),
-                                    "remoto_liberado": bool(self._autorizado(path))})
         if path.startswith("/api/instagram/"):
             return self._proxy_instagram("GET", path)
         if path == "/api/versao":
@@ -2832,7 +3198,17 @@ class Handler(SimpleHTTPRequestHandler):
             marca = (qs.get("marca") or [None])[0]
             return self._json(200, carregar_conversa(marca))
         if path == "/api/splash/status":
-            return self._json(200, splash_status())
+            info = splash_status()
+            info["ocioso_desliga_min"] = SPLASH_OCIOSO_S // 60
+            with _SPLASH_ATIVOS_LOCK:
+                info["geracoes_ativas"] = _SPLASH_ATIVOS["geracoes"]
+            return self._json(200, info)
+        if path == "/api/splash/stats":
+            with _SPLASH_ATIVOS_LOCK:
+                return self._json(200, {"ok": True, "geracoes": list(_SPLASH_STATS),
+                                        "ativas": _SPLASH_ATIVOS["geracoes"]})
+        if path in ("/v1/models", "/api/openbot/v1/models"):
+            return self._ponte_openbot_modelos()
         if path == "/api/consumo":
             return self._json(200, consumo_processos())
         if path == "/api/consumo-barra/instalar":
@@ -2877,6 +3253,9 @@ class Handler(SimpleHTTPRequestHandler):
             if not job:
                 return self._json(404, {"ok": False, "erro": "Esse trabalho de mídia não existe mais."})
             return self._json(200, {"ok": True, **job})
+        if path == "/api/painel/estado":
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            return self._json(200, painel_estado((q.get("marca") or ["rabisco"])[0]))
         if path.startswith("/midia/"):
             return self._servir_midia(path[len("/midia/"):])
         if path == "/api/status":
@@ -2889,24 +3268,27 @@ class Handler(SimpleHTTPRequestHandler):
         path = urllib.parse.urlparse(self.path).path
         if not self._portao(path):
             return
-        if path in ("/api/remoto/login", "/api/remoto/logout", "/api/remoto/senha"):
-            return self._remoto_post(path)
         if path == "/api/ollama/chat":
             return self._proxy_ollama()
         if path == "/api/splash/chat":
             return self._proxy_splash()
+        if path in ("/v1/chat/completions", "/api/openbot/v1/chat/completions"):
+            return self._ponte_openbot_chat()
         if path.startswith("/api/instagram/"):
             return self._proxy_instagram("POST", path)
         fila_match = re.match(r"^/api/agente/fila/([A-Za-z0-9_-]+)/(aprovar|rejeitar)$", path)
         cancelar_match = re.match(r"^/api/midia/job/([A-Za-z0-9_-]+)/cancelar$", path)
         if path not in ("/api/buscar", "/api/abrir", "/api/fotos",
-                        "/api/midia/foto", "/api/midia/gerar-imagem", "/api/midia/editorial", "/api/midia/magica",
+                        "/api/midia/foto", "/api/midia/gerar-imagem", "/api/midia/editorial", "/api/midia/recorte", "/api/midia/magica",
                         "/api/midia/reels", "/api/midia/videos-recentes", "/api/midia/montagem-rabisco",
                         "/api/midia/video", "/api/midia/abrir-pasta",
                         "/api/midia/video/instalar-modelo", "/api/agente/rodar", "/api/agente/memoria", "/api/agente/config",
                         "/api/splash/start", "/api/splash/stop", "/api/motores/liberar-texto",
                         "/api/motores/ciclo-teste",
-                        "/api/workflow/rabisco", "/api/workflow/rabisco/aprovar", "/api/workflow/viviomed",
+                        "/api/painel/escolha", "/api/painel/estado", "/api/painel/criacao",
+             "/api/painel/criacao/decisao",
+                        "/api/workflow/rabisco", "/api/workflow/rabisco-reels",
+                        "/api/workflow/rabisco/aprovar", "/api/workflow/viviomed",
                         "/api/conversa", "/api/conversa/limpar", "/api/conhecimento/registrar",
                         "/api/workflow/webdiet") and not fila_match and not cancelar_match:
             return self._json(404, {"ok": False, "codigo": "endpoint_desconhecido",
@@ -2945,14 +3327,21 @@ class Handler(SimpleHTTPRequestHandler):
                 result = buscar_fotos(payload.get("consulta"))
             elif path == "/api/midia/foto":
                 _exigir_midia()
-                cena = midia.cena_editorial(payload.get("texto") or "", payload.get("cena") or "")
+                if str(payload.get("marca") or "").lower() == "rabisco":
+                    raise ValueError("Rabisco não busca foto de banco. O desenho nasce no papel, no Draw Things local.")
+                cena = midia.cena_editorial(payload.get("texto") or "", payload.get("cena") or "",
+                                            marca=payload.get("marca"))
                 r = midia.buscar_fotos_pontuadas(cena, quantas=8)
                 return self._json(200, {"ok": True, "cena": cena, **r})
             elif path == "/api/midia/gerar-imagem":
                 _exigir_midia()
                 prompt_pronto = bool(payload.get("prompt_pronto"))
-                cena = (str(payload.get("cena") or "").strip() if prompt_pronto
-                        else midia.cena_editorial(payload.get("texto") or "", payload.get("cena") or ""))
+                marca_req = str(payload.get("marca") or "").lower() or None
+                cena = (str(payload.get("cena") or "").strip() if prompt_pronto or marca_req == "rabisco"
+                        else midia.cena_editorial(payload.get("texto") or "", payload.get("cena") or "",
+                                                  marca=marca_req))
+                if marca_req == "rabisco" and not cena:
+                    raise ValueError("Rabisco precisa da descrição do desenho (campo cena).")
                 if prompt_pronto and not cena:
                     raise ValueError("Faltou o prompt da imagem.")
                 formato = payload.get("formato") or "post"
@@ -2975,6 +3364,13 @@ class Handler(SimpleHTTPRequestHandler):
                 formato = payload.get("formato") or "post"
                 seed = payload.get("seed")
                 return self._json(200, _novo_job(lambda progresso=None: _job_editorial(cena, preset, formato, seed, progresso)))
+            elif path == "/api/midia/recorte":
+                _exigir_midia()
+                try:
+                    r = midia.recortar_de_imagem(payload.get("foto_url"), payload.get("imagem"))
+                except RuntimeError as e:  # sem sujeito claro: a tela segue normal, sem erro feio
+                    return self._json(200, {"ok": False, "sem_sujeito": True, "erro": str(e)})
+                return self._json(200, {"ok": True, **r})
             elif path == "/api/midia/magica":
                 _exigir_midia()
                 spec = payload.get("spec") or {}
@@ -3032,6 +3428,24 @@ class Handler(SimpleHTTPRequestHandler):
                     poesia_papel.aprender_estilo(r["aprovada"]["estilo"], **ajuste)
                     r["receita"] = poesia_papel.estilo_efetivo(r["aprovada"]["estilo"])
                 return self._json(200, r)
+            elif path == "/api/painel/criacao":
+                return self._json(200, {"ok": True, "criacao": registrar_criacao(payload)})
+            elif path == "/api/painel/criacao/decisao":
+                return self._json(200, {"ok": True, "criacao": decisao_criacao(payload)})
+            elif path == "/api/painel/escolha":
+                return self._json(200, {"ok": True, **salvar_escolha(
+                    payload.get("marca"), payload.get("formato"), payload.get("destino"),
+                    payload.get("quando"), payload.get("peca"),
+                    payload.get("estilo"), payload.get("legenda"), payload.get("aprovado"))})
+            elif path == "/api/workflow/rabisco-reels":
+                _exigir_midia()
+                if not str(payload.get("frase") or payload.get("text") or "").strip():
+                    raise ValueError("Faltou a frase do Victor, exata.")
+                if not str(payload.get("cena") or "").strip():
+                    raise ValueError("Faltou a descrição do desenho do Rabisco.")
+                return self._json(200, _novo_job(
+                    lambda progresso=None: _job_rabisco_reels(payload, progresso),
+                    tipo="workflow-rabisco-reels"))
             elif path.startswith("/api/workflow/"):
                 if workflows is None:
                     raise ValueError("Workflows das marcas indisponíveis neste Mac.")
@@ -3125,17 +3539,10 @@ def main():
         def __init__(self, *a, **kw):
             super().__init__(*a, directory=args.directory, **kw)
 
-    # Escuta só em 127.0.0.1 e, se houver, no IP Tailscale. Nunca 0.0.0.0:
-    # sem Tailscale ligado, comportamento idêntico ao de sempre. Se o
-    # Tailscale só aparecer depois (instalar/logar com o helper de pé), a
-    # vigia liga o listener remoto sozinha, sem reiniciar o processo.
+    # Escuta só em 127.0.0.1 (v1.16: acesso pelo celular removido,
+    # sem listener de rede, nunca 0.0.0.0).
     server = ThreadingHTTPServer(("127.0.0.1", args.port), BoundHandler)
     server.socket.set_inheritable(False)  # fecha no execv do restart automático
-    ligados_tailscale = set()
-    ligar_listener_tailscale(args.port, BoundHandler, ligados_tailscale)
-    threading.Thread(target=_vigia_tailscale,
-                     args=(args.port, BoundHandler, ligados_tailscale),
-                     daemon=True).start()
     codigo_base = Path(args.directory)
     if not (codigo_base / "agente-local.py").is_file():
         codigo_base = Path(__file__).resolve().parent
